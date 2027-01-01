@@ -1,4 +1,4 @@
-import PE.ExpLUT.CorrectGame
+import PE.Utils.Game.Correctness
 import PE.ExpLUT.MP12.Finite
 import PE.ExpLUT.Words
 import CslibFrontier.Probability.PMF.Uniform
@@ -12,6 +12,8 @@ authorized inputs. The problem only requires an inverse growth bound.
 -/
 
 namespace AdvancedCryptography.ExpLUT.Correct
+
+open AdvancedCryptography.PE.Game
 
 open SigabaNeo.Primitives SigabaNeo.Lattices
 

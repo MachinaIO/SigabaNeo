@@ -12,6 +12,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
+open SigabaNeo.Circuit.Run SigabaNeo.Circuit.RingOps
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Matrix
 open AdvancedCryptography.ExpLUT.Arch
 
@@ -64,12 +66,12 @@ theorem step_run (F : BP (Pos κ)) (hT : F.T = κ) {env : String → ℕ} (he : 
   refine good_bind NF (call_patch _ κ H NF hc h2 hs1 (hasR_of_eq hAr (hk1 _ (by decide))) (o := 0)
     (by rw [Nat.zero_mul]; exact r0_idx κ env _) (by nlinarith)
     (Y_mulPK he s1 (x := { buf := "mpk", idx := { base := (.mul (.add "oAin" (.mul "i" "AD")) "N"), terms := [] } })
-      hmpk1 (o := oAin' D κ + i * (16 * D.K ^ 3))
+      hmpk1 (o := oAin D κ + i * (16 * D.K ^ 3))
       (by simp only [Index.eval, Size.eval, List.map_nil, List.sum_nil, Nat.add_zero, hi, he.oAin,
         he.AD, he.N])
       (by have h := Nat.mul_le_mul_right (16 * D.K ^ 3) (show i + 1 ≤ κ by omega)
           have h' := Nat.zero_le (D.b * (16 * D.K ^ 3))
-          simp only [oAaut']; rw [Nat.add_mul, Nat.one_mul] at h; linarith)
+          simp only [oAaut, AD_pow]; rw [Nat.add_mul, Nat.one_mul] at h; linarith)
       (mpk.Ain ⟨i, hik⟩) (fun q hq => mpkF_Ain mpk ⟨i, hik⟩ hq)
       hVA (r0_idx κ env "VA") (by nlinarith) _ (fun q _ => rfl)))
     fun s2 ⟨hs2, hk2, hAr2⟩ => ?_
@@ -94,7 +96,7 @@ theorem step_run (F : BP (Pos κ)) (hT : F.T = κ) {env : String → ℕ} (he : 
       haG.imp fun g h => hasR_of_eq h ((hk3 _ (by decide)).trans (hk12 _ (by decide) (by decide))),
       _, hasR_of_eq hAr2 (hk3 _ (by decide)), fun j hj q hq => ?_⟩
     obtain rfl : j = 0 := by omega
-    rw [Nat.zero_mul, Nat.zero_add, patch_in _ _ (Nat.zero_le _) (by omega), Nat.sub_zero]
+    rw [Nat.zero_mul, Nat.zero_add, upd_at (Nat.zero_le _) (by omega), Nat.sub_zero]
   refine good_bind NF (rounds_run S H NF hc mpk L he h4 A' h0) fun s4 h4' => ?_
   obtain ⟨hs4, hb4, hfr4, hcoef4, haG4, g4, hAr4, hg4⟩ := h4'
   rw [Node.runAll_cons]

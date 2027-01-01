@@ -11,6 +11,9 @@ computed by its loop round plus the sample drawn into it. The three loops write 
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
+open SigabaNeo.Encode
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Lattices Dim
 
 /-- Linear arithmetic over the layout of the ciphertext buffer. -/
@@ -83,22 +86,6 @@ theorem tail_eq (ct : ℕ → Rg D) :
         (vecMatF D mp 2 1 (svF D s) (od D κ) 0 +
           upd ct (cc0 D κ) (C2 D) (fun c => c0V D κ mp s c + ct (cc0 D κ + c)) (ccm D κ)) +
         accV D μ := rfl
-
-/-! ### Arithmetic of blocks -/
-
-theorem blk_in {o n t t' r : ℕ} (h1 : o + t * n ≤ r) (h2 : r < o + t * n + n) (h1' : o + t' * n ≤ r)
-    (h2' : r < o + t' * n + n) : t = t' := by
-  have := blk_eq (n := n) (k := t) (c := r - o - t * n) (k' := t') (by lay) (by lay) (by lay)
-  lay
-
-theorem blk_before {o n t t' : ℕ} (h : t' < t) : o + t' * n + n ≤ o + t * n := by
-  have : (t' + 1) * n ≤ t * n := Nat.mul_le_mul_right _ h
-  rw [Nat.succ_mul] at this
-  lay
-
-theorem blk_end {o n t T : ℕ} (h : t < T) : o + t * n + n ≤ o + T * n := blk_before h
-
-theorem K_pos' : 0 < D.K := D.K_pos
 
 /-- `ScaleG⟨G4⟩(GInvT⟨C2⟩(X), u)` reads `X` below `2 C2` only. -/
 theorem scaleG_ginv_congr {X Y : ℕ → Rg D} (hXY : ∀ i < 2 * C2 D, X i = Y i) (u : ℕ → Rg D) {c : ℕ}
@@ -221,7 +208,7 @@ theorem loop1 :
     F0 (fun t ct => step1 D mp s t ct) D.b
     (fun t _ t' _ r h h' => blk_in h.1 h.2 h'.1 h'.2) ?_
   · refine ⟨fun r hr => key.1 r fun t ht hin => ?_, fun t ht neg hneg c hc => ?_⟩
-    · have := blk_end (o := ch D) (n := 2 * C2 D) ht
+    · have := blk_before (o := ch D) (n := 2 * C2 D) ht
       have : D.b * (2 * C2 D) = J2 D * C2 D := by simp only [J2]; ring
       simp only [cca] at hr
       lay
@@ -275,7 +262,7 @@ theorem loop2 :
       key.1 r fun t ht hin => ?_⟩
     · refine (key.2 t ht _ ⟨by lay, by lay⟩).trans ?_
       congr 2; lay
-    · have := blk_end (o := cca D) (n := CD D) ht
+    · have := blk_before (o := cca D) (n := CD D) ht
       simp only [ccb] at hr
       lay
   · intro t ht F hF
@@ -292,7 +279,7 @@ theorem loop2 :
       unfold s2V
       rw [gcV_congr D mp t (row' := fun c => F0 (ch D + (2 * t + 1) * C2 D + c)) fun c hc => hF _
         fun t' _ h => by
-          have := blk_end (o := ch D) (n := 2 * C2 D) ht
+          have := blk_before (o := ch D) (n := 2 * C2 D) ht
           have : (2 * t + 1) * C2 D + C2 D = t * (2 * C2 D) + 2 * C2 D := by ring
           have : D.b * (2 * C2 D) = J2 D * C2 D := by simp only [J2]; ring
           simp only [cca] at h
@@ -315,35 +302,35 @@ theorem loop3 :
     F0 (fun t ct => step3 D κ w mp xv s t ct) κ ?_ ?_
   · refine ⟨fun r hr => key.1 r fun t ht hin => ?_, fun t ht c hc => ?_, fun t ht c hc => ?_,
       fun r hr => key.1 r fun t ht hin => ?_⟩
-    · have := blk_end (o := ccb D) (n := C2 D) ht
+    · have := blk_before (o := ccb D) (n := C2 D) ht
       lay
-    · have := blk_end (o := ccb D) (n := C2 D) ht
+    · have := blk_before (o := ccb D) (n := C2 D) ht
       refine (key.2 t ht _ (Or.inl ⟨by lay, by lay⟩)).trans ?_
       rw [ite_eq_left (by lay)]
       congr 2; lay
     · refine (key.2 t ht _ (Or.inr ⟨by lay, by lay⟩)).trans ?_
       rw [ite_eq_right (by lay)]
       congr 2; lay
-    · have := blk_end (o := ccb D) (n := C2 D) ht
-      have := blk_end (o := cci D κ) (n := CD D) ht
+    · have := blk_before (o := ccb D) (n := C2 D) ht
+      have := blk_before (o := cci D κ) (n := CD D) ht
       lay
   · intro t ht t' ht' r h h'
-    have := blk_end (o := ccb D) (n := C2 D) ht
-    have := blk_end (o := ccb D) (n := C2 D) ht'
+    have := blk_before (o := ccb D) (n := C2 D) ht
+    have := blk_before (o := ccb D) (n := C2 D) ht'
     rcases h with h | h <;> rcases h' with h' | h'
     · exact blk_in h.1 h.2 h'.1 h'.2
     · lay
     · lay
     · exact blk_in h.1 h.2 h'.1 h'.2
   · intro t ht F hF
-    have hA := blk_end (o := ccb D) (n := C2 D) ht
-    have hB := blk_end (o := cci D κ) (n := CD D) ht
+    have hA := blk_before (o := ccb D) (n := C2 D) ht
+    have hB := blk_before (o := cci D κ) (n := CD D) ht
     have hown : ∀ q, (ccb D + t * C2 D ≤ q ∧ q < ccb D + t * C2 D + C2 D) ∨
         (cci D κ + t * CD D ≤ q ∧ q < cci D κ + t * CD D + CD D) → F q = F0 q := fun q hq =>
       hF q fun t' ht' h => by
         have := blk_before (o := ccb D) (n := C2 D) ht'
         have := blk_before (o := cci D κ) (n := CD D) ht'
-        have := blk_end (o := ccb D) (n := C2 D) (Nat.lt_trans ht' ht)
+        have := blk_before (o := ccb D) (n := C2 D) (Nat.lt_trans ht' ht)
         lay
     refine ⟨fun r hr => ?_, fun r hr => ?_⟩
     · rw [step3_eq, upd_out _ _ (by lay), upd_out _ _ (by lay)]
@@ -390,7 +377,7 @@ theorem F1_h {t neg c : ℕ} (ht : t < D.b) (hneg : neg < 2) (hc : c < C2 D) :
     F1 D κ mp s L1 L2 L3 L4 L5 L6 em (ch D + (2 * t + neg) * C2 D + c) = hV D mp s L2 t neg c := by
   rw [(loop1 D κ mp s L1 L2 L3 L4 L5 L6 em).2 t ht neg hneg c hc, rowVal, hV]
   have h1 : (2 * t + neg) * C2 D + c < J2 D * C2 D := by
-    have := blk_end (o := 0) (n := C2 D) (show 2 * t + neg < J2 D by simp only [J2]; lay)
+    have := blk_before (o := 0) (n := C2 D) (show 2 * t + neg < J2 D by simp only [J2]; lay)
     lay
   rw [Fb_hi D κ mp s L1 L2 L3 L4 L5 L6 em (by lay), Nat.add_assoc (ch D),
     ct0_2 D κ L1 L2 L3 L4 L5 L6 em h1]
@@ -399,7 +386,7 @@ theorem final_h {t neg c : ℕ} (ht : t < D.b) (hneg : neg < 2) (hc : c < C2 D) 
     ctFinal D κ w mp xv μ s L1 L2 L3 L4 L5 L6 em (ch D + (2 * t + neg) * C2 D + c) =
       hV D mp s L2 t neg c := by
   have h1 : (2 * t + neg) * C2 D + c < J2 D * C2 D := by
-    have := blk_end (o := 0) (n := C2 D) (show 2 * t + neg < J2 D by simp only [J2]; lay)
+    have := blk_before (o := 0) (n := C2 D) (show 2 * t + neg < J2 D by simp only [J2]; lay)
     lay
   rw [final_lo D κ w mp xv μ s L1 L2 L3 L4 L5 L6 em (by lay),
     (loop3 D κ w mp xv s L1 L2 L3 L4 L5 L6 em).1 _ (by lay),
@@ -408,13 +395,13 @@ theorem final_h {t neg c : ℕ} (ht : t < D.b) (hneg : neg < 2) (hc : c < C2 D) 
 theorem final_aut {t c : ℕ} (ht : t < D.b) (hc : c < CD D) :
     ctFinal D κ w mp xv μ s L1 L2 L3 L4 L5 L6 em (cca D + t * CD D + c) =
       s2V D κ mp s t (hV D mp s L2 t 1) c + L3.getD (t * CD D + c) 0 := by
-  have hb := blk_end (o := cca D) (n := CD D) ht
+  have hb := blk_before (o := cca D) (n := CD D) ht
   rw [final_lo D κ w mp xv μ s L1 L2 L3 L4 L5 L6 em (by lay),
     (loop3 D κ w mp xv s L1 L2 L3 L4 L5 L6 em).1 _ (by lay),
     (loop2 D κ mp s L1 L2 L3 L4 L5 L6 em).2.1 t ht c hc,
     (loop1 D κ mp s L1 L2 L3 L4 L5 L6 em).1 _ (Or.inr (by lay)),
     Fb_hi D κ mp s L1 L2 L3 L4 L5 L6 em (by lay), Nat.add_assoc (cca D),
-    ct0_3 D κ L1 L2 L3 L4 L5 L6 em (by have := blk_end (o := 0) (n := CD D) ht; lay)]
+    ct0_3 D κ L1 L2 L3 L4 L5 L6 em (by have := blk_before (o := 0) (n := CD D) ht; lay)]
   congr 1
   unfold s2V
   rw [gcV_congr D mp t (row' := hV D mp s L2 t 1) fun c' hc' =>
@@ -431,25 +418,25 @@ def cbF (t c : ℕ) : Rg D := cbV D w mp xv s t c + L4.getD (t * C2 D + c) 0
 
 theorem final_cinBot {t c : ℕ} (ht : t < κ) (hc : c < C2 D) :
     ctFinal D κ w mp xv μ s L1 L2 L3 L4 L5 L6 em (ccb D + t * C2 D + c) = cbF D w mp xv s L4 t c := by
-  have hb := blk_end (o := ccb D) (n := C2 D) ht
+  have hb := blk_before (o := ccb D) (n := C2 D) ht
   rw [final_lo D κ w mp xv μ s L1 L2 L3 L4 L5 L6 em (by lay),
     (loop3 D κ w mp xv s L1 L2 L3 L4 L5 L6 em).2.1 t ht c hc,
     F2_samp D κ mp s L1 L2 L3 L4 L5 L6 em (by lay), Nat.add_assoc (ccb D),
-    ct0_4 D κ L1 L2 L3 L4 L5 L6 em (by have := blk_end (o := 0) (n := C2 D) ht; lay), cbF]
+    ct0_4 D κ L1 L2 L3 L4 L5 L6 em (by have := blk_before (o := 0) (n := C2 D) ht; lay), cbF]
 
 theorem final_cin {t c : ℕ} (ht : t < κ) (hc : c < CD D) :
     ctFinal D κ w mp xv μ s L1 L2 L3 L4 L5 L6 em (cci D κ + t * CD D + c) =
       s3V D κ mp s t (cbF D w mp xv s L4 t) c + L5.getD (t * CD D + c) 0 := by
-  have hb := blk_end (o := cci D κ) (n := CD D) ht
+  have hb := blk_before (o := cci D κ) (n := CD D) ht
   rw [final_lo D κ w mp xv μ s L1 L2 L3 L4 L5 L6 em (by lay),
     (loop3 D κ w mp xv s L1 L2 L3 L4 L5 L6 em).2.2.1 t ht c hc,
     F2_samp D κ mp s L1 L2 L3 L4 L5 L6 em (by lay), Nat.add_assoc (cci D κ),
-    ct0_5 D κ L1 L2 L3 L4 L5 L6 em (by have := blk_end (o := 0) (n := CD D) ht; lay)]
+    ct0_5 D κ L1 L2 L3 L4 L5 L6 em (by have := blk_before (o := 0) (n := CD D) ht; lay)]
   congr 1
   refine s3V_congr D κ mp s t (fun c' hc' => ?_) hc
-  have := blk_end (o := ccb D) (n := C2 D) ht
+  have := blk_before (o := ccb D) (n := C2 D) ht
   rw [F2_samp D κ mp s L1 L2 L3 L4 L5 L6 em (by lay), Nat.add_assoc (ccb D),
-    ct0_4 D κ L1 L2 L3 L4 L5 L6 em (by have := blk_end (o := 0) (n := C2 D) ht; lay), cbF]
+    ct0_4 D κ L1 L2 L3 L4 L5 L6 em (by have := blk_before (o := 0) (n := C2 D) ht; lay), cbF]
 
 theorem final_c0 {c : ℕ} (hc : c < C2 D) :
     ctFinal D κ w mp xv μ s L1 L2 L3 L4 L5 L6 em (cc0 D κ + c) = c0V D κ mp s c + L6.getD c 0 := by

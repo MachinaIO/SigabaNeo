@@ -20,6 +20,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open AdvancedCryptography.PE.Game
+
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.DSL SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch Dim
 open AdvancedCryptography.PE.BranchingProgram
 
@@ -61,7 +65,7 @@ variable (inst : Bridge.CInst C.D) (il : ℕ) (st : St C.κ)
 /-- **The run of `key` and `clear1` on the encoding with a query word.** -/
 theorem seq_key_init (env : String → ℕ) (hG : Good C st) (hW : WideEnough C) (w : List Bool)
     (hw : w.length ≤ C.L) :
-    Arch.Good nfNB (fun s' => ∃ G, s' = Eg C (zero1 C G) ++ s.prefixed ap ∧ KFits C G ∧
+    Run.Good nfNB (fun s' => ∃ G, s' = Eg C (zero1 C G) ++ s.prefixed ap ∧ KFits C G ∧
         (∀ c, c ∉ kW C → G c = qk C (fE C inst il st) w c) ∧
         G "r.al" = if kVok C w (fE C inst il st "r.xb") st.attr.isSome.toNat ≠ 0 then
           [C.Lsk % 2 ^ C.W] else [0])

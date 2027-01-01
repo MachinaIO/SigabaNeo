@@ -1,3 +1,4 @@
+import SigabaNeoStd.Probability.Product
 import SigabaNeoStd.Encode.Ring
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.Product
@@ -18,6 +19,8 @@ words, for the fixed-length encodings of `SigabaNeo.Encode.Enum`:
   uniform law to the uniform law on words of `n` bits; `prod_enc_bind`: an independent pair is
   encoded as the concatenation of independent words.
 -/
+
+open SigabaNeo.Probability
 
 namespace SigabaNeo.Encode
 
@@ -78,20 +81,6 @@ theorem catPow_congr {μ ν : PMF (List Bool)} (h : μ = ν) (n : ℕ) : catPow 
 
 /-! ### Independent families along an enumeration -/
 
-/-- Independent coordinates are invariant under reindexing. -/
-theorem pi_comp_equiv' {ι κ β : Type} [Fintype ι] [Fintype κ] [Finite β] (d : PMF β)
-    (e : κ ≃ ι) :
-    (PMF.pi fun _ : ι => d).map (fun v => v ∘ e) = PMF.pi fun _ : κ => d := by
-  classical
-  ext w
-  rw [PMF.map_apply, tsum_eq_single (w ∘ e.symm)]
-  · rw [if_pos (by funext k; simp), PMF.pi_apply, PMF.pi_apply]
-    exact Fintype.prod_equiv e.symm _ _ (fun i => rfl)
-  · intro v hv
-    rw [if_neg]
-    intro h
-    exact hv (by funext i; rw [h]; simp)
-
 /-- Along `Fin n`. -/
 theorem pi_fin_map_flatMap {β : Type} [Finite β] (ν : PMF β) (g : β → List Bool) : ∀ n : ℕ,
     (PMF.pi fun _ : Fin n => ν).map (fun T => (List.ofFn T).flatMap g) = catPow (ν.map g) n
@@ -119,7 +108,7 @@ theorem pi_map_flatMap {α β : Type} [Enum α] [Fintype α] [DecidableEq α] [F
       catPow (ν.map g) (Enum.list (α := α)).length := by
   let e : Fin (Enum.list (α := α)).length ≃ α :=
     List.Nodup.getEquivOfForallMemList _ Enum.nodup Enum.complete
-  rw [← pi_fin_map_flatMap ν g, ← pi_comp_equiv' ν e, PMF.map_comp]
+  rw [← pi_fin_map_flatMap ν g, ← pi_comp_equiv ν e, PMF.map_comp]
   congr 1
   funext T
   congr 1

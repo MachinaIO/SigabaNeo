@@ -12,9 +12,11 @@ order, followed by an abort bit. A failed call returns no key material.
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Gates
 
+open SigabaNeo.Lattices.RingMatrix (reduce)
+
 open Cslib PtxSym Transform SigabaNeo.Lattices.Trapdoor.MP12
 open SigabaNeo.Fixed.Unsigned (Word U64 Context Flag)
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 open Profile
 
 variable {C : Context} {w : ℕ} {r : C.Input}
@@ -199,7 +201,7 @@ namespace SigabaNeo.Lattices.GPU.Trapdoor
 
 open Cslib Cslib.Probability Hardware Gates
 open SigabaNeo.Fixed (Env Subcircuit)
-open SigabaNeo.Lattices.Trapdoor.MP12 SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open SigabaNeo.Lattices.Trapdoor.MP12 SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 variable {w b : ℕ}
 

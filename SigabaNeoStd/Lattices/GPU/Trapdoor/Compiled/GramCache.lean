@@ -17,7 +17,7 @@ open Lachesis Lachesis.Front Lachesis.Exec
 set_option maxRecDepth 8192
 
 open Cslib SigabaNeo.Lattices.Trapdoor.MP12 Profile
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 open Transform
 
 noncomputable section

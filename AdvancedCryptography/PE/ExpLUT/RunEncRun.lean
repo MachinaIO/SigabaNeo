@@ -19,6 +19,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
+open SigabaNeo.Circuit.Ops
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 open AdvancedCryptography.PE.BranchingProgram
 

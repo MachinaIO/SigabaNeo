@@ -46,6 +46,7 @@ Start with [SigabaNeoStd.lean](SigabaNeoStd.lean) or import just the module you 
 | [Primitives](SigabaNeoStd/Primitives.lean) | One `sigaba primitive` declaration per file |
 | [Oracles](SigabaNeoStd/Oracles.lean) | Oracle definitions and separate implementations |
 | [Crypto](SigabaNeoStd/Crypto.lean) | Shared parameters, constructions and proofs |
+| [Probability](SigabaNeoStd/Probability/) | Products of discrete laws, finite enumerations and fair-coin tapes |
 | [Lattices](SigabaNeoStd/Lattices.lean) | Lattice algorithms and [Regev PKE](SigabaNeoStd/Lattices/PKE/README.md) |
 | [Codes](SigabaNeoStd/Codes.lean) | Code-based assumptions such as [decision LPN](SigabaNeoStd/Codes/LPN.lean) |
 | [Circuit](SigabaNeoStd/Circuit.lean) | Reusable operations, circuit composition, proofs and reports |

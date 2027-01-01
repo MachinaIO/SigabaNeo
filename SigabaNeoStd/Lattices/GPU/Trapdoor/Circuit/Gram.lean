@@ -14,7 +14,7 @@ namespace SigabaNeo.Lattices.GPU.Trapdoor.Gates
 open SigabaNeo.Fixed.Unsigned (Context Word U64 Flag)
 open SigabaNeo.Fixed.Unsigned (blockAt)
 open Cslib Transform PtxSym SigabaNeo.Lattices.Trapdoor.MP12 Profile
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile _root_.Matrix
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile _root_.Matrix
 
 variable {C : Context} {r : C.Input} {p w n : ℕ} {t : Secret w}
 

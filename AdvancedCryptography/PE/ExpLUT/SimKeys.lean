@@ -1,6 +1,7 @@
 import PE.ExpLUT.HybView
 import PE.ExpLUT.SimTrap
-import PE.ExpLUT.HybLaws
+import PE.ExpLUT.Laws
+import SigabaNeoStd.Lattices.BinarySampler
 
 /-! Binary programming in the simulated view has entry norm at most one. -/
 

@@ -19,6 +19,8 @@ of the next launch and consumes only bytes produced by earlier grids.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Correction
+
+open SigabaNeo.Lattices.RingMatrix (reduce)
 open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
 
@@ -26,7 +28,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
 open Cslib Transform SigabaNeo.Lattices.Trapdoor.MP12 Profile WorkLayout
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 noncomputable section
 

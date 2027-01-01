@@ -15,7 +15,7 @@ open Cslib Cslib.Probability SigabaNeo.Lattices.Trapdoor.MP12
 open scoped ENNReal
 noncomputable section
 
-open SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 section Retry
 

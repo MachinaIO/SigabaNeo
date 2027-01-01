@@ -12,7 +12,7 @@ values are combined by a 64-bit shift and add before the inverse NTT.
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Transform
 
 open Cslib Matrix SigabaNeo.Lattices.Trapdoor.MP12
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 noncomputable section
 
 open Profile

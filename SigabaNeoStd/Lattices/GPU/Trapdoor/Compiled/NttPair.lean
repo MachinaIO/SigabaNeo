@@ -17,7 +17,7 @@ set_option maxHeartbeats 700000
 open Transform
 
 open Cslib (Negacyclic)
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 noncomputable section
 

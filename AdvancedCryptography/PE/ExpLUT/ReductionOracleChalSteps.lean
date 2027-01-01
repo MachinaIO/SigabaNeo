@@ -9,11 +9,9 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle.Chal
 
-open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Arch Cslib
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps
 
-theorem HB_coins_zero' : (HB.coins 0 : NB (List Bool)) = pure [] := by
-  apply OptionT.ext
-  simp [HB, SigabaNeo.Circuit.Ops.coins_zero, ProbComp.eval_pure, OptionT.lift]
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Arch Cslib
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) (env : String → ℕ) (s : Store)
 
@@ -30,11 +28,11 @@ theorem toNat_lt_two (b : Bool) : b.toNat < 2 := by cases b <;> simp
 
 theorem st_eqw (F : String → List ℕ) (v u : ℕ) (hql : F "r.ql" = [v]) (hon : F "r.oneW" = [u])
     (hv : v < 2 ^ C.W) (hu : u < 2 ^ C.W) (hok : (F "r.ok").length = 1) :
-    Node.run (rcircuit C A kA a) kA HB (.call ⟨SigabaNeo.Circuit.Ops.EqW, tmEqW⟩
+    Node.run (rcircuit C A kA a) kA HB (.call ⟨SigabaNeo.Circuit.Ops.EqW, Ops.EqW.tm⟩
         [.const (C.oenv "Wq")] [fr "r.ql", fr "r.oneW"] [fr "r.ok"]) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.ok" [(decide (v = u)).toNat]) ++ s.prefixed ap) := by
   rw [run_call_own C A kA a _ _ _ _ env F s rfl rfl ?_ ?_ ?_ ?_]
-  · simp [rdIns, SigabaNeo.Circuit.Ops.EqW, pt, Component.randAt, Component.env, HB_coins_zero', updAll, updR, hql, hon,
+  · simp [rdIns, SigabaNeo.Circuit.Ops.EqW, pt, Component.randAt, Component.env, HB_coins_zero, updAll, updR, hql, hon,
       fr, Index.eval, Size.eval, elem, port, hok, SigabaNeo.Circuit.Ops.elem, SigabaNeo.Circuit.Ops.pt,
       SigabaNeo.Circuit.Ops.port, SigabaNeo.Circuit.Ops.par,
       SigabaNeo.Circuit.Ports.tail_of_length_one hok]
@@ -58,7 +56,7 @@ theorem st_gate (component : Component) (tm : Impl component) (f : ℕ → ℕ �
   have hrd : rdIns kA env F ⟨component, tm⟩ [] [fr x, fr y] = [[p], [q]] := by
     simp [rdIns, hin, SigabaNeo.Circuit.Ops.pt, fr, Index.eval, Size.eval, hx, hy]
   rw [run_call_own C A kA a _ _ _ _ env F s (by simp [hin]) (by simp [hout]) ?_ ?_ ?_ ?_]
-  · simp only [List.map_nil, hrand, HB_coins_zero', pure_bind, hrd, hm, List.zip_cons_cons,
+  · simp only [List.map_nil, hrand, HB_coins_zero, pure_bind, hrd, hm, List.zip_cons_cons,
       List.zip_nil_right, updAll_one]
     rw [updR_fr kA env F z _ (by simp [hz])]
   · simp [hin, SigabaNeo.Circuit.Ops.pt, fr, Index.eval, Size.eval, hx, hy, mx, my]
@@ -69,7 +67,7 @@ theorem st_gate (component : Component) (tm : Impl component) (f : ℕ → ℕ �
 
 theorem st_and (F : String → List ℕ) (p q : ℕ) (hx : F "r.ok" = [p]) (hy : F "r.sel" = [q])
     (hp : p < 2) (hq : q < 2) (hz : (F "r.tt").length = 1) :
-    Node.run (rcircuit C A kA a) kA HB (.call ⟨SigabaNeo.Circuit.Ops.And, tmAnd⟩ [] [fr "r.ok", fr "r.sel"]
+    Node.run (rcircuit C A kA a) kA HB (.call ⟨SigabaNeo.Circuit.Ops.And, Ops.And.tm⟩ [] [fr "r.ok", fr "r.sel"]
         [fr "r.tt"]) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.tt" [(p != 0 && q != 0).toNat]) ++ s.prefixed ap) :=
   st_gate C A kA a env s _ _ (fun p q => (p != 0 && q != 0)) _ _ _ rfl rfl (fun _ _ => rfl) rfl
@@ -77,7 +75,7 @@ theorem st_and (F : String → List ℕ) (p q : ℕ) (hx : F "r.ok" = [p]) (hy :
 
 theorem st_andNot (F : String → List ℕ) (p q : ℕ) (hx : F "r.tt" = [p]) (hy : F "r.used" = [q])
     (hp : p < 2) (hq : q < 2) (hz : (F "r.go").length = 1) :
-    Node.run (rcircuit C A kA a) kA HB (.call ⟨SigabaNeo.Circuit.Ops.AndNot, tmAndNot⟩ []
+    Node.run (rcircuit C A kA a) kA HB (.call ⟨SigabaNeo.Circuit.Ops.AndNot, Ops.AndNot.tm⟩ []
         [fr "r.tt", fr "r.used"] [fr "r.go"]) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.go" [(p != 0 && !(q != 0)).toNat]) ++ s.prefixed ap) :=
   st_gate C A kA a env s _ _ (fun p q => (p != 0 && !(q != 0))) _ _ _ rfl rfl (fun _ _ => rfl) rfl
@@ -85,7 +83,7 @@ theorem st_andNot (F : String → List ℕ) (p q : ℕ) (hx : F "r.tt" = [p]) (h
 
 theorem st_or (F : String → List ℕ) (p q : ℕ) (hx : F "r.used" = [p]) (hy : F "r.go" = [q])
     (hp : p < 2) (hq : q < 2) :
-    Node.run (rcircuit C A kA a) kA HB (.call ⟨SigabaNeo.Circuit.Ops.Or, tmOr⟩ []
+    Node.run (rcircuit C A kA a) kA HB (.call ⟨SigabaNeo.Circuit.Ops.Or, Ops.Or.tm⟩ []
         [fr "r.used", fr "r.go"] [fr "r.used"]) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.used" [(p != 0 || q != 0).toNat]) ++ s.prefixed ap) :=
   st_gate C A kA a env s _ _ (fun p q => (p != 0 || q != 0)) _ _ _ rfl rfl (fun _ _ => rfl) rfl
@@ -132,7 +130,7 @@ theorem st_encbit (F : String → List ℕ) (b0 : ℕ) (hmu : F "r.mu1" = [b0]) 
     rw [encbit_meaning]; simp [par, Size.eval]
   rw [run_call_own C A kA a _ _ _ _ env F s rfl rfl ?_ ?_ ?_ ?_]
   · rw [hrd]
-    simp only [show (EncBit.randAt _ ) = 0 from rfl, HB_coins_zero', pure_bind]
+    simp only [show (EncBit.randAt _ ) = 0 from rfl, HB_coins_zero, pure_bind]
     simp only [hm, List.zip_cons_cons, List.zip_nil_right, updAll_one]
     rw [updR_fr kA env F _ _ (by simp [length_encAcc, hacc])]
   · simp [EncBit, pt, fr, Index.eval, Size.eval, hmu, mem_mu1]
@@ -229,7 +227,7 @@ theorem st_radd (F : String → List ℕ) (hct2 : (F "r.ct2").length = C.oenv "C
     rw [radd_meaning _ _ _ _ (by simp [par, Size.eval])]; simp [par, Size.eval]
   rw [run_call_own C A kA a _ _ _ _ env F s rfl rfl ?_ ?_ ?_ ?_]
   · rw [hrd]
-    simp only [show (RAdd.randAt _ ) = 0 from rfl, HB_coins_zero', pure_bind]
+    simp only [show (RAdd.randAt _ ) = 0 from rfl, HB_coins_zero, pure_bind]
     simp only [hm, List.zip_cons_cons, List.zip_nil_right, updAll_one]
     simp [updR, spliceAt, Index.eval, Size.eval]
   · simp [RAdd, pt, fr, Index.eval, Size.eval, Component.env, List.lookup, mem_ct2, mem_acc, hacc, hle]
@@ -249,12 +247,12 @@ theorem st_radd (F : String → List ℕ) (hct2 : (F "r.ct2").length = C.oenv "C
 theorem st_unpack (F : String → List ℕ) (hct2 : (F "r.ct2").length = C.oenv "Cc" * C.oenv "N")
     (hw2 : ∀ y ∈ F "r.ct2", y < 2 ^ C.oenv "K")
     (hans : C.oenv "Cc" * C.oenv "N" * C.oenv "K" ≤ (F "r.ans").length) :
-    Node.run (rcircuit C A kA a) kA HB (.call ⟨Unpack, Unpack.tm⟩
+    Node.run (rcircuit C A kA a) kA HB (.call ⟨Unpack, Unpack.payloadTM⟩
         [.mul (.const (C.oenv "Cc")) (.const (C.oenv "N")), .const (C.oenv "K")] [fr "r.ct2"] [fr "r.ans"]) env
         (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.ans" (spliceAt (F "r.ans") 0
         (unpackOut (C.oenv "Cc" * C.oenv "N") (C.oenv "K") (F "r.ct2")))) ++ s.prefixed ap) := by
-  have hrd : rdIns kA env F ⟨Unpack, Unpack.tm⟩
+  have hrd : rdIns kA env F ⟨Unpack, Unpack.payloadTM⟩
       [.mul (.const (C.oenv "Cc")) (.const (C.oenv "N")), .const (C.oenv "K")] [fr "r.ct2"] =
       [F "r.ct2"] := by
     simp [rdIns, Unpack, pt, fr, Index.eval, Size.eval, Component.env, List.lookup,
@@ -265,7 +263,7 @@ theorem st_unpack (F : String → List ℕ) (hct2 : (F "r.ct2").length = C.oenv 
     rw [unpack_meaning]; simp [par, Size.eval]
   rw [run_call_own C A kA a _ _ _ _ env F s rfl rfl ?_ ?_ ?_ ?_]
   · rw [hrd]
-    simp only [show (Unpack.randAt _ ) = 0 from rfl, HB_coins_zero', pure_bind]
+    simp only [show (Unpack.randAt _ ) = 0 from rfl, HB_coins_zero, pure_bind]
     simp only [hm, List.zip_cons_cons, List.zip_nil_right, updAll_one]
     rw [updR_zero]
   · simp [Unpack, pt, fr, Index.eval, Size.eval, Component.env, List.lookup, mem_ct2, hct2]

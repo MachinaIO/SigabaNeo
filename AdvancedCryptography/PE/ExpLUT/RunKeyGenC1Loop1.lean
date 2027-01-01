@@ -14,6 +14,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGC1
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch
 
 /-! ### The nodes -/
@@ -37,8 +39,6 @@ variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFa
 variable (S κ : ℕ) (D : Dims) (he : EnvOK S κ D) (msk : MSKt D κ) (p : Keyt D)
   (H : Handler m) (NF : NoFail m) (hc : ∀ n, NF.P (H.coins n)) (s0 : Store)
 
-
-
 /-- Row `r` of the first loop: the blocks `β_r` and the `σ_r(H_k)` parts of `η_{r,k}`. -/
 noncomputable def Y1 (r : ℕ) : RD D :=
   Yb D msk.mpk p r + ∑ k ∈ Finset.range (2 * D.b), Yh D msk.mpk p r k
@@ -50,8 +50,6 @@ def J1 (i k : ℕ) (s : Store) : Prop :=
      g i = Yb D msk.mpk p i + ∑ k' ∈ Finset.range k, Yh D msk.mpk p i k') ∧
   (∃ g, HasR D.N D.K s "sB" (envG S κ "BC") g) ∧ (∃ g, HasR D.N D.K s "gk" (envG S κ "W") g) ∧
   (∃ g, HasR D.N D.K s "tg" (envG S κ "W") g)
-
-theorem expOf_zero (W j : ℕ) : expOf W j 0 = j := by simp [expOf]
 
 include hc he in
 theorem inner_step (hmpk : HasR D.N D.K s0 "mpk" (envG S κ "P") (mpkF D msk.mpk))
@@ -91,21 +89,21 @@ theorem inner_step (hmpk : HasR D.N D.K s0 "mpk" (envG S κ "P") (mpkF D msk.mpk
     rw [Nat.succ_mul] at this
     omega
   simp only [Node.run_seq, Node.runAll_cons, Node.runAll_nil]
-  refine good_bind NF (call_full' _ κ H NF hc h3 (hfit s hf) ha3 (N := D.N) (K := D.K) (mm := 2 * D.K)
+  refine good_bind NF (call_full_eval _ κ H NF hc h3 (hfit s hf) ha3 (N := D.N) (K := D.K) (mm := 2 * D.K)
     (by rw [hz3]; ev he <;> ring) (by ev he) [2 * D.K, D.N, D.K, 2 ^ D.b, i, 0] (by ev he) (fun cs => by
       rw [reads_Aut, rdRef_hasR hmpk' (o := 2 * (D.mb + D.K) + k * (4 * D.K)) (by ev he <;> ring)
         (by omega), meaning_Aut hK0])) fun s3 hs3 => ?_
   obtain ⟨hf3, hk3, hck⟩ := hs3
   obtain ⟨a4, ha4, hz4⟩ := fits_lookup _ κ hf3 (bufsf_r1 S)
   have hkey3 := hasR_frame hk3 (by decide) hkey'
-  refine good_bind NF (call_full' _ κ H NF hc h4 hf3 ha4 (N := D.N) (K := D.K) (mm := 1)
+  refine good_bind NF (call_full_eval _ κ H NF hc h4 hf3 ha4 (N := D.N) (K := D.K) (mm := 1)
     (by rw [hz4]; ev he <;> ring) (by ev he) [2 * D.K, 1, D.N, D.K] (by ev he) (fun cs => by
       rw [reads_VecMat, rdRef_hasR hck (o := 0) (by ev he) (by omega),
         rdRef_hasR hkey3 (o := 2 ^ D.b * (D.mb + D.K) + (i * (2 * D.b) + k) * (2 * D.K))
           (by ev he <;> ring) hKC, meaning_VecMat hK0])) fun s4 hs4 => ?_
   obtain ⟨hf4, hk4, hr1⟩ := hs4
   have hy4 := hasR_frame hk4 (by decide) (hasR_frame hk3 (by decide) hy)
-  refine good_bind NF (call_hasR' _ κ H NF hc h5 hf4 hy4 (o := i)
+  refine good_bind NF (call_patch_eval _ κ H NF hc h5 hf4 hy4 (o := i)
     (N := D.N) (K := D.K) (mm := 1) (by ev he <;> ring) (by rw [he.W]; omega) [1, D.N, D.K] (by ev he) (fun cs => by
       rw [reads_RAdd, rdRef_hasR hy4 (o := i) (by ev he <;> ring) (by rw [he.W]; omega),
         rdRef_hasR hr1 (o := 0) (by ev he) (by omega), meaning_RAdd hK0])) fun s5 hs5 => ?_
@@ -120,8 +118,8 @@ theorem inner_step (hmpk : HasR D.N D.K s0 "mpk" (envG S κ "P") (mpkF D msk.mpk
     hsB.imp fun _ h => hsame (by decide) (by decide) (by decide) h,
     hgk.imp fun _ h => hsame (by decide) (by decide) (by decide) h,
     htg.imp fun _ h => hsame (by decide) (by decide) (by decide) h⟩
-  · rw [patch_out _ _ (Or.inl hr)]; exact hy1 r hr
-  · rw [patch_in _ _ le_rfl (by omega), Nat.sub_self, Finset.sum_range_succ, ← add_assoc]
+  · rw [upd_out _ _ (Or.inl hr)]; exact hy1 r hr
+  · rw [upd_at le_rfl (by omega), Nat.sub_self, Finset.sum_range_succ, ← add_assoc]
     simp only [Nat.add_zero, Nat.zero_add] at hy2 ⊢
     rw [hy2]
     congr 1
@@ -162,7 +160,7 @@ theorem outer_step (hmpk : HasR D.N D.K s0 "mpk" (envG S κ "P") (mpkF D msk.mpk
     rw [Nat.succ_mul] at this
     omega
   simp only [Node.run_seq, Node.runAll_cons, Node.runAll_nil]
-  refine good_bind NF (call_hasR' _ κ H NF hc h1 (hfit s hf) hsB (N := D.N) (K := D.K) (o := 0)
+  refine good_bind NF (call_patch_eval _ κ H NF hc h1 (hfit s hf) hsB (N := D.N) (K := D.K) (o := 0)
     (mm := D.mb + D.K) (by ev he) (by rw [he.BC]; omega) [D.mb + D.K, D.N, D.K, 2 ^ D.b, i, 0]
     (by ev he)
     (fun cs => by
@@ -171,7 +169,7 @@ theorem outer_step (hmpk : HasR D.N D.K s0 "mpk" (envG S κ "P") (mpkF D msk.mpk
   obtain ⟨hf1, hk1, hsB1⟩ := hs1
   have hy1' := hasR_frame hk1 (by decide) hy
   have hkey1 := hasR_frame hk1 (by decide) hkey'
-  refine good_bind NF (call_hasR' _ κ H NF hc h2 hf1 hy1' (N := D.N) (K := D.K) (o := i)
+  refine good_bind NF (call_patch_eval _ κ H NF hc h2 hf1 hy1' (N := D.N) (K := D.K) (o := i)
     (mm := 1) (by ev he <;> ring) (by rw [he.W]; omega) [D.mb + D.K, 1, D.N, D.K] (by ev he)
     (fun cs => by
       rw [reads_VecMat, rdRef_hasR hsB1 (o := 0) (by ev he) (by rw [he.BC]; omega),
@@ -202,11 +200,11 @@ theorem outer_step (hmpk : HasR D.N D.K s0 "mpk" (envG S κ "P") (mpkF D msk.mpk
       ⟨_, hy2, fun r hr => ?_, ?_⟩, ⟨_, hasR_frame hk2 (by decide) hsB1⟩,
       hgk.imp fun _ h => hsame (by decide) (by decide) h,
       htg.imp fun _ h => hsame (by decide) (by decide) h⟩
-    · rw [patch_out _ _ (Or.inl hr)]; exact hy1 r hr
-    · rw [patch_in _ _ le_rfl (by omega), Nat.sub_self, Finset.sum_range_zero, add_zero, Yb]
+    · rw [upd_out _ _ (Or.inl hr)]; exact hy1 r hr
+    · rw [upd_at le_rfl (by omega), Nat.sub_self, Finset.sum_range_zero, add_zero, Yb]
       refine Finset.sum_congr rfl fun a ha => ?_
       have ha' := Finset.mem_range.mp ha
-      rw [patch_in _ _ (Nat.zero_le _) (by omega)]
+      rw [upd_at (Nat.zero_le _) (by omega)]
       simp only [expOf_zero, Nat.zero_add, Nat.sub_zero, Nat.mul_one, Nat.add_zero]
       rfl
 

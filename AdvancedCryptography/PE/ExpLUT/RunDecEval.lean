@@ -16,14 +16,10 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
+open SigabaNeo.Circuit.Run SigabaNeo.Circuit.RingOps
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Matrix Dim
 open AdvancedCryptography.PE.BranchingProgram
-
-theorem eval_safeAll_append (impl : Implementation) (κ : ℕ) (env : String → ℕ) :
-    ∀ l₁ l₂ : List Node, SafeAll impl κ (l₁ ++ l₂) env ↔ SafeAll impl κ l₁ env ∧ SafeAll impl κ l₂ env
-  | [], l₂ => by simp [SafeAll]
-  | n :: l₁, l₂ => by
-    simp only [List.cons_append, SafeAll, eval_safeAll_append impl κ env l₁ l₂, and_assoc]
 
 theorem eval_writes_evalBody :
     writes (.loop "i" .kappa evalBody) =
@@ -62,23 +58,23 @@ end Congr
 theorem eval_envOK (S κ : ℕ) : eval_EnvOK (dims S κ) κ (envG S κ) where
   N := envD_N S κ
   K := envD_K S κ
-  C2 := by rw [env_C2, envD_K]; rfl
-  M4 := by rw [env_M4, envD_K]; rfl
-  G4 := by rw [env_G4, envD_K]; simp only [nC2]; ring
-  AD := by rw [env_AD, envD_K]; simp only [nAD]; ring
-  CD := by rw [env_CD, envD_K]; simp only [nCD]; ring
+  C2 := by rw [env_C2, envD_K]
+  M4 := by rw [env_M4, envD_K]
+  G4 := by rw [env_G4, envD_K]; simp only [C2]; ring
+  AD := by rw [env_AD, envD_K]
+  CD := by rw [env_CD, envD_K]
   oAin := by
     rw [env_oAin, env_oA0, env_oa, env_oH, env_BC, env_J2, env_M4, env_C2, envD_K, envD_mb, envD_b]
-    simp only [oAin, oA0, oa, oH, nBC, nJ2, nM4, nC2]
+    simp only [oAin, oA0, oa, oH, BC, J2, M4, C2]
   oa := by
     rw [env_oa, env_oH, env_BC, env_J2, env_M4, envD_K, envD_mb, envD_b]
-    simp only [oa, oH, nBC, nJ2, nM4]
+    simp only [oa, oH, BC, J2, M4]
   ccb := by
     rw [env_ccb, env_cca, env_ch, env_BC, env_J2, env_C2, env_CD, envD_K, envD_mb, envD_b]
-    simp only [ccb, cca, ch, nBC, nJ2, nC2, nCD]; ring
+    simp only [ccb, cca, ch, BC, J2, C2, CD]
   cci := by
     rw [env_cci, env_ccb, env_cca, env_ch, env_BC, env_J2, env_C2, env_CD, envD_K, envD_mb, envD_b]
-    simp only [cci, ccb, cca, ch, nBC, nJ2, nC2, nCD]; ring
+    simp only [cci, ccb, cca, ch, BC, J2, C2, CD]
   W := envD_W S κ
   b := envD_b S κ
 
@@ -88,13 +84,11 @@ section Reset
 
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
 variable (impl : Implementation) (κ : ℕ) (H : Handler m) (NF : NoFail m)
-  (hc : ∀ n, NF.P (H.coins n))
 
-include hc in
 /-- **`evalReset`**: `Acur = 0`, `ccur = 0`. -/
 theorem eval_reset {D : Dims} {env : String → ℕ} (he : eval_EnvOK D κ env) {s : Store}
     (hsafe : SafeAll impl κ evalReset env) (hs : Fits impl κ env s)
-    (hz : ∀ p < nM4 D, rv D.N D.K s "zero" p = 0) :
+    (hz : ∀ p < M4 D, rv D.N D.K s "zero" p = 0) :
     Good NF (fun s' => Fits impl κ env s' ∧
         (∀ b, b ∉ writesAll evalReset → s'.lookup b = s.lookup b) ∧
         MatAt D s' "Acur" 0 0 ∧ ColAt D s' "ccur" 0 0)
@@ -104,22 +98,22 @@ theorem eval_reset {D : Dims} {env : String → ℕ} (he : eval_EnvOK D κ env) 
   simp only [evalReset, Node.runAll_cons, Node.runAll_nil, LawfulFailure.pure_eq, bind_pure]
   have i0 : Index.eval κ env { base := 0, terms := [] } = 0 * D.N := by
     simp [Index.eval]
-  refine good_bind NF (copy_ring impl κ H NF hc hr1 hs
-    (N := D.N) (K := D.K) (n := nM4 D) (os := 0) (od := 0)
+  refine good_bind NF (copy_ring impl κ H NF hr1 hs
+    (N := D.N) (K := D.K) (n := M4 D) (os := 0) (od := 0)
     (by simp only [Size.eval, he.M4, he.N]) i0 i0) fun s4 ⟨hs4, hk4, hv4, _⟩ => ?_
-  refine good_mono NF ?_ (copy_ring impl κ H NF hc hr2 hs4
-    (N := D.N) (K := D.K) (n := nC2 D) (os := 0) (od := 0)
+  refine good_mono NF ?_ (copy_ring impl κ H NF hr2 hs4
+    (N := D.N) (K := D.K) (n := C2 D) (os := 0) (od := 0)
     (by simp only [Size.eval, he.C2, he.N]) i0 i0)
   rintro s5 ⟨hs5, hk5, hv5, -⟩
   refine ⟨hs5, fun b hb => ?_, fun a c => ?_, fun c => ?_⟩
   · simp only [evalReset, writesAll, writes, List.mem_cons, List.not_mem_nil, or_false,
       not_or, List.cons_append, List.nil_append] at hb
     rw [hk5 b hb.2, hk4 b hb.1]
-  · rw [rv_congr (hk5 "Acur" (by decide)), hv4 _ (eval_mat_lt a c), Matrix.zero_apply]
-    exact hz _ (by rw [Nat.zero_add]; exact eval_mat_lt a c)
+  · rw [rv_congr (hk5 "Acur" (by decide)), hv4 _ (matEntry_lt a c), Matrix.zero_apply]
+    exact hz _ (by rw [Nat.zero_add]; exact matEntry_lt a c)
   · rw [hv5 _ (colIdx_lt c), rv_congr (hk4 "zero" (by decide)), Pi.zero_apply]
     refine hz _ ?_
-    have := colIdx_lt c
+    have : colIdx c < C2 D := colIdx_lt c
     rw [eval_nM4_eq, Nat.zero_add]; omega
 
 end Reset
@@ -182,7 +176,7 @@ theorem eval_step (hR : RoundsSpec S κ) {mpk : MPKt (dims S κ) κ} {k : Keyt (
   -- the safety of the parts
   have hsafe' : SafeAll (explutCircuit S) κ (evalPre ++ roundsLoop :: evalReset ++ [lutLoop])
       (bindVar (envG S κ) "i" i) := hsafe
-  rw [eval_safeAll_append, eval_safeAll_append] at hsafe'
+  rw [safeAll_append, safeAll_append] at hsafe'
   obtain ⟨⟨hpre, -, hreset⟩, hlut, -⟩ := hsafe'
   -- the frame
   have hw1 := eval_wordsAt_congr (hk "mpk" (by decide)) (hk "key" (by decide))
@@ -207,7 +201,7 @@ theorem eval_step (hR : RoundsSpec S κ) {mpk : MPKt (dims S κ) κ} {k : Keyt (
   refine good_bind NF (hR H NF hc i hi mpk k ct s2 _ _ ((hfi s2).mp hs2) hw2 hAr2 hcr2)
     fun s3 ⟨hs3, hk3, hrd3⟩ => ?_
   -- the reset
-  refine good_bind NF (eval_reset (explutCircuit S) κ H NF hc hei hreset ((hfi s3).mpr hs3)
+  refine good_bind NF (eval_reset (explutCircuit S) κ H NF hei hreset ((hfi s3).mpr hs3)
     (fun p hp => by
       rw [rv_congr (hk3 "zero" (by decide)), rv_congr (hk2 "zero" (by decide))]
       exact hC1.2.2.2.2.2 p hp)) fun s5 ⟨hs5, hk5, hA5, hc5⟩ => ?_
@@ -249,17 +243,17 @@ end Run
 theorem evalLoopSpec (S κ : ℕ) (hR : RoundsSpec S κ) : EvalLoopSpec S κ := by
   intro m _ _ _ _ H NF hc mpk k ct F hT hread s hs hw htab hC hA0 hc0
   have hsafe := safe_decMid S κ
-  rw [decMid_eq, eval_safeAll_append] at hsafe
+  rw [decMid_eq, safeAll_append] at hsafe
   obtain ⟨-, ⟨hnb, hbody⟩, -⟩ := hsafe
   rw [Node.run_loop, show Size.eval κ (envG S κ) Size.kappa = κ from rfl]
-  refine good_mono NF ?_ (eval_good_range NF (fun i s' =>
+  refine good_mono NF ?_ (good_range NF (fun i s' =>
       Fits (explutCircuit S) κ (envG S κ) s' ∧
       (∀ b, b ∉ writes (.loop "i" .kappa evalBody) → s'.lookup b = s.lookup b) ∧
       MatAt (dims S κ) s' "Acur" 0 (evalPKAt F (evalPub (helperMap (dims S κ)) mpk) i) ∧
       ColAt (dims S κ) s' "ccur" 0 (evalCTAt F (evalPub (helperMap (dims S κ)) mpk)
-        (evalData (helperMap (dims S κ)) mpk ct) i)) _ κ
+        (evalData (helperMap (dims S κ)) mpk ct) i)) _ κ s ⟨hs, fun _ _ => rfl, hA0, hc0⟩
     (fun i hi s1 ⟨hs1, hk1, hA1, hc1⟩ => eval_step S κ H NF hc hR hT hread hw htab hC hi
-      (hbody i hi) hs1 hk1 hA1 hc1) s ⟨hs, fun _ _ => rfl, hA0, hc0⟩)
+      (hbody i hi) hs1 hk1 hA1 hc1))
   rintro s' ⟨hs', hk', hA', hc'⟩
   refine ⟨hs', hk', ?_, ?_⟩
   · show MatAt (dims S κ) s' "Acur" 0 (evalPKAt F (evalPub (helperMap (dims S κ)) mpk) F.T)

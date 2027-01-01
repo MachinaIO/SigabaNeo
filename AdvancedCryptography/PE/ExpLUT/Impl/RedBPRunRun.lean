@@ -15,15 +15,19 @@ The state before step `i` (`mi`): the table and attribute bits from block `i` on
 
 namespace AdvancedCryptography.ExpLUT.Red
 
+open SigabaNeo.CoinBlocks (slice)
+
+open SigabaNeo.Circuit.RingOps
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
-open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTRed SigabaNeo.ComponentMachines.ExpLUTArith
+open SigabaNeo.ComponentMachines.Words SigabaNeo.ComponentMachines.Shift SigabaNeo.ComponentMachines.RingArithmetic
 
 namespace BPRunTM
 
 /-! ### Words -/
 
 theorem bitsBE_zero' (w : ℕ) : Component.bitsBE w 0 = Z w :=
-  (eq_bitsBE (by simp) (ExpLUTWords.bitsVal_replicate_false w)).symm
+  (eq_bitsBE (by simp) (Words.bitsVal_replicate_false w)).symm
 
 theorem length_O (b : ℕ) : (O b).length = b := by simp
 
@@ -60,7 +64,7 @@ theorem bitsVal_O {b : ℕ} (hb : 0 < b) : bitsVal (O b) = 1 := by
   obtain ⟨c, rfl⟩ : ∃ c, b = c + 1 := ⟨b - 1, by omega⟩
   show bitsVal ((List.replicate (c + 1) false ++ [true]).tail) = 1
   rw [List.replicate_succ, List.cons_append, List.tail_cons, bitsVal_append_one,
-    ExpLUTWords.bitsVal_replicate_false]
+    Words.bitsVal_replicate_false]
   rfl
 
 theorem O_eq {b : ℕ} (hb : 0 < b) : O b = Component.bitsBE b 1 := eq_bitsBE (by simp) (bitsVal_O hb)
@@ -147,18 +151,18 @@ theorem oZ_full (m : MS) {b : ℕ} (hz : m.z.length = b) :
 /-- The bits of the selected entry shifted into `Z` after `j` bits. -/
 def selc (b uv j : ℕ) : ℕ := min (j - uv * b) b
 
-/-- The state after `j` bits of the block `blk`, from the state `m`, with the address `uv`. -/
-def scanS (b uv : ℕ) (blk : List Bool) (m : MS) (j : ℕ) : MS :=
+/-- The state after `j` bits of the block `slice`, from the state `m`, with the address `uv`. -/
+def scanS (b uv : ℕ) (slice : List Bool) (m : MS) (j : ℕ) : MS :=
   { m with
-    tabc := blk.drop j
+    tabc := slice.drop j
     c := Component.bitsBE b (j / b)
     r := rot (j % b) (O b)
-    z := (m.z ++ (blk.drop (uv * b)).take (selc b uv j)).drop (selc b uv j) }
+    z := (m.z ++ (slice.drop (uv * b)).take (selc b uv j)).drop (selc b uv j) }
 
-theorem scan_step {b uv : ℕ} (hob : c.ob = O b) (blk : List Bool) (m : MS)
-    (hu : m.u = Component.bitsBE b uv) (huv : uv < 2 ^ b) (hblk : b * 2 ^ b ≤ blk.length) {j : ℕ}
+theorem scan_step {b uv : ℕ} (hob : c.ob = O b) (slice : List Bool) (m : MS)
+    (hu : m.u = Component.bitsBE b uv) (huv : uv < 2 ^ b) (hblk : b * 2 ^ b ≤ slice.length) {j : ℕ}
     (hj : j < b * 2 ^ b) :
-    sstep c (scanS b uv blk m j) = scanS b uv blk m (j + 1) := by
+    sstep c (scanS b uv slice m j) = scanS b uv slice m (j + 1) := by
   have hb : 0 < b := by
     rcases Nat.eq_zero_or_pos b with h | h
     · subst h; simp at hj
@@ -176,7 +180,7 @@ theorem scan_step {b uv : ℕ} (hob : c.ob = O b) (blk : List Bool) (m : MS)
         rw [← hsel]; have := Nat.lt_div_mul_add (a := j) hb; omega
       have hs1 : selc b uv j = j - uv * b := by simp only [selc]; omega
       have hs2 : selc b uv (j + 1) = j - uv * b + 1 := by simp only [selc]; omega
-      have hx : j - uv * b < (blk.drop (uv * b)).length := by
+      have hx : j - uv * b < (slice.drop (uv * b)).length := by
         simp only [List.length_drop]
         have : uv * b + b ≤ b * 2 ^ b := by
           rw [mul_comm b (2 ^ b)]; nlinarith
@@ -210,28 +214,28 @@ theorem scan_step {b uv : ℕ} (hob : c.ob = O b) (blk : List Bool) (m : MS)
     · rw [(d1 h).2, show j % b + 1 = (O b).length by simp; omega, rot_length, rot_zero]
     · rw [(d2 h).2]
 
-theorem scan_iter {b uv : ℕ} (hob : c.ob = O b) (blk : List Bool) (m : MS)
-    (hu : m.u = Component.bitsBE b uv) (huv : uv < 2 ^ b) (hblk : b * 2 ^ b ≤ blk.length) :
-    ∀ j ≤ b * 2 ^ b, (sstep c)^[j] (scanS b uv blk m 0) = scanS b uv blk m j
+theorem scan_iter {b uv : ℕ} (hob : c.ob = O b) (slice : List Bool) (m : MS)
+    (hu : m.u = Component.bitsBE b uv) (huv : uv < 2 ^ b) (hblk : b * 2 ^ b ≤ slice.length) :
+    ∀ j ≤ b * 2 ^ b, (sstep c)^[j] (scanS b uv slice m 0) = scanS b uv slice m j
   | 0, _ => rfl
   | j + 1, hj => by
-    rw [Function.iterate_succ_apply', scan_iter hob blk m hu huv hblk j (by omega),
-      scan_step c hob blk m hu huv hblk (by omega)]
+    rw [Function.iterate_succ_apply', scan_iter hob slice m hu huv hblk j (by omega),
+      scan_step c hob slice m hu huv hblk (by omega)]
 
-theorem scanS_zero {b uv : ℕ} (blk : List Bool) (m : MS) (ht : m.tabc = blk)
-    (hc : m.c = Z b) (hr : m.r = O b) : scanS b uv blk m 0 = m := by
+theorem scanS_zero {b uv : ℕ} (slice : List Bool) (m : MS) (ht : m.tabc = slice)
+    (hc : m.c = Z b) (hr : m.r = O b) : scanS b uv slice m 0 = m := by
   cases m
   simp only [scanS, selc] at ht hc hr ⊢
   simp [ht, hc, hr, bitsBE_zero', rot_zero]
 
-theorem scanS_end {b uv : ℕ} (blk : List Bool) (m : MS) (hz : m.z.length = b)
+theorem scanS_end {b uv : ℕ} (slice : List Bool) (m : MS) (hz : m.z.length = b)
     (huv : uv < 2 ^ b) :
-    scanS b uv blk m (b * 2 ^ b) =
+    scanS b uv slice m (b * 2 ^ b) =
       { m with
-        tabc := blk.drop (b * 2 ^ b)
+        tabc := slice.drop (b * 2 ^ b)
         c := Z b
         r := O b
-        z := (blk.drop (uv * b)).take b } := by
+        z := (slice.drop (uv * b)).take b } := by
   simp only [scanS, selc]
   have e1 : min (b * 2 ^ b - uv * b) b = b := by
     have : uv * b + b ≤ b * 2 ^ b := by rw [mul_comm b (2 ^ b)]; nlinarith
@@ -255,7 +259,7 @@ theorem xb_take (xb : List ℕ) (hxb : ∀ y ∈ xb, y < 2 ^ 8) (i : ℕ) :
     rw [List.take_append_of_le_length hl, mul_comm, take_drop_flatMap_bitsBE 8 xb i hi,
       bitsVal_bitsBE, Nat.mod_eq_of_lt (by rw [List.getD_eq_getElem _ _ hi]; exact hxb _ (List.getElem_mem hi))]
   · rw [List.drop_eq_nil_of_le (by rw [length_flatMap_bitsBE]; omega), List.nil_append,
-      List.take_replicate, ExpLUTWords.bitsVal_replicate_false, List.getD_eq_default _ _ (by omega)]
+      List.take_replicate, Words.bitsVal_replicate_false, List.getD_eq_default _ _ (by omega)]
 
 /-- The fixed words of the steps. -/
 structure CsOk (c : Cs) (S b : ℕ) : Prop where
@@ -339,41 +343,41 @@ theorem step_mi (hc : CsOk c S b) (htl : tab.length = T * 2 ^ b)
   have h3 := oU_full m1 (b := b) (by rw [hu1]; simp)
   set m2 := { m1 with uo := (m1.uo ++ m1.u).drop b }
   -- the scan
-  set blk := TB.drop (i * N)
+  set slice := TB.drop (i * N)
   have huv : uf S b tab xb i < 2 ^ b := Nat.mod_lt _ hpos
   have hTB : TB.length = T * 2 ^ b * b := by rw [length_flatMap_bitsBE, htl]
-  have hblk : N ≤ blk.length := by
-    simp only [blk, List.length_drop, hTB, N]
+  have hblk : N ≤ slice.length := by
+    simp only [slice, List.length_drop, hTB, N]
     have : (i + 1) * (b * 2 ^ b) ≤ T * 2 ^ b * b := by
       rw [show T * 2 ^ b * b = T * (b * 2 ^ b) by ring]
       exact Nat.mul_le_mul_right _ hi
     rw [Nat.add_mul, one_mul] at this
     omega
   have hu2 : m2.u = Component.bitsBE b (uf S b tab xb i) := hu1
-  have h4 : (sstep c)^[c.nb.length] m2 = scanS b (uf S b tab xb i) blk m2 N := by
-    rw [hc.nb, ← scan_iter c hc.ob blk m2 hu2 huv hblk N le_rfl,
-      scanS_zero blk m2 (by simp [m2, m1, ustep, hornerS, mi, blk, TB, N])
+  have h4 : (sstep c)^[c.nb.length] m2 = scanS b (uf S b tab xb i) slice m2 N := by
+    rw [hc.nb, ← scan_iter c hc.ob slice m2 hu2 huv hblk N le_rfl,
+      scanS_zero slice m2 (by simp [m2, m1, ustep, hornerS, mi, slice, TB, N])
         (by simp [m2, m1, ustep, hornerS, mi]) (by simp [m2, m1, ustep, hornerS, mi])]
   have hz2 : m2.z.length = b := by simp [m2, m1, ustep, hornerS, mi]
   -- the entry
-  have hent : (blk.drop (uf S b tab xb i * b)).take b = Component.bitsBE b (zf S b tab xb (i + 1)) := by
+  have hent : (slice.drop (uf S b tab xb i * b)).take b = Component.bitsBE b (zf S b tab xb (i + 1)) := by
     have hl : uf S b tab xb i < (tab.drop (i * 2 ^ b)).length := by
       rw [List.length_drop, htl]
       have : (i + 1) * 2 ^ b ≤ T * 2 ^ b := Nat.mul_le_mul_right _ hi
       rw [Nat.add_mul, one_mul] at this
       omega
-    simp only [blk, TB, N]
+    simp only [slice, TB, N]
     rw [show i * (b * 2 ^ b) = i * 2 ^ b * b by ring, drop_flatMap_bitsBE,
       take_drop_flatMap_bitsBE b _ _ hl, getD_drop', zf, bpStates, bitsBE_mod']
-  have h5 := oZ_full (scanS b (uf S b tab xb i) blk m2 N) (b := b)
+  have h5 := oZ_full (scanS b (uf S b tab xb i) slice m2 N) (b := b)
     (by
       have : uf S b tab xb i * b + b ≤ N := by
         simp only [N]; rw [mul_comm b (2 ^ b)]; nlinarith
-      rw [scanS_end blk m2 hz2 huv]; simp; omega)
+      rw [scanS_end slice m2 hz2 huv]; simp; omega)
   simp only [stepF]
-  rw [h1, hc.ub, h3, h4, h5, scanS_end blk m2 hz2 huv]
+  rw [h1, hc.ub, h3, h4, h5, scanS_end slice m2 hz2 huv]
   ext1
-  · simp [mi, blk, TB, N, List.drop_drop]; ring_nf
+  · simp [mi, slice, TB, N, List.drop_drop]; ring_nf
   · simp [mi, m2, m1, ustep, hornerS, XB, List.drop_drop]; ring_nf
   · simp [mi, hent]
   · simp [mi, m2, m1, ustep, hornerS]

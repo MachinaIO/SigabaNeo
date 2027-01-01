@@ -21,6 +21,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key
 
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Matrix
 open Arch Dim Arch.EncRun Oracle
 
@@ -38,41 +42,41 @@ theorem binaryDigit_zero' (i : ℕ) : binaryDigit (0 : Rg D) i = 0 := by
 def VZeroRow (D : Dims) (f : ℕ → Rg D) : Prop := ∀ u < C2 D, f (C2 D + u) = 0
 
 theorem v_ginv_top {f : ℕ → Rg D} {Y : Col (setting D).τ → Rg D}
-    (hy : ∀ c : Col D.K, f (cIdx c) = Y c) (hz : VZeroRow D f) (c x : Col D.K) :
-    ginvF D f (cIdx c * C2 D + cIdx x) = ginvTop (S := setting D) Y x c := by
-  have hx : cIdx x / D.K = x.1 := EncRun.colIdx_div x
-  rw [ginvF, cIdx_modK, cIdx_div, cIdx_mod, hx]
-  change binaryDigit (f (x.1.val * C2 D + cIdx c)) x.2 =
+    (hy : ∀ c : Col D.K, f (colIdx c) = Y c) (hz : VZeroRow D f) (c x : Col D.K) :
+    ginvF D f (colIdx c * C2 D + colIdx x) = ginvTop (S := setting D) Y x c := by
+  have hx : colIdx x / D.K = x.1 := Arch.colIdx_div x
+  rw [ginvF, colOffset_modK, colOffset_div, colOffset_mod, hx]
+  change binaryDigit (f (x.1.val * C2 D + colIdx c)) x.2 =
     if x.1 = 0 then (setting D).D.d (Y c) x.2 else 0
   split_ifs with h
   · rw [h, Fin.val_zero, Nat.zero_mul, Nat.zero_add, hy]
     rfl
   · have he : x.1.val = 1 := by omega
-    rw [he, Nat.one_mul, hz _ (cIdx_lt c)]
+    rw [he, Nat.one_mul, hz _ (colIdx_lt c)]
     exact binaryDigit_zero' _
 
 /-- The helper selected by the round is the forward helper, the first of each pair. -/
-abbrev vHo (D : Dims) (t : ℕ) := EncRun.oH D + 2 * t * M4 D
+abbrev vHo (D : Dims) (t : ℕ) := Arch.oH D + 2 * t * M4 D
 
 theorem vHo_le {t : ℕ} (ht : t < D.b) (κ : ℕ) :
     vHo D t + C2 D ≤ EncRun.P D κ := by
-  have hh := le_blk (n := M4 D) (show 2 * t < J2 D by unfold J2; omega)
+  have hh := mul_add_le_mul (n := M4 D) (show 2 * t < J2 D by unfold J2; omega)
   have hm : C2 D ≤ M4 D := by unfold C2 M4; omega
-  unfold vHo EncRun.P EncRun.od EncRun.oAaut EncRun.oAin EncRun.oA0 EncRun.oa
+  unfold vHo EncRun.P Arch.od Arch.oAaut Arch.oAin Arch.oA0 Arch.oa
   omega
 
 theorem vAut_col {κ : ℕ} {mpk : MPKt D κ} {f : ℕ → Rg D} (hf : ListAt D f (mpkList mpk))
     (t : Fin (setting D).b) (j : Fin (setting D).E.W) (c : Col D.K) :
-    sigmaE D.N D.K (2 ^ D.b) (expOf (2 ^ D.b) j 0) (f (vHo D t + cIdx c)) =
+    sigmaE D.N D.K (2 ^ D.b) (expOf (2 ^ D.b) j 0) (f (vHo D t + colIdx c)) =
       ((setting D).E.σ ((setting D).idx j) ∘ h1Of mpk ((helperMap D).fwd t)) c := by
   have ht : t.val < D.b := t.isLt
-  have hc : vHo D t + cIdx c < (mpkList mpk).length := by
-    have hb := le_blk (n := M4 D) (show 2 * t.val < J2 D by unfold J2; omega)
-    have hlt := cIdx_lt c
+  have hc : vHo D t + colIdx c < (mpkList mpk).length := by
+    have hb := mul_add_le_mul (n := M4 D) (show 2 * t.val < J2 D by unfold J2; omega)
+    have hlt := colIdx_lt c
     rw [length_mpkList]
-    simp only [vHo, EncRun.oH, nMPK, BC, M4, C2, J2] at hb hlt ⊢
+    simp only [vHo, Arch.oH, nMPK, BC, M4, C2, J2] at hb hlt ⊢
     omega
-  have he : (mpkList mpk).getD (vHo D t + cIdx c) 0 =
+  have he : (mpkList mpk).getD (vHo D t + colIdx c) 0 =
       h1Of mpk ((helperMap D).fwd t) c := by
     have h := getD_mpkList_H mpk (t, 0) 0 c
     simp only [jIdx, Fin.val_zero, Nat.zero_mul, Nat.add_zero, Nat.mul_comm t.val 2] at h
@@ -131,7 +135,7 @@ theorem vDiag_at (hd : VDiag D (o + a * C2 D) (C2 D) φ f g)
 theorem vDiag_lt {i : ℕ} (hi : i < C2 D) (ha : a + i < nLp D) :
     o + a * C2 D + i * (C2 D + 1) < o + nV D := by
   rw [← (diag_iff hi hi).mpr ⟨rfl, rfl⟩]
-  exact Nat.add_lt_add_left (lt_blk ha hi) _
+  exact Nat.add_lt_add_left (mul_add_lt_mul ha hi) _
 
 end Diagonal
 
@@ -139,13 +143,13 @@ end Diagonal
 
 /-- The first row of the block for a helper in the simulation matrix. -/
 def ηRow (D : Dims) (i : Fin (setting D).E.W) (k : Jh D) : ℕ :=
-  2 ^ D.b * D.mb + (i.val * J2 D + jI D k) * C2 D
+  2 ^ D.b * D.mb + (i.val * J2 D + jIdx k) * C2 D
 
 theorem ηRow_lt (i : Fin (setting D).E.W) (k : Jh D) {c : ℕ} (hc : c < C2 D) :
     ηRow D i k + c < nL D := by
   rw [ηRow, nL, Nat.add_assoc]
   exact Nat.add_lt_add_left
-    (lt_blk (lt_blk (show i.val < 2 ^ D.b from i.isLt) (jI_lt k)) hc) _
+    (mul_add_lt_mul (mul_add_lt_mul (show i.val < 2 ^ D.b from i.isLt) (jIdx_lt k)) hc) _
 
 theorem nR_le_nV : nR D ≤ nV D :=
   Nat.mul_le_mul_right _ (Nat.le_add_right _ _)
@@ -154,14 +158,14 @@ theorem nV_le_stack : nV D ≤ 2 ^ D.b * nV D :=
   Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)
 
 theorem v_bot_lt (r c : Col D.K) :
-    (nL D + cIdx r) * C2 D + cIdx c < nV D :=
-  lt_blk (Nat.add_lt_add_left (cIdx_lt r) _) (cIdx_lt c)
+    (nL D + colIdx r) * C2 D + colIdx c < nV D :=
+  mul_add_lt_mul (Nat.add_lt_add_left (colIdx_lt r) _) (colIdx_lt c)
 
 theorem vAt_congr {f g : ℕ → Rg D} {o : ℕ} {V : VMat (Wb D) (Jh D) (setting D)}
     (hv : VAt D f o V) (he : ∀ r < nV D, g (o + r) = f (o + r)) : VAt D g o V := by
   constructor
   · intro l c
-    exact (he _ ((lt_blk (lIdx_lt l) (cIdx_lt c)).trans_le nR_le_nV)).trans (hv.1 l c)
+    exact (he _ ((mul_add_lt_mul (lIdx_lt l) (colIdx_lt c)).trans_le nR_le_nV)).trans (hv.1 l c)
   · intro r c
     exact (he _ (v_bot_lt r c)).trans (hv.2 r c)
 
@@ -171,7 +175,7 @@ theorem vAt_vOne {f g ρ : ℕ → Rg D} {Rh : SimMat (Wb D) (Jh D) (setting D)}
     VAt D (upd g 0 (nR D) (fun r ↦ g r - ρ r)) 0 (vOne Rh) := by
   constructor
   · intro l c
-    have hlt : lIdx D l * C2 D + cIdx c < nR D := lt_blk (lIdx_lt l) (cIdx_lt c)
+    have hlt : lIdx D l * C2 D + colIdx c < nR D := mul_add_lt_mul (lIdx_lt l) (colIdx_lt c)
     have he := hr l c
     rw [Nat.zero_add] at he
     rw [upd_in _ _ hlt, vDiag_before hd hlt, hz _ (hlt.trans_le nR_le_nV), he, zero_sub]
@@ -180,21 +184,21 @@ theorem vAt_vOne {f g ρ : ℕ → Rg D} {Rh : SimMat (Wb D) (Jh D) (setting D)}
     have hd' : VDiag D (0 + nL D * C2 D) (C2 D) (fun _ ↦ 1) f g := by
       rw [Nat.zero_add]
       exact hd
-    have hlo : nR D ≤ (nL D + cIdx r) * C2 D + cIdx c := by
+    have hlo : nR D ≤ (nL D + colIdx r) * C2 D + colIdx c := by
       rw [Nat.add_mul, nR]
       omega
-    have hc : cIdx c < C2 D := cIdx_lt c
+    have hc : colIdx c < C2 D := colIdx_lt c
     rw [upd_out _ _ (Or.inr (Nat.add_le_add_left hlo _)), vDiag_at hd' _ _ hc]
-    have h0 : f ((nL D + cIdx r) * C2 D + cIdx c) = 0 := hz _ (v_bot_lt r c)
+    have h0 : f ((nL D + colIdx r) * C2 D + colIdx c) = 0 := hz _ (v_bot_lt r c)
     change _ = (1 : Matrix (Col (setting D).τ) (Col (setting D).τ) (Rg D)) r c
     rw [Matrix.one_apply, Nat.zero_add, h0]
-    have hi : cIdx r = cIdx c ↔ r = c := (cIdx_injective (D := D)).eq_iff
+    have hi : colIdx r = colIdx c ↔ r = c := (colIdx_injective (D := D)).eq_iff
     simp only [Nat.add_right_inj, hi]
 
 theorem vAt_vStep {f g m h : ℕ → Rg D} {src dst : ℕ}
     {V : VMat (Wb D) (Jh D) (setting D)} {H : Jh D → Col (setting D).τ → Rg D}
     {i : Fin (setting D).E.W} {k : Jh D} (hv : VAt D f src V)
-    (hg : ∀ c x : Col D.K, g (cIdx c * C2 D + cIdx x) =
+    (hg : ∀ c x : Col D.K, g (colIdx c * C2 D + colIdx x) =
       ginvTop (S := setting D) ((setting D).E.σ ((setting D).idx i) ∘ H k) x c)
     (hm : ∀ r < nV D, m (dst + r) =
       mmF D (C2 D) (C2 D) (fun p ↦ f (src + p)) g r)
@@ -203,23 +207,23 @@ theorem vAt_vStep {f g m h : ℕ → Rg D} {src dst : ℕ}
   let G := ginvTop (S := setting D) ((setting D).E.σ ((setting D).idx i) ∘ H k)
   constructor
   · intro l c
-    have hc : cIdx c < C2 D := cIdx_lt c
-    have hlt := (lt_blk (lIdx_lt l) hc).trans_le nR_le_nV
+    have hc : colIdx c < C2 D := colIdx_lt c
+    have hlt := (mul_add_lt_mul (lIdx_lt l) hc).trans_le nR_le_nV
     have hp := mm_row (D := D) (M := V.1) (G := G) (f := fun p ↦ f (src + p))
       (r := l) (u := lIdx D l) (hv.1 l) hg c
     rw [vDiag_at hd _ _ hc, hm _ hlt]
     erw [hp]
     change _ = (V.1 * G) l c - jη (S := setting D) i k l c
     rw [jη_eq]
-    change _ = _ - if lIdx D l = ηRow D i k + cIdx c then 1 else 0
+    change _ = _ - if lIdx D l = ηRow D i k + colIdx c then 1 else 0
     split_ifs
     · rfl
     · rw [sub_zero]
       rfl
   · intro r c
     have hp := mm_row (D := D) (M := V.2) (G := G) (f := fun p ↦ f (src + p))
-      (r := r) (u := nL D + cIdx r) (hv.2 r) hg c
-    have hc : cIdx c < C2 D := cIdx_lt c
+      (r := r) (u := nL D + colIdx r) (hv.2 r) hg c
+    have hc : colIdx c < C2 D := colIdx_lt c
     have hlt := ηRow_lt i k hc
     rw [vDiag_at hd _ _ hc, ite_eq_right (by omega)]
     erw [hm _ (v_bot_lt r c)]
@@ -272,7 +276,7 @@ theorem vBlocks_append (hj : j < (setting D).E.W)
   intro i hi
   rw [← Nat.add_assoc] at hi
   rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hi | rfl
-  · exact vAt_congr (h i hi) fun _ hr ↦ he _ (lt_blk hi hr)
+  · exact vAt_congr (h i hi) fun _ hr ↦ he _ (mul_add_lt_mul hi hr)
   · have hidx : Fin.ofNat (setting D).E.W j = ⟨j, hj⟩ :=
       Fin.ext ((Fin.val_ofNat _ _).trans (Nat.mod_eq_of_lt hj))
     erw [vRounds.eq_2, ite_eq_right (by omega), Nat.add_sub_cancel_left, hidx]

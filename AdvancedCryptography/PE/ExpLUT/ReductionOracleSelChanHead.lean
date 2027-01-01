@@ -17,6 +17,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Circuit.Ops
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch Dim
 
 variable (C : Consts)
@@ -26,20 +28,20 @@ local notation "cv" x => Size.const (Consts.oenv C x)
 theorem selHead_eq : selHead C =
     [.call ⟨DecodeAttr, DecodeAttr.tm⟩ [cv "kk", cv "L", cv "Wq"]
       [fr "r.q", fr "r.ql"] [fr "r.ok", fr "r.xb2"],
-     .call ⟨SigabaNeo.Circuit.Ops.AndNot, tmAndNot⟩ [] [fr "r.ok", fr "r.sel"] [fr "r.go"]] := by
+     .call ⟨SigabaNeo.Circuit.Ops.AndNot, Ops.AndNot.tm⟩ [] [fr "r.ok", fr "r.sel"] [fr "r.go"]] := by
   rfl
 
 theorem selTail_eq : selTail C =
-    [.call ⟨Unpack, Unpack.tm⟩ [.mul (cv "P") (cv "N"), cv "K"] [fr "r.mpk2"] [fr "r.ans"],
-     .call ⟨SigabaNeo.Circuit.Ops.Mux, tmMux⟩ [.mul (cv "P") (cv "N"), cv "K"]
+    [.call ⟨Unpack, Unpack.payloadTM⟩ [.mul (cv "P") (cv "N"), cv "K"] [fr "r.mpk2"] [fr "r.ans"],
+     .call ⟨SigabaNeo.Circuit.Ops.Mux, Ops.Mux.tm⟩ [.mul (cv "P") (cv "N"), cv "K"]
        [fr "r.go", fr "r.mpk2", fr "r.mpk"] [fr "r.mpk"],
-     .call ⟨SigabaNeo.Circuit.Ops.Mux, tmMux⟩ [.mul (cv "Cc") (cv "N"), cv "K"]
+     .call ⟨SigabaNeo.Circuit.Ops.Mux, Ops.Mux.tm⟩ [.mul (cv "Cc") (cv "N"), cv "K"]
        [fr "r.go", fr "r.ct2", fr "r.ct"] [fr "r.ct"],
-     .call ⟨SigabaNeo.Circuit.Ops.Mux, tmMux⟩ [.mul (.mul (cv "nP") (cv "mb")) (cv "N"), cv "K"]
+     .call ⟨SigabaNeo.Circuit.Ops.Mux, Ops.Mux.tm⟩ [.mul (.mul (cv "nP") (cv "mb")) (cv "N"), cv "K"]
        [fr "r.go", fr "r.Z2", fr "r.Zm"] [fr "r.Zm"],
-     .call ⟨SigabaNeo.Circuit.Ops.Mux, tmMux⟩ [cv "kk", .const 8]
+     .call ⟨SigabaNeo.Circuit.Ops.Mux, Ops.Mux.tm⟩ [cv "kk", .const 8]
        [fr "r.go", fr "r.xb2", fr "r.xb"] [fr "r.xb"],
-     .call ⟨SigabaNeo.Circuit.Ops.Or, tmOr⟩ [] [fr "r.sel", fr "r.go"] [fr "r.sel"],
+     .call ⟨SigabaNeo.Circuit.Ops.Or, Ops.Or.tm⟩ [] [fr "r.sel", fr "r.go"] [fr "r.sel"],
      .select (fr "r.al") (fr "r.go") (fr "r.Mn") (fr "r.zw")] := by
   rfl
 
@@ -82,10 +84,10 @@ theorem fitA_app (n : ℕ) (xs : List ℕ) (h : xs.length ≤ n) :
 theorem natsToBits_bitsToNats' (w : List Bool) : natsToBits (bitsToNats w) = w := by
   simp [natsToBits, bitsToNats, Function.comp_def]
 
-theorem qword_query (w : List Bool) (hw : w.length ≤ C.L) (hL : C.L < 2 ^ C.W) :
-    qword C.L ((fit C.L (bitsToNats w)).take C.L) (w.length % 2 ^ C.W) = w := by
+theorem queryWord_query (w : List Bool) (hw : w.length ≤ C.L) (hL : C.L < 2 ^ C.W) :
+    queryWord C.L ((fit C.L (bitsToNats w)).take C.L) (w.length % 2 ^ C.W) = w := by
   have hf : (fit C.L (bitsToNats w)).length = C.L := by simp [fit]
-  rw [List.take_of_length_le (le_of_eq hf), Nat.mod_eq_of_lt (lt_of_le_of_lt hw hL), qword,
+  rw [List.take_of_length_le (le_of_eq hf), Nat.mod_eq_of_lt (lt_of_le_of_lt hw hL), queryWord,
     fitA_len hf, fitA_app _ _ (by simp [bitsToNats]; exact hw)]
   simp only [natsToBits, List.map_append]
   rw [← natsToBits, natsToBits_bitsToNats']
@@ -125,7 +127,7 @@ theorem run_head (A : Implementation) (kA : ℕ) (a : Algorithm) (env : String �
       List.map_nil, List.lookup, List.zip_cons_cons, String.reduceBEq, Option.getD_some, fr_idx, fr_buf,
       oenv_L, oenv_Wq, oenv_kk, List.drop_zero, hq, hql, par, port, elem, List.getD_cons_zero,
       List.getD_cons_succ, List.headD_cons, List.take_succ_cons, List.take_zero,
-      qword_query C w hw hL, List.length_cons, List.length_nil, true_and, zero_add]
+      queryWord_query C w hw hL, List.length_cons, List.length_nil, true_and, zero_add]
     refine ⟨⟨m _ (by simp), by rw [hok], ?_⟩,
       ⟨m _ (by simp), by rw [hxb, length_bytesOf], fun y hy => ?_⟩⟩
     · rw [sW_ok, Size.eval]
@@ -138,7 +140,7 @@ theorem run_head (A : Implementation) (kA : ℕ) (a : Algorithm) (env : String �
       List.map_cons, List.map_nil, List.lookup, String.reduceBEq, Option.getD_some, fr_idx,
       fr_buf, oenv_L, oenv_Wq, oenv_kk, List.drop_zero, hq, hql, par, port, elem,
       List.getD_cons_zero, List.getD_cons_succ, List.headD_cons, List.take_succ_cons,
-      List.take_zero, qword_query C w hw hL, okV]
+      List.take_zero, queryWord_query C w hw hL, okV]
   rw [show ({ component := DecodeAttr, impl := DecodeAttr.tm } : Op).component.randAt
     ([cv "kk", cv "L", cv "Wq"].map (·.eval kA env)) = 0 from rfl, HB_coins_zero, pure_bind]
   erw [hmean]
@@ -172,7 +174,7 @@ theorem run_head (A : Implementation) (kA : ℕ) (a : Algorithm) (env : String �
     refine ⟨m _ (by simp), le_rfl, ?_⟩
     rw [sW_go, Size.eval]
     exact lt_of_le_of_lt (Bool.toNat_le _) (by norm_num)
-  rw [show ({ component := SigabaNeo.Circuit.Ops.AndNot, impl := tmAndNot } : Op).component.randAt
+  rw [show ({ component := SigabaNeo.Circuit.Ops.AndNot, impl := Ops.AndNot.tm } : Op).component.randAt
     (List.map (fun x => Size.eval kA env x) []) = 0 from rfl, HB_coins_zero, pure_bind]
   simp only [SigabaNeo.Circuit.Ops.AndNot, SigabaNeo.Circuit.Ops.pt, rdIns, List.zip_cons_cons,
     List.zip_nil_left, Size.eval, fr_idx, fr_buf, List.drop_zero, h1ok, h1sel,

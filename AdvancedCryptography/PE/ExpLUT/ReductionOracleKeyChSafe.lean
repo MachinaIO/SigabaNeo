@@ -1,11 +1,12 @@
+import PE.ExpLUT.RunSizes
 import PE.ExpLUT.ReductionOracleLens
-import PE.ExpLUT.RunStepSafe
+import SigabaNeoStd.Circuit.Run.Safe
 
 /-!
 # The key channel: runs on own buffers that cannot fail
 
-`Arch.safe_run` asks every buffer of the circuit to fit, which the adversary's part of the
-reduction's store need not do. Here the conditions `Arch.Safe` are taken for the virtual circuit
+`safe_run` asks every buffer of the circuit to fit, which the adversary's part of the
+reduction's store need not do. Here the conditions `Safe` are taken for the virtual circuit
 `oimp C` whose buffers are the own buffers the key channel touches (`kBufs`), and a safe node,
 run on `Eg C F ++ s.prefixed ap` with `F` fitting these buffers (`KFits`), never fails, ends with
 a store of the same form, keeps `KFits` and changes only the buffers it writes (`safe_run_own`).
@@ -17,6 +18,8 @@ set_option linter.unusedSectionVars false
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
+
+open SigabaNeo.Circuit.Run
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch
 
@@ -139,7 +142,7 @@ def OwnRes (F : String → List ℕ) (ws : List String) (s' : Store) : Prop :=
 include hc in
 theorem good_call_own {op : Op} {ps : List Size} {ins outs : List Ref} {env : String → ℕ}
     {F : String → List ℕ} (hsafe : Safe (oimp C) kA (.call op ps ins outs) env) (hF : KFits C F) :
-    Arch.Good NF (OwnRes C s F (outs.map (·.buf)))
+    SigabaNeo.Circuit.Run.Good NF (OwnRes C s F (outs.map (·.buf)))
       (Node.run (rcircuit C A kA a) kA HB (.call op ps ins outs) env (Eg C F ++ s.prefixed ap)) := by
   obtain ⟨hli, hlo, hin, hreq, hshape, hout⟩ := hsafe
   have hin' : ∀ q ∈ op.component.inputs.zip ins, q.2.buf ∈ ownNames C ∧
@@ -190,7 +193,7 @@ theorem good_call_own {op : Op} {ps : List Size} {ins outs : List Ref} {env : St
 
 theorem good_copy_own {d src : Ref} {c : Size} {env : String → ℕ} {F : String → List ℕ}
     (hsafe : Safe (oimp C) kA (.copy d src c) env) (hF : KFits C F) :
-    Arch.Good NF (OwnRes C s F [d.buf])
+    SigabaNeo.Circuit.Run.Good NF (OwnRes C s F [d.buf])
       (Node.run (rcircuit C A kA a) kA HB (.copy d src c) env (Eg C F ++ s.prefixed ap)) := by
   obtain ⟨b1, hb1, h1⟩ := (bufOK_iff _ _).mp hsafe
   obtain ⟨b2, hb2, hi1, hi2, hw⟩ := (bufOK_iff _ _).mp h1
@@ -213,7 +216,7 @@ theorem good_copy_own {d src : Ref} {c : Size} {env : String → ℕ} {F : Strin
 
 theorem good_select_own {d c x y : Ref} {env : String → ℕ} {F : String → List ℕ}
     (hsafe : Safe (oimp C) kA (.select d c x y) env) (hF : KFits C F) :
-    Arch.Good NF (OwnRes C s F [d.buf])
+    SigabaNeo.Circuit.Run.Good NF (OwnRes C s F [d.buf])
       (Node.run (rcircuit C A kA a) kA HB (.select d c x y) env (Eg C F ++ s.prefixed ap)) := by
   obtain ⟨hc1, ha1, hb1⟩ := hsafe
   obtain ⟨bc, hbc, hic⟩ := (bufOK_iff _ _).mp hc1
@@ -221,7 +224,7 @@ theorem good_select_own {d c x y : Ref} {env : String → ℕ} {F : String → L
   have hlC := (hF bc c2).1; rw [c3] at hlC
   rw [c5] at hic
   have key : ∀ r : Ref, MoveOK (oimp C) kA env r d 1 →
-      Arch.Good NF (OwnRes C s F [d.buf])
+      SigabaNeo.Circuit.Run.Good NF (OwnRes C s F [d.buf])
         ((readRef kA (Eg C F ++ s.prefixed ap) env r 1 : NB (List ℕ)) >>= fun ys =>
           writeRef (rcircuit C A kA a) kA (Eg C F ++ s.prefixed ap) env d ys) := by
     intro r hr
@@ -254,7 +257,7 @@ mutual
 fit, and every buffer it does not write. -/
 theorem safe_run_own : ∀ (n : Node) (env : String → ℕ) (F : String → List ℕ),
     Safe (oimp C) kA n env → KFits C F →
-    Arch.Good NF (OwnRes C s F (writes n))
+    SigabaNeo.Circuit.Run.Good NF (OwnRes C s F (writes n))
       (Node.run (rcircuit C A kA a) kA HB n env (Eg C F ++ s.prefixed ap))
   | .call op ps ins outs, env, F, h, hF => by
     simpa [writes] using good_call_own C A kA a s NF hc h hF
@@ -284,7 +287,7 @@ theorem safe_run_own : ∀ (n : Node) (env : String → ℕ) (F : String → Lis
 
 theorem safe_runAll_own : ∀ (ns : List Node) (env : String → ℕ) (F : String → List ℕ),
     SafeAll (oimp C) kA ns env → KFits C F →
-    Arch.Good NF (OwnRes C s F (writesAll ns))
+    SigabaNeo.Circuit.Run.Good NF (OwnRes C s F (writesAll ns))
       (Node.runAll (rcircuit C A kA a) kA HB ns env (Eg C F ++ s.prefixed ap))
   | [], env, F, _, hF => by
     rw [Node.runAll_nil]

@@ -1,3 +1,4 @@
+import SigabaNeoStd.Lattices.Trapdoor.MP12.Gram
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Transform.Products
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Recovery
 
@@ -11,122 +12,16 @@ to build the second limb and to check the absolute row sums.
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Transform
 
+open SigabaNeo.Lattices.RingMatrix (reduce)
+
+open SigabaNeo.Lattices.NTT
 open Cslib Matrix SigabaNeo.Lattices.Trapdoor.MP12
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 noncomputable section
 
 open scoped Matrix
 
-variable {N w m p : ℕ}
-
-@[simp] theorem conjugate_zero {R : Type*} [CommRing R] :
-    conjugate (0 : Negacyclic R N) = 0 := by
-  ext i
-  simp [coeffs_conjugate]
-
-@[simp] theorem conjugate_one {R : Type*} [CommRing R] :
-    conjugate (1 : Negacyclic R N) = 1 := by
-  ext i
-  by_cases h : i.val = 0
-  · simp [coeffs_conjugate, Negacyclic.coeffs_one, h]
-  · have hf : (flip i).val ≠ 0 := by simp only [flip, h, ↓reduceIte]; omega
-    simp [coeffs_conjugate, Negacyclic.coeffs_one, h, hf]
-
-def adjoint (t : Trap N m w) := (rowX t)ᵀ.map conjugate
-
-theorem adjoint_flat (t : Trap N m w) : flatFin (adjoint t) = (flatFin (rowX t))ᵀ := by
-  rw [adjoint, flatFin, flatFin, flat_conjugate_transpose, transpose_submatrix]
-
-theorem adjoint_mul (t : Trap N m w) (v : (Fin m ⊕ Fin w) → Negacyclic (ZMod p) N) (j : Fin w) :
-    ((adjoint t).map (reduce N p) *ᵥ v) j =
-    (∑ i, conjugate (reduce N p (t j i)) * v (.inl i)) + v (.inr j) := by
-  simp only [adjoint, mulVec, dotProduct, Fintype.sum_sum_type, map_apply, transpose_apply,
-    rowX, fromRows_apply_inl, fromRows_apply_inr, Matrix.of_apply, reduce_conjugate, Matrix.one_apply]
-  simp [apply_ite (reduce N p), apply_ite conjugate, ite_mul]
-
-def gram (t : Trap N m w) := adjoint t * rowX t
-
-theorem gram_entry (t : Trap N m w) (j k : Fin w) :
-    gram t j k = (∑ i, conjugate (t j i) * t k i) + if j = k then 1 else 0 := by
-  simp only [gram, adjoint, Matrix.mul_apply, Fintype.sum_sum_type, map_apply, transpose_apply,
-    rowX, fromRows_apply_inl, fromRows_apply_inr, Matrix.of_apply, Matrix.one_apply]
-  simp [apply_ite conjugate, eq_comm]
-
-theorem gram_flat (t : Trap N m w) :
-    flatFin (gram t) = (flatFin (rowX t))ᵀ * flatFin (rowX t) := by
-  rw [← adjoint_flat]
-  apply Matrix.ext_of_mulVec_single
-  intro i
-  rw [← Matrix.mulVec_mulVec, flatFin_mul, flatFin_mul, flatFin_mul, asPolys_coeffOrder,
-    Matrix.mulVec_mulVec]
-  rfl
-
-theorem coeff_bound (t : Trap N m w) {η : ℕ} (h : ∀ j i l, |(t j i).coeffs l| ≤ (η : ℤ))
-    (j k : Fin w) (r : Fin N) :
-    |(gram t j k).coeffs r| ≤ (m : ℤ)*N*η^2+1 := by
-  rw [gram_entry, Negacyclic.coeffs_add, Pi.add_apply, Negacyclic.coeffs_sum,
-    Finset.sum_apply]
-  refine (abs_add_le _ _).trans (add_le_add ?_ ?_)
-  · refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-    have hg (i) : |(conjugate (t j i) * t k i).coeffs r| ≤ (N : ℤ)*η^2 := by
-      rw [Negacyclic.coeffs_mul, ← rotMatrix_mulVec, rotMatrix_conjugate, mulVec, dotProduct]
-      refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-      calc
-        _ ≤ ∑ _ : Fin N, (η : ℤ)*η := Finset.sum_le_sum fun s _ ↦ by
-          rw [abs_mul, transpose_apply]
-          exact mul_le_mul (abs_rotMatrix_le (h j i) s r) (h k i s)
-            (abs_nonneg _) (by positivity)
-        _ = _ := by simp [pow_two]
-    exact (Finset.sum_le_sum fun i _ ↦ hg i).trans_eq (by simp [mul_assoc])
-  · split
-    · rw [Negacyclic.coeffs_one]
-      split <;> norm_num
-    · simp
-
-/-- Every rotation reads the same set of absolute values. -/
-theorem row_abs [NeZero N] (x : Negacyclic ℤ N) (i : Fin N) :
-    ∑ j, (rotMatrix x.coeffs i j).natAbs = ∑ j, (x.coeffs j).natAbs := by
-  refine Eq.trans ?_ ((Equiv.subLeft i).sum_comp fun j ↦ (x.coeffs j).natAbs)
-  refine Finset.sum_congr rfl fun j _ ↦ ?_
-  change _ = (x.coeffs (i-j)).natAbs
-  simp only [rotMatrix, Matrix.of_apply]
-  split
-  · congr 2
-    apply Fin.ext
-    rw [Fin.val_sub, show N - j.val + i.val = N + (i.val - j.val) by omega,
-      Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
-  · rw [Int.natAbs_neg]
-    congr 2
-    apply Fin.ext
-    rw [Fin.val_sub, Nat.mod_eq_of_lt (by omega)]
-    dsimp only
-    omega
-
-/-- The per-block absolute sums and the maximum taken by `norm_kernel`. -/
-def gramNorm (t : Trap N m w) :=
-  Finset.univ.sup fun j ↦ ∑ k, ∑ r, ((gram t j k).coeffs r).natAbs
-
-theorem norm_eq [NeZero N] (t : Trap N m w) :
-    gramNorm t = rowBound (flatFin (rowX t)) := by
-  let e := Fintype.equivFin (Fin w × Fin N)
-  let f := fun j ↦ ∑ k, ∑ r, ((gram t j k).coeffs r).natAbs
-  have h (i) : ∑ r, (flatFin (gram t) i r).natAbs = f (e.symm i).1 := by
-    unfold flatFin
-    simp only [submatrix_apply]
-    rw [Equiv.sum_comp e.symm (fun j ↦ (flat (gram t) (e.symm i) j).natAbs),
-      Fintype.sum_prod_type]
-    exact Finset.sum_congr rfl fun j _ ↦ row_abs (gram t (e.symm i).1 j) (e.symm i).2
-  rw [rowBound, ← gram_flat]
-  simp_rw [h]
-  apply le_antisymm
-  · refine Finset.sup_le fun j _ ↦ ?_
-    have := Finset.le_sup (f := fun i ↦ f (e.symm i).1)
-      (Finset.mem_univ (e (j,0)))
-    rw [Equiv.symm_apply_apply] at this
-    exact this
-  · exact Finset.sup_le fun i _ ↦ Finset.le_sup (f := f) (Finset.mem_univ _)
-
-section Device
+variable {w : ℕ}
 open Profile
 variable (t : Secret w)
 
@@ -216,8 +111,6 @@ include ht in
 theorem normWord_lt (hw : w ≤ 60) (j : Fin w) : normWord t j < 2^64 := by
   have h := (Finset.le_sup (f := normWord t) (Finset.mem_univ j)).trans (normWord_spec ht).2
   omega
-
-end Device
 
 end
 end SigabaNeo.Lattices.GPU.Trapdoor.Transform

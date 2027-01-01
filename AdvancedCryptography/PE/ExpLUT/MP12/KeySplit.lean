@@ -9,7 +9,7 @@ samplers that read a trapdoor, each within `2^{-64 κ}` per query of a common id
 the public key and the predicate.
 
 * **The keys of the game**: `keyGen` has a law `keyS (mpk, msk) C` of the whole secret (`KLaws` of
-  `PE.ExpLUT.Game`), within `εg` of `keyW mpk C` on the support of the setup.
+  `PE.Utils.Game.AttributeHiding`), within `εg` of `keyW mpk C` on the support of the setup.
 * **The keys of the reduction**: an unauthorized key query is answered with a law
   `keyR inst (x, cs) C` of the instance, the selected attribute and the selection coins
   (`Red.specK`, `Red.simInstK`, `Red.RealizesK`), within `εr` of `keyW mpk C` at the public key
@@ -35,6 +35,8 @@ Then:
 set_option linter.unusedSectionVars false
 
 namespace AdvancedCryptography.ExpLUT.MP12
+
+open AdvancedCryptography.PE.Game
 
 open SigabaNeo.Primitives
 

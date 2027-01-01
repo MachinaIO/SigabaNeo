@@ -1,3 +1,4 @@
+import Mathlib.Data.ZMod.Basic
 import SigabaNeoStd.Machines.Prog.Arith
 
 /-!
@@ -58,5 +59,8 @@ def readAttempts (x : ℕ) : ℕ → List Bool → ℤ
     | none => readAttempts x n (cs.drop (attemptBits x))
 
 def readTape (x : ℕ) (cs : List Bool) : ℤ := readAttempts x (8*x*x) cs
+
+/-- Reduce the signed sample from one coefficient tape. -/
+def coeff (q X : ℕ) (cs : List Bool) : ZMod q := (readTape X cs : ZMod q)
 
 end SigabaNeo.Lattices.Trapdoor.MP12.Dyadic

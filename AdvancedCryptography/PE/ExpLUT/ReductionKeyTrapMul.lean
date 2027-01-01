@@ -15,6 +15,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
 
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
@@ -35,7 +37,7 @@ def Rounds (σ : Registers D) (t : ℕ) (τ : Registers D) : Prop :=
   Keeps mulRegs σ τ ∧ ∀ i < 2 ^ D.b, τ .yk i = reduced D σ t i
 
 theorem gadStep {base : Size} {t neg i : ℕ}
-    (hbase : ∀ k e, base.eval k e = Key.kE C.D + neg * C2 C.D) (hn : neg < 2)
+    (hbase : ∀ k e, base.eval k e = Arch.kE C.D + neg * C2 C.D) (hn : neg < 2)
     (ht : t < C.D.b) (hi : i < 2 ^ C.D.b) (h : GadRows t neg σ i τ) :
     ∃ υ, Step C (gadProd C base) (bindVar (bindVar env "t" t) "i" i) τ υ ∧
       GadRows t neg σ (i + 1) υ := by
@@ -60,7 +62,7 @@ theorem gadStep {base : Size} {t neg i : ℕ}
     simp only [Nat.zero_mul, Nat.zero_add, gadget]
 
 theorem runGad {base : Size} {t neg : ℕ}
-    (hbase : ∀ k e, base.eval k e = Key.kE C.D + neg * C2 C.D) (hn : neg < 2)
+    (hbase : ∀ k e, base.eval k e = Arch.kE C.D + neg * C2 C.D) (hn : neg < 2)
     (ht : t < C.D.b) (hu : Keeps mulRegs σ τ) :
     ∃ υ, Runs C (gadBody C base neg) (bindVar env "t" t) τ υ ∧ Keeps mulRegs σ υ ∧
       ∀ i < 2 ^ C.D.b, υ .yk i = τ .yk i - rotation C.D σ t neg i := by
@@ -77,7 +79,7 @@ theorem runGad {base : Size} {t neg : ℕ}
     (by intro; trap_idx) hb) fun σ3 f3 v3 ↦ ?_
   refine runsEnd ⟨((hu.next f1 (by decide)).next f2 (by decide)).next f3 (by decide),
     fun i hi ↦ ?_⟩
-  rw [v3, upd0 hi, Nat.zero_add, f2 .yk (by decide),
+  rw [v3, upd_all _ _ _ hi, Nat.zero_add, f2 .yk (by decide),
     f1 .yk (by decide), v2]
   beta_reduce
   rw [v1 _ (Nat.mod_lt _ (Nat.two_pow_pos _)), hu.gadget, rotation]
@@ -109,7 +111,7 @@ theorem productStep :
   refine runsStep (rowsLoop ) fun σ1 h1 ↦ ?_
   refine runsStep (rotateLoop h1) fun σ2 ⟨f2, v2⟩ ↦ ?_
   refine runsWrite (stepVM (b0 := .Acur) (b1 := .key) (bo := .r1) (m := C2 C.D)
-    (o1 := Key.kL C.D) (oo := 0) (by intro; trap_sizes) (by intro; trap_idx)
+    (o1 := Arch.kL C.D) (oo := 0) (by intro; trap_sizes) (by intro; trap_idx)
     (by change C2 C.D ≤ M4 C.D; unfold C2 M4; omega) (by intro; trap_idx)
     le_rfl (by intro; trap_idx) le_rfl) fun σ3 f3 v3 ↦ ?_
   have hb : 0 + 1 ≤ KB.yk.len C.D C.κ := Nat.one_le_two_pow
@@ -120,8 +122,8 @@ theorem productStep :
   rw [v4, computed]
   by_cases h0 : i = 0
   · subst i
-    rw [upd0 (by decide), Nat.zero_add, f3 .yk (by decide),
-      v2 _ hi, v3, upd0 (by decide), f2 _ (by decide), f2 _ (by decide), ite_eq_left rfl]
+    rw [upd_all _ _ _ (by decide), Nat.zero_add, f3 .yk (by decide),
+      v2 _ hi, v3, upd_all _ _ _ (by decide), f2 _ (by decide), f2 _ (by decide), ite_eq_left rfl]
   · rw [upd_ge (by omega), f3 .yk (by decide), v2 _ hi, ite_eq_right h0, add_zero]
 
 /-- The public map on the key buffer, including the loop-rotated gadget terms. -/

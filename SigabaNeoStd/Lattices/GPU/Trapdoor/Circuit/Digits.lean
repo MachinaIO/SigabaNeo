@@ -11,9 +11,11 @@ columns are transposed into polynomial-major order exactly once.
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Gates
 
+open SigabaNeo.Lattices.RingMatrix (flatVec)
+
 open SigabaNeo.Fixed.Unsigned (Context Word U64 Flag)
 open Cslib Transform SigabaNeo.Lattices.Trapdoor.MP12 Stream Geometric Lanes Profile
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 variable {C : Context} {r : C.Input} {N b n w k : ℕ} {u : Cursor}
 

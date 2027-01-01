@@ -1,6 +1,4 @@
 import PE.ExpLUT.MP12.Preimage
-import SigabaNeoStd.Lattices.Trapdoor.MP12.Dyadic
-import SigabaNeoStd.Lattices.Trapdoor.MP12.TapeLaw
 
 /-!
 # Finite Gaussian PE keys
@@ -14,62 +12,13 @@ public reference measure up to the stated statistical error.
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.MP12
 
+open SigabaNeo.Probability.PowerBounds
 open Cslib Cslib.Probability SigabaNeo.Lattices SigabaNeo.Lattices.Trapdoor.MP12
 open Dim Bounds Samplers
 open scoped Matrix ENNReal
 
 set_option maxRecDepth 4000
 set_option maxHeartbeats 1200000
-
-theorem scalarLaw_eq (X : ℕ) :
-    scalarLaw X = Dyadic.draw X (Dyadic.testLaw X) (Dyadic.retries X) :=
-  Dyadic.readTape_law X
-
-theorem scalarLaw_bound {X : ℕ} (z : ℤ) (hz : z ∈ (scalarLaw X).support) : z.natAbs ≤ Dyadic.W X := by
-  rw [scalarLaw_eq] at hz
-  have h := Dyadic.draw_abs _ hz
-  rw [← Int.natCast_natAbs] at h
-  exact Int.ofNat_le.mp h
-
-theorem scalarLaw_close {X : ℕ} (hX : 224 ≤ X) :
-    CloseTo (scalarLaw X) (scalar (Dyadic.width_ge X hX) 0) (ENNReal.ofReal (1/2^X)) := by
-  rw [scalarLaw_eq]
-  exact Dyadic.draw_close hX (Dyadic.testLaw_accurate X hX)
-
-private theorem correction_bound (D : Dims) {T : TrapMatrix D} {B : ℕ}
-    (h : ∀ k i, cnorm (T k i) ≤ B) (v : Fin (setting D).E.W → Rg D) (k : KColt D) :
-    cnorm (correction D T v k) ≤ flatRows (ZI D) D.N * B := by
-  unfold correction
-  simpa only [Nat.mul_one] using Wide.mul_bound T (decK D v) h
-    (fun i ↦ (normD D).nrm_digit (v i.1) i.2) k
-
-private theorem project_spec (D : Dims) {t X B : ℕ} {T : TrapMatrix D} (pk : MPKt D t)
-    (f : BP (Pos t)) (hx : IsTrap (helperMap D) pk f T)
-    (hb : ∀ k i, cnorm (T k i) ≤ B) (hX : 224 ≤ X)
-    (hB : 8 * (↑(flatRows (ZI D) D.N * B) : ℝ) ≤ 1/2^X * Dyadic.width X) :
-    (∀ z ∈ (finiteLaw D pk f X T).support,
-      ValidKey (helperMap D) pk f z ∧ ∀ i, cnorm (z i) ≤ Dyadic.W X + flatRows (ZI D) D.N * B) ∧
-    CloseTo (finiteLaw D pk f X T)
-      (ringIdeal (keyMat (helperMap D) pk f) (Dyadic.width X)
-        (by linarith [Dyadic.width_ge X hX]) (keyTarget pk))
-      (ENNReal.ofReal (3 * flatRows (KColt D) D.N * (1/2^X))) := by
-  have he := correction_syn D pk f hx
-  have hs := correction_bound D hb
-  constructor
-  · intro z hz
-    obtain ⟨p,hp,rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hz
-    exact Wide.ringProject_spec _ _ (keyTarget pk) he hs (Wide.perturbation_short scalarLaw_bound hp)
-  · apply (Wide.ringProject_close _ _ (keyTarget pk) he hs (Dyadic.width_ge X hX)
-      (by positivity : (0:ℝ) ≤ 1/2^X)
-      ((div_le_one (by positivity)).2 (one_le_pow₀ (by norm_num))) hB (scalarLaw_close hX)).mono
-    suffices ∀ m : ℕ, m * ENNReal.ofReal (1 / 2 ^ X) + (ENNReal.ofReal (m * (1 / 2 ^ X)) +
-        ENNReal.ofReal (m * (1 / 2 ^ X))) ≤ ENNReal.ofReal (3 * m * (1 / 2 ^ X)) from
-      this (flatRows (KColt D) D.N)
-    intro m
-    rw [show (3:ℝ)*m*(1/2^X) = m*(1/2^X) + (m*(1/2^X)+m*(1/2^X)) by ring,
-      ENNReal.ofReal_add (by positivity) (by positivity),
-      ENNReal.ofReal_add (by positivity) (by positivity),
-      ENNReal.ofReal_mul (by positivity), ENNReal.ofReal_natCast]
 
 variable (S κ : ℕ)
 
@@ -85,9 +34,8 @@ theorem shift_width :
     have h₂ := sixteen_le_unit S κ
     unfold level shiftBits
     nlinarith
-  rw [one_div, inv_mul_eq_div, le_div_iff₀ (by positivity)]
-  apply le_trans _ (keyWidth_ge S κ)
-  exact_mod_cast pmul (pmono (pmul (show 8 ≤ 2^3 by decide) (shift_le S κ)) h) le_rfl
+  exact Dyadic.shift_width (le_trans (by decide : 1 ≤ 224) (level_ge S κ))
+    (pmono (pmul (show 8 ≤ 2^3 by decide) (shift_le S κ)) h)
 
 theorem key_bound : Dyadic.W (level S κ) + shiftCap S κ ≤ 2^(keyBits S κ - 1) := by
   have hE := E_le_unit S κ
@@ -128,7 +76,11 @@ theorem finiteLaw_spec {T : TrapMatrix (dims S κ)} (hs : Short S κ T)
     (∀ z ∈ (finiteLaw (dims S κ) mpk F (level S κ) T).support, KeyOK S κ mpk F z) ∧
       CloseTo (finiteLaw (dims S κ) mpk F (level S κ) T)
         (publicKeyLaw S κ mpk F) (finiteError κ) := by
-  obtain ⟨hg,he⟩ := project_spec (dims S κ) mpk F hx hs (level_ge S κ) (shift_width S κ)
+  obtain ⟨hg,he⟩ := Dyadic.finiteLaw_spec (keyMat (helperMap (dims S κ)) mpk F)
+    ((setting (dims S κ)).D.correction T) (keyTarget mpk)
+    ((setting (dims S κ)).D.mulVec_correction (X := T) hx)
+    (Wide.correction_bound (setting (dims S κ)).D (X := T) hs (normD (dims S κ)).nrm_digit)
+    (level_ge S κ) (shift_width S κ)
   refine ⟨fun z hz ↦ ?_, he.mono (loss_le S κ)⟩
   obtain ⟨hv,hb⟩ := hg z hz
   exact ⟨hv, fun i ↦ (hb i).trans (key_bound S κ)⟩

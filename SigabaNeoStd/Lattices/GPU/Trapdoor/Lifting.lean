@@ -26,8 +26,10 @@ coefficient views and matrix accumulation.
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Lifting
 
+open SigabaNeo.Lattices.RingMatrix (flat)
+
 open SigabaNeo.Lattices.Trapdoor.MP12 Matrix Cslib Recovery
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 /-- `S*8` in `mp12.cuh`. -/
 def proposal (b : ℕ) : ℕ := 2 ^ Geometric.gLog b * 2^18 * 8

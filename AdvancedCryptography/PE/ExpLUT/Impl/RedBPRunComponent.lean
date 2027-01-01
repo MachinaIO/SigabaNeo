@@ -11,8 +11,10 @@ The machine of `BPRun⟨S, b, T, k⟩` (`BPRunTM.prog`, see `RedBPRunProg`): `1^
 
 namespace AdvancedCryptography.ExpLUT.Red
 
+open SigabaNeo.Circuit.Ops
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
-open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTRed SigabaNeo.ComponentMachines.ExpLUTArith
+open SigabaNeo.ComponentMachines.Words SigabaNeo.ComponentMachines.Shift SigabaNeo.ComponentMachines.RingArithmetic
 open AdvancedCryptography.ExpLUT.Arch
 
 namespace BPRunTM
@@ -37,16 +39,9 @@ theorem inputStore_eq (S b T k : ℕ) (tab xb : List ℕ) :
   funext i
   fin_cases i <;> simp [Component.inputStore, Component.words, BPRun, pt, Component.env, Size.eval, List.lookup, l0]
 
-theorem bitsVal_append' (a c : List Bool) : bitsVal (a ++ c) = bitsVal a * 2 ^ c.length + bitsVal c := by
-  induction a with
-  | nil => simp [bitsVal]
-  | cons x xs ih =>
-    simp only [List.cons_append, bitsVal, List.length_append, ih, pow_add]
-    ring
-
 theorem bitsVal_suffix (b : ℕ) (a : List Bool) :
     bitsVal ((Z b ++ a).drop a.length) = bitsVal a % 2 ^ b := by
-  have e := bitsVal_append' ((Z b ++ a).take a.length) ((Z b ++ a).drop a.length)
+  have e := bitsVal_append ((Z b ++ a).take a.length) ((Z b ++ a).drop a.length)
   rw [List.take_append_drop, bitsVal_replicate_false_append] at e
   have hl : ((Z b ++ a).drop a.length).length = b := by simp
   rw [hl] at e
@@ -85,7 +80,7 @@ theorem csOk (a0 a1 a2 a3 TB XB : List Bool) {S b T : ℕ} (hS : bitsVal a0 = S)
   ob := rfl
   nb := by
     simp only [c0, List.length_replicate]
-    rw [bitsVal_append', ExpLUTWords.bitsVal_replicate_false, hb]
+    rw [bitsVal_append, Words.bitsVal_replicate_false, hb]
     simp
 
 theorem m0_eq (S b T : ℕ) (tab xb : List ℕ) :

@@ -23,6 +23,42 @@ theorem bitsVal_lt (a : List Bool) : bitsVal a < 2 ^ a.length := by
     simp only [bitsVal, List.length_cons, pow_succ]
     cases x <;> simp <;> omega
 
+/-- Words of equal length with equal values are equal. -/
+theorem eq_of_bitsVal_eq : ∀ {a b : List Bool}, a.length = b.length → bitsVal a = bitsVal b → a = b
+  | [], [], _, _ => rfl
+  | [], _ :: _, h, _ => by simp at h
+  | _ :: _, [], h, _ => by simp at h
+  | x :: a, y :: b, h, hv => by
+    have hl : a.length = b.length := by simpa using h
+    have ha := bitsVal_lt a
+    have hb := bitsVal_lt b
+    simp only [bitsVal, hl] at hv
+    rw [hl] at ha
+    have hxy : x = y := by
+      cases x <;> cases y <;> simp at hv ⊢ <;> omega
+    subst hxy
+    have : bitsVal a = bitsVal b := by omega
+    rw [eq_of_bitsVal_eq hl this]
+
+/-- The value of a concatenation. -/
+theorem bitsVal_append (a b : List Bool) :
+    bitsVal (a ++ b) = bitsVal a * 2 ^ b.length + bitsVal b := by
+  induction a with
+  | nil => simp [bitsVal]
+  | cons x a ih =>
+    simp only [List.cons_append, bitsVal, List.length_append, ih, pow_add]
+    ring
+
+/-- A prefix holds the high bits. -/
+theorem bitsVal_take (k : ℕ) (l : List Bool) :
+    bitsVal (l.take k) = bitsVal l / 2 ^ (l.length - k) := by
+  have h := bitsVal_append (l.take k) (l.drop k)
+  have hlt := bitsVal_lt (l.drop k)
+  rw [List.take_append_drop, List.length_drop] at h
+  rw [List.length_drop] at hlt
+  rw [h, Nat.add_comm, Nat.add_mul_div_right _ _ (Nat.pow_pos (by norm_num)),
+    Nat.div_eq_of_lt hlt, Nat.zero_add]
+
 /-- **Addition with carry**: the carry out, at weight `2^n`, plus the result is the sum. -/
 theorem addC_spec (a b : List Bool) (h : a.length = b.length) :
     (carryOp addBit a b).1.toNat * 2 ^ a.length + bitsVal (carryOp addBit a b).2 =

@@ -21,7 +21,7 @@ set_option maxHeartbeats 1800000
 open Entry (Params Id machine)
 open Overflow (status)
 open SigabaNeo.Lattices.Trapdoor.MP12 Profile Stream Geometric
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 variable {p : Params} {f : Tape} {pub : Public p.width} {t : Secret p.width}
 

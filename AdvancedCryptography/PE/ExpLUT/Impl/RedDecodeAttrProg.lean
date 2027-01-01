@@ -1,7 +1,7 @@
 import PE.ExpLUT.ReductionComponent
 import PE.ExpLUT.Component
 import SigabaNeoStd.Circuit.Ops.Basic
-import PE.ExpLUT.Impl.Red.Basic
+import SigabaNeoStd.Machines.ComponentMachine.Shift.Basic
 
 /-!
 # The program of the `DecodeAttr` machine
@@ -31,7 +31,7 @@ a straight line of primitives and of bit branches between programs of the same s
 namespace AdvancedCryptography.ExpLUT.Red
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
-open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTRed
+open SigabaNeo.ComponentMachines.Words SigabaNeo.ComponentMachines.Shift
 
 namespace DecodeAttrTM
 

@@ -24,17 +24,12 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red
 
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Dim Arch
 open AdvancedCryptography.PE AdvancedCryptography.PE.BranchingProgram
 
 namespace Asm
-
-/-! ### The handlers are the generic ones -/
-
-theorem HA_eq {κ : ℕ} (O : Fin 3 × List Bool → StateT (St κ) PMF (List Bool)) :
-    (HA O : Handler (Red.NA κ)) = HAof O := rfl
-
-theorem HB_eq' : (HB : Handler Red.NB) = HBof := rfl
 
 /-! ### The circuit -/
 

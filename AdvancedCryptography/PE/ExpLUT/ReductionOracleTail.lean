@@ -16,6 +16,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Circuit.Ops
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib
 open SigabaNeo.Circuit.Ports (WR shOut)
 
@@ -81,10 +83,10 @@ theorem fE_Zt (inst : Bridge.CInst C.D) (il : ℕ) (st : St C.κ) :
     fE C inst il st "r.Z" = List.replicate (Zlen C) 0 := by
   rw [← ownL_Z C]; simp [fE, ownVal]
 
-theorem ans_length_le {ans : List Bool} {xs : List ℕ} (h : (Arch.natsToBits xs).take ans.length = ans) :
+theorem ans_length_le {ans : List Bool} {xs : List ℕ} (h : (natsToBits xs).take ans.length = ans) :
     ans.length ≤ xs.length := by
   have := congrArg List.length h
-  simp only [List.length_take, Arch.natsToBits, List.length_map] at this
+  simp only [List.length_take, natsToBits, List.length_map] at this
   omega
 
 /-- **The end of an answer.** -/

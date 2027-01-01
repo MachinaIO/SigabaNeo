@@ -15,7 +15,7 @@ set_option maxHeartbeats 1800000
 
 open Cslib SigabaNeo.Lattices.Trapdoor.MP12 Profile
 open SigabaNeo.Fixed.Unsigned (Context Word U64)
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile _root_.Matrix
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile _root_.Matrix
 
 set_option exponentiation.threshold 1024
 

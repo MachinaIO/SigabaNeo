@@ -24,6 +24,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Arch Dim
 open Arch.EncRun Oracle
 
@@ -41,10 +43,6 @@ abbrev nLp : ℕ := nL D + C2 D
 abbrev nR : ℕ := nL D * C2 D
 /-- The ring elements of a matrix `V_j` (`nLp × 2K`). -/
 abbrev nV : ℕ := nLp D * C2 D
-/-- The offset of the helper coordinates `(i, k, c)` of a key. -/
-abbrev kE : ℕ := 2 ^ D.b * BC D
-/-- The offset of the last coordinates of a key. -/
-abbrev kL : ℕ := kE D + 2 ^ D.b * J2 D * C2 D
 /-- The ring elements of a key. -/
 abbrev KC : ℕ := kL D + C2 D
 
@@ -153,12 +151,12 @@ theorem krep_congr {F : String → List ℕ} {σ τ : KB → ℕ → Rg C.D} (h 
 
 theorem kb_len_F {F : String → List ℕ} {σ : KB → ℕ → Rg C.D} (h : KRep C F σ) (b : KB) :
     (F b.name).length = b.len C.D C.κ * C.D.N := by
-  rw [h b, length_rlistE]
+  rw [h b, length_rlist]
 
 theorem rd_kb {F : String → List ℕ} {σ : KB → ℕ → Rg C.D} (h : KRep C F σ) (b : KB)
     {i o c : ℕ} (hi : i = o * C.D.N) (hb : o + c ≤ b.len C.D C.κ) :
     ((F b.name).drop i).take (c * C.D.N) = rlist C.D.N C.D.K c (fun r => σ b (o + r)) := by
-  rw [h b, hi]; exact take_drop_rlist _ hb
+  rw [h b, hi]; exact slice_rlist _ hb
 
 theorem krd_le {F : String → List ℕ} {σ : KB → ℕ → Rg C.D} (h : KRep C F σ) (b : KB)
     {i o c : ℕ} (hi : i = o * C.D.N) (hb : o + c ≤ b.len C.D C.κ) :
@@ -258,10 +256,10 @@ theorem k_call {op : Op} {ps : List Size} {ins : List Ref} {bo : KB} {io : Index
         rintro w rfl
         refine ⟨mem_kb C bo, ?_, ?_⟩
         · show io.eval kA env + _ ≤ _
-          rw [hio, length_rlistE, kb_len_F hrep, ← Nat.add_mul]
+          rw [hio, length_rlist, kb_len_F hrep, ← Nat.add_mul]
           exact Nat.mul_le_mul_right _ hbo
         · intro y hy; rw [ownW_kb]; exact rlist_D_lt C.D g y hy)]
-    simp only [hmean, hrand, sm_HB_coins_zero', pure_bind]
+    simp only [hmean, hrand, HB_coins_zero, pure_bind]
     congr 2
     simp only [updAll, List.zip_cons_cons, List.zip_nil_left, List.foldl_cons, List.foldl_nil,
       updR]
@@ -389,7 +387,9 @@ theorem ko_RAdd {n : ℕ} (f0 f1 : ℕ → Rg C.D) (hrep : KRep C F σ)
       (Function.update σ bo (upd (σ bo) oo n fun r => f0 r + f1 r)) :=
   k_call2 hrep rfl rfl (by rw [hps]; rfl) (by rw [hps]; rfl) (by rw [hps]; rfl) (by rw [hps]; rfl)
     (fun _ => rfl) (by rw [hps]; rfl)
-    (fun cs => by rw [hps, rlist_congr hf0, rlist_congr hf1]; exact meaning_RAdd C.D cs n f0 f1)
+    (fun cs => by
+      rw [hps, rlist_congr hf0, rlist_congr hf1]
+      with_reducible exact meaning_RAdd (N := C.D.N) C.D.K_pos cs n f0 f1)
     hi0 hb0 hi1 hb1 hio hbo
 
 theorem ko_RSub {n : ℕ} (f0 f1 : ℕ → Rg C.D) (hrep : KRep C F σ)
@@ -403,7 +403,9 @@ theorem ko_RSub {n : ℕ} (f0 f1 : ℕ → Rg C.D) (hrep : KRep C F σ)
       (Function.update σ bo (upd (σ bo) oo n fun r => f0 r - f1 r)) :=
   k_call2 hrep rfl rfl (by rw [hps]; rfl) (by rw [hps]; rfl) (by rw [hps]; rfl) (by rw [hps]; rfl)
     (fun _ => rfl) (by rw [hps]; rfl)
-    (fun cs => by rw [hps, rlist_congr hf0, rlist_congr hf1]; exact meaning_RSub C.D cs n f0 f1)
+    (fun cs => by
+      rw [hps, rlist_congr hf0, rlist_congr hf1]
+      with_reducible exact meaning_RSub (N := C.D.N) C.D.K_pos cs n f0 f1)
     hi0 hb0 hi1 hb1 hio hbo
 
 theorem ko_ScaleG {mm : ℕ} (f0 f1 : ℕ → Rg C.D) (hrep : KRep C F σ)
@@ -418,7 +420,9 @@ theorem ko_ScaleG {mm : ℕ} (f0 f1 : ℕ → Rg C.D) (hrep : KRep C F σ)
         f0 (q / (2 * C.D.K)) * f1 (q % (2 * C.D.K) / C.D.K) * gad C.D.N C.D.K (q % C.D.K))) :=
   k_call2 (c0 := mm) (c1 := 2) hrep rfl rfl (by rw [hps]; rfl) (by rw [hps]; rfl) (by rw [hps]; rfl) (by rw [hps]; rfl)
     (fun _ => rfl) (by rw [hps]; rfl)
-    (fun cs => by rw [hps, rlist_congr hf0, rlist_congr hf1]; exact meaning_ScaleG C.D cs mm f0 f1)
+    (fun cs => by
+      rw [hps, rlist_congr hf0, rlist_congr hf1]
+      with_reducible exact meaning_ScaleG (N := C.D.N) C.D.K_pos cs mm f0 f1)
     hi0 hb0 hi1 hb1 hio hbo
 
 theorem ko_MatMulT {mm n p : ℕ} (hrep : KRep C F σ)
@@ -435,7 +439,8 @@ theorem ko_MatMulT {mm n p : ℕ} (hrep : KRep C F σ)
     hi0 hb0 hi1 hb1 hio hbo
   intro cs
   rw [hps]
-  exact meaning_MatMulT C.D cs mm n p _ _
+  unfold mmF
+  with_reducible exact meaning_MatMulT (N := C.D.N) C.D.K_pos cs mm n p _ _
 
 theorem ko_Aut {n W j neg : ℕ} (f0 : ℕ → Rg C.D) (hrep : KRep C F σ)
     (hps : ps.map (·.eval kA env) = [n, C.D.N, C.D.K, W, j, neg])
@@ -446,7 +451,7 @@ theorem ko_Aut {n W j neg : ℕ} (f0 : ℕ → Rg C.D) (hrep : KRep C F σ)
         [{ buf := bo.name, idx := io }]) env F
       (Function.update σ bo (upd (σ bo) oo n fun r => sigmaE C.D.N C.D.K W (expOf W j neg) (f0 r))) :=
   k_call1 hrep rfl rfl (by rw [hps]; rfl) (by rw [hps]; rfl) (fun _ => rfl) (by rw [hps]; rfl)
-    (fun cs => by rw [hps, rlist_congr hf0]; exact meaning_Aut C.D cs n W j neg f0)
+    (fun cs => by rw [hps, rlist_congr hf0]; exact meaning_Aut (N := C.D.N) C.D.K_pos cs n W j neg f0)
     hi0 hb0 hio hbo
 
 theorem ko_GInvT {n : ℕ} (f0 : ℕ → Rg C.D) (hrep : KRep C F σ)
@@ -459,7 +464,7 @@ theorem ko_GInvT {n : ℕ} (f0 : ℕ → Rg C.D) (hrep : KRep C F σ)
       (Function.update σ bo (upd (σ bo) oo (n * (2 * C.D.K)) fun q =>
         binaryDigit (f0 (q % (2 * C.D.K) / C.D.K * n + q / (2 * C.D.K))) (q % C.D.K))) :=
   k_call1 (c0 := 2 * n) hrep rfl rfl (by rw [hps]; rfl) (by rw [hps]; rfl) (fun _ => rfl) (by rw [hps]; rfl)
-    (fun cs => by rw [hps, rlist_congr hf0]; exact meaning_GInvT C.D cs n f0)
+    (fun cs => by rw [hps, rlist_congr hf0]; exact meaning_GInvT (N := C.D.N) C.D.K_pos cs n f0)
     hi0 hb0 hio hbo
 
 /-- **A sampler** writing ring elements. -/
@@ -483,7 +488,7 @@ theorem k_samp {op : Op} {n : ℕ} {g : List Bool → ℕ → Rg C.D} (hrep : KR
       rintro w rfl
       refine ⟨mem_kb C bo, ?_, ?_⟩
       · show io.eval kA env + _ ≤ _
-        rw [hio, length_rlistE, kb_len_F hrep, ← Nat.add_mul]
+        rw [hio, length_rlist, kb_len_F hrep, ← Nat.add_mul]
         exact Nat.mul_le_mul_right _ hbo
       · intro y hy; rw [ownW_kb]; exact rlist_D_lt C.D _ y hy)]
   simp only [hrd, hmean]

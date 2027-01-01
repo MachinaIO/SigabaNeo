@@ -16,6 +16,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Sim
 
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
@@ -91,21 +95,21 @@ theorem Batch.loop {C : Consts} {F₀ : String → List ℕ} {env : String → �
     exact ⟨hτ.1, fun p hp ↦ hτ.2.1 p ⟨hp, hb p⟩, fun q hq ↦ hτ.2.2 q fun p hp ↦ hq p hp.1⟩
 
 /-- The absolute address of a simulation matrix entry. -/
-def pos (o : ℕ) (l : Row D) (c : Column D) : ℕ := o + (lIdx D l * C2 D + cIdx c)
+def pos (o : ℕ) (l : Row D) (c : Column D) : ℕ := o + (lIdx D l * C2 D + colIdx c)
 
 variable {o : ℕ} {l l' : Row D} {c c' : Column D}
 
 theorem pos_eq : pos o l c = pos o l' c' ↔ l = l' ∧ c = c' := by
   constructor
   · intro h
-    obtain ⟨hl, hc⟩ := row_col_eq (cIdx_lt (D := D) c) (cIdx_lt (D := D) c')
+    obtain ⟨hl, hc⟩ := row_col_eq (colIdx_lt c) (colIdx_lt c')
       (Nat.add_left_cancel h)
-    exact ⟨lIdx_injective hl, cIdx_injective (D := D) hc⟩
+    exact ⟨lIdx_injective hl, colIdx_injective (D := D) hc⟩
   · rintro ⟨rfl, rfl⟩
     rfl
 
 theorem pos_lt (o : ℕ) (l : Row D) (c : Column D) : pos o l c < o + nR D :=
-  Nat.add_lt_add_left (lt_blk (lIdx_lt l) (cIdx_lt c)) _
+  Nat.add_lt_add_left (mul_add_lt_mul (lIdx_lt l) (colIdx_lt c)) _
 
 theorem pos_ge (o : ℕ) (l : Row D) (c : Column D) : o ≤ pos o l c :=
   Nat.le_add_right _ _

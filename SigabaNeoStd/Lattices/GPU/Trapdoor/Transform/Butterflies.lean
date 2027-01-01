@@ -1,4 +1,4 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Transform.Levels
+import SigabaNeoStd.Lattices.NTT.Levels
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Transform.Words
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Transform.Ownership
 
@@ -13,8 +13,9 @@ indices, with the same exponent in both directions.
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Transform
 
+open SigabaNeo.Lattices.NTT
 open Cslib SigabaNeo.Lattices.Trapdoor.MP12
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 noncomputable section
 
 structure Table (p : ℕ) where

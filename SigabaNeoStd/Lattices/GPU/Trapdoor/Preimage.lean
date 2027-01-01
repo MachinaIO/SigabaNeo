@@ -14,7 +14,7 @@ open Cslib Cslib.Probability SigabaNeo.Lattices.Trapdoor.MP12
 open scoped ENNReal
 noncomputable section
 
-open SigabaNeo.Lattices.Trapdoor.MP12.Profile Matrix
+open SigabaNeo.Lattices.GPU.Trapdoor.Profile Matrix
 open scoped Matrix
 
 variable {b w : ℕ} {a : Public w} {t : Secret w} (h : Generated b a t) (u : Target)

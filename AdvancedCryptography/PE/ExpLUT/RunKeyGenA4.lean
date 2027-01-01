@@ -12,6 +12,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
+open SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Matrix
 open AdvancedCryptography.ExpLUT.Arch
 
@@ -77,7 +79,7 @@ theorem Y_mulPK {x y : Ref} {n o n' : ℕ} {f g : ℕ → Rg D} (hx : HasR D.N D
   refine Finset.sum_congr rfl fun c hc => ?_
   have hc' := Finset.mem_range.mp hc
   simp only [Nat.div_one, Nat.mod_one, Nat.zero_mul, Nat.zero_add]
-  have hr' : (a : ℕ) * (2 * D.K) + ci j < 4 * D.K := hr
+  have hr' : (a : ℕ) * (2 * D.K) + colIdx j < 4 * D.K := hr
   rw [hf _ (by nlinarith), hg _ hc']
 
 include he in
@@ -105,7 +107,7 @@ theorem Y_mulG {x y : Ref} {n o n' : ℕ} {f g : ℕ → Rg D} (hx : HasR D.N D.
   refine Finset.sum_congr rfl fun c hc => ?_
   have hc' := Finset.mem_range.mp hc
   rw [Nat.zero_add, hg _ (by
-    have := Nat.mod_lt ((a : ℕ) * (2 * D.K) + ci j) (show 0 < 2 * D.K by have := D.K_pos; omega)
+    have := Nat.mod_lt ((a : ℕ) * (2 * D.K) + colIdx j) (show 0 < 2 * D.K by have := D.K_pos; omega)
     nlinarith)]
 
 include he in

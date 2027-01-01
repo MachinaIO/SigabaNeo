@@ -123,7 +123,7 @@ example (b w : ℕ) (hb : 2 ≤ b) (hc : 2013265921 ≤ b^w) (hw : w ≤ 60)
 
 -- The sample port takes the unchanged output from the key generator.
 section
-open SigabaNeo.Hardware SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open SigabaNeo.Hardware SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 variable {b w : ℕ} {a : Public w} {t : Secret w} (h : Generated b a t) (u : Target)
 

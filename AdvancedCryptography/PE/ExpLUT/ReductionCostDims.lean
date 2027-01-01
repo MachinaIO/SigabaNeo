@@ -14,6 +14,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Cost
 
+open SigabaNeo.Circuit.Polynomial
+
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Dim Turing.MultiTapeTM
 
 def fixedNames : List String :=
@@ -32,7 +36,7 @@ def limit (C : Consts) : ℕ :=
   initial C + (ownRaw.buffers.map (bufCharge C)).sum + ownRaw.buffers.length
 
 theorem global_good (C : Consts) {M : ℕ} (hm : initial C ≤ M) :
-    Good global (base C) M C.oenv := by
+    SigabaNeo.Circuit.Polynomial.Good global (base C) M C.oenv := by
   intro x
   by_cases hx : x ∈ Body.ownSizeNames
   · simp only [global, hx, ite_true]

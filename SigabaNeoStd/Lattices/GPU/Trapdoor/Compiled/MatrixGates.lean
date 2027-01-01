@@ -14,7 +14,7 @@ namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Product.Job
 
 open Cslib PtxSym Transform
 open SigabaNeo.Fixed.Unsigned (U64 Context)
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 /-- The table of the prime of limb `z`. -/
 def table (z : ℕ) : Table (prime z) := Roots.selected (auxiliary z)

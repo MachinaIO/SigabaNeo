@@ -22,7 +22,7 @@ set_option maxHeartbeats 4000000
 
 open Entry (Params Id machine)
 open Cslib SigabaNeo.Lattices.Trapdoor.MP12 Profile Stream Geometric
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 set_option synthInstance.maxSize 2048
 

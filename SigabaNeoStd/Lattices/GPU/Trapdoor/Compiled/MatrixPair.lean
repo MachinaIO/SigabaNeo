@@ -12,7 +12,7 @@ words of both results. The image product and the refinement product are instance
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Product
 open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 900000

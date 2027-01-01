@@ -1,3 +1,4 @@
+import SigabaNeoStd.Circuit.PowerOfTwo.DirectNoise
 import SigabaNeoStd.Circuit.Direct.Compiler.Program
 import SigabaNeoStd.Lattices.PKE.Regev.Circuit
 import SigabaNeoStd.Lattices.PKE.Regev.DirectMatrix
@@ -5,6 +6,8 @@ import SigabaNeoStd.Lattices.PKE.Regev.DirectMatrix
 /-! All three algorithms, including each random oracle boundary, are
 covered by the same structural compiler as the noninteractive examples. -/
 namespace SigabaNeo.Lattices.PKE.Regev
+
+open SigabaNeo.Circuit.PowerOfTwo
 open Circuit Circuit.Direct Circuit.Direct.Compiler
 
 private theorem cbd : HasKernel CBD 3 := by

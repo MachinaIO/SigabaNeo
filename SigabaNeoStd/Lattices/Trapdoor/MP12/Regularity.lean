@@ -1,5 +1,5 @@
 import SigabaNeoStd.Lattices.Trapdoor.MP12.Basic
-import SigabaNeoStd.Lattices.Trapdoor.MP12.Split
+import SigabaNeoStd.Lattices.NTT.Split
 import SigabaNeoStd.Lattices.Gaussian.Smooth
 import SigabaNeoStd.Lattices.LeftoverHash
 import CslibFrontier.Probability.Collision
@@ -14,6 +14,8 @@ In particular it does not require differences of short polynomials to be units.
 -/
 
 namespace SigabaNeo.Lattices.Trapdoor.MP12
+
+open SigabaNeo.Lattices.NTT (Split)
 
 open Cslib Cslib.Probability
 open scoped Matrix Cslib.Probability.PMF

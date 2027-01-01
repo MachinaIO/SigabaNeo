@@ -16,6 +16,8 @@ phase) and `Bt` the global word bound of `TopMax`, the exact running time of `Pa
 
 namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
+open SigabaNeo.ComponentMachines.RingParser
+
 open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.Circuit
 
 namespace ParseTM

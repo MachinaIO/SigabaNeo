@@ -17,6 +17,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
@@ -110,9 +112,9 @@ def shift : List Node := [
     (offset C .Tx (.mul (oc C "W") (oc C "mb"))) (offset C .key (oc C "kE"))]
 
 def finish : List Node := [
-  .call ⟨Unpack, Unpack.tm⟩ [.mul (oc C "P") (oc C "N"), oc C "K"]
+  .call ⟨Unpack, Unpack.payloadTM⟩ [.mul (oc C "P") (oc C "N"), oc C "K"]
     [start .mpk] [atZero "r.ans"],
-  .call ⟨Unpack, Unpack.tm⟩ [.mul (oc C "KC") (oc C "N"), oc C "K"]
+  .call ⟨Unpack, Unpack.payloadTM⟩ [.mul (oc C "KC") (oc C "N"), oc C "K"]
     [start .key] [⟨"r.ans", ⟨oc C "Lmpk", []⟩⟩]]
 
 /-- The one draw of the perturbation on all the columns of the key. -/

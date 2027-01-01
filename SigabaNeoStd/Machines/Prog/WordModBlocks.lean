@@ -43,12 +43,7 @@ theorem update_ofList (l : List (List Bool)) (j : Fin k) (v : List Bool) (h : j.
 
 theorem bitsVal_append_one (l : List Bool) (x : Bool) :
     bitsVal (l ++ [x]) = 2 * bitsVal l + x.toNat := by
-  induction l with
-  | nil => simp [bitsVal]
-  | cons y l ih =>
-    simp only [List.cons_append, bitsVal, List.length_append, List.length_cons, List.length_nil,
-      ih, pow_succ]
-    ring
+  simp [bitsVal_append, bitsVal, Nat.mul_comm]
 
 theorem bitsVal_take_succ {l : List Bool} {j : ℕ} (hj : j < l.length) :
     bitsVal (l.take (j + 1)) = 2 * bitsVal (l.take j) + (hd (l.drop j)).toNat := by

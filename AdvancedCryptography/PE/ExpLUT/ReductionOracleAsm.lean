@@ -20,6 +20,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Dim
 open SigabaNeo.Circuit.Ports (WR shOut mem_support_mapM_rdA wordOf_le qBound)
 
@@ -108,7 +110,7 @@ theorem oracle_step {S : ℕ} {hS : 0 < S}
     (Node.run (rcircuit C A kA a) kA HB
         (handle C (opre A) o (ins.map fun (r, c) => (r.prefixed ap, c, wexp A r.buf))
           (outs.map fun (r, c) => (r.prefixed ap, c, wexp A r.buf))) env (encS C inst il st s)).run =
-      ((Node.run A kA (HA (oracleR (specK S C.κ hS (keyR C.κ) (hC ▸ inst)))) (.oracle o ins outs)
+      ((Node.run A kA (HAof (oracleR (specK S C.κ hS (keyR C.κ) (hC ▸ inst)))) (.oracle o ins outs)
           env s).run.run st).map fun q => q.1.map (encS C inst il q.2) := by
   change (Node.run (rcircuit C A kA a) kA HB (handle C (opre A) o (pre A ins) (pre A outs)) env
     (encS C inst il st s)).run = _

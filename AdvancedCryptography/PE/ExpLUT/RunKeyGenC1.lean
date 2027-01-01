@@ -14,6 +14,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
+open SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Matrix
 
 namespace KGC1
@@ -110,7 +112,7 @@ theorem c1_gen (s : Store) (hfits : Fits (explutCircuit S) κ (envG S κ) s)
   obtain ⟨a1, ha1, hz1⟩ := fits_lookup _ κ hf2 (bufsf_r1 S)
   have hA2 := hasR_fr hfr2 (by decide) hA
   have hkey2 := hasR_fr hfr2 (by decide) hkey
-  refine good_bind NF (call_full' _ κ H NF hc h1 hf2 ha1 (N := D.N) (K := D.K) (mm := 1)
+  refine good_bind NF (call_full_eval _ κ H NF hc h1 hf2 ha1 (N := D.N) (K := D.K) (mm := 1)
     (by rw [hz1]; ev he <;> ring) (by ev he) [2 * D.K, 1, D.N, D.K] (by ev he) (fun cs => by
       rw [reads_VecMat, rdRef_hasR hA2 (o := 0) (by ev he) (by rw [he.M4]; omega),
         rdRef_hasR hkey2 (o := 2 ^ D.b * (D.mb + D.K) + 2 ^ D.b * (2 * D.b * (2 * D.K)))
@@ -119,7 +121,7 @@ theorem c1_gen (s : Store) (hfits : Fits (explutCircuit S) κ (envG S κ) s)
   obtain ⟨hf3, hk3, hr3⟩ := hs3
   -- `t2`: added to row `0`
   have hy3 := hasR_frame hk3 (by decide) hg2
-  refine good_bind NF (call_hasR' _ κ H NF hc h2 hf3 hy3 (N := D.N) (K := D.K) (o := 0) (mm := 1)
+  refine good_bind NF (call_patch_eval _ κ H NF hc h2 hf3 hy3 (N := D.N) (K := D.K) (o := 0) (mm := 1)
     (by ev he) (by rw [he.W]; omega) [1, D.N, D.K] (by ev he) (fun cs => by
       rw [reads_RAdd, rdRef_hasR hy3 (o := 0) (by ev he) (by rw [he.W]; omega),
         rdRef_hasR hr3 (o := 0) (by ev he) (by omega), meaning_RAdd hK0])) fun s4 hs4 => ?_
@@ -139,14 +141,14 @@ theorem c1_gen (s : Store) (hfits : Fits (explutCircuit S) κ (envG S κ) s)
   obtain ⟨hf6, hk6, ht6⟩ := hs6
   -- `t5`: the shifted target
   have hy6 := hasR_frame hk6 (by decide) (hasR_frame hk5 (by decide) hy4)
-  refine good_bind NF (call_hasR' _ κ H NF hc h5 hf6 ht6 (N := D.N) (K := D.K) (o := 0)
+  refine good_bind NF (call_patch_eval _ κ H NF hc h5 hf6 ht6 (N := D.N) (K := D.K) (o := 0)
     (mm := 2 ^ D.b) (by ev he) (by rw [he.W]; omega) [2 ^ D.b, D.N, D.K] (by ev he) (fun cs => by
       rw [reads_RSub, rdRef_hasR ht6 (o := 0) (by ev he) (by rw [he.W]; omega),
         rdRef_hasR hy6 (o := 0) (by ev he) (by rw [he.W]; omega), meaning_RSub hK0])) fun s7 hs7 => ?_
   obtain ⟨hf7, hk7, ht7⟩ := hs7
   -- `t6`: its decomposition
   obtain ⟨a8, ha8, hz8⟩ := fits_lookup _ κ hf7 (bufsf_zk S)
-  refine good_bind NF (call_full' _ κ H NF hc h6 hf7 ha8 (N := D.N) (K := D.K) (mm := 2 ^ D.b * D.K)
+  refine good_bind NF (call_full_eval _ κ H NF hc h6 hf7 ha8 (N := D.N) (K := D.K) (mm := 2 ^ D.b * D.K)
     (by rw [hz8]; ev he) (by ev he) [2 ^ D.b, D.N, D.K] (by ev he) (fun cs => by
       rw [reads_GDec, rdRef_hasR ht7 (o := 0) (by ev he) (by rw [he.W]; omega),
         meaning_GDec hK0])) fun s8 hs8 => ?_
@@ -161,10 +163,10 @@ theorem c1_gen (s : Store) (hfits : Fits (explutCircuit S) κ (envG S κ) s)
     refine hasR_congr hzk fun q hq => ?_
     simp only [Nat.zero_add]
     refine final_val D msk.mpk F p _ (fun r hr => ?_) hq
-    simp only [patch_all _ _ _ hr]
+    simp only [upd_all _ _ _ hr]
     by_cases h0 : r = 0
     · subst h0
-      rw [patch_in _ _ le_rfl (by omega), patch_in _ _ le_rfl (by omega), Nat.sub_self,
+      rw [upd_at le_rfl (by omega), upd_at le_rfl (by omega), Nat.sub_self,
         Nat.add_zero, mpkF_d, hg2v 0 hr, if_pos rfl, Yfin, if_pos rfl, Y1]
       simp only [Nat.add_zero, Nat.mul_one]
       have hL : (∑ a ∈ Finset.range (2 * D.K), matF D (keyPK (helperMap D) msk.mpk F) a *
@@ -175,8 +177,8 @@ theorem c1_gen (s : Store) (hfits : Fits (explutCircuit S) κ (envG S κ) s)
         simp only [Nat.add_assoc]
         rfl
       rw [hL]
-    · rw [patch_out _ _ (Or.inr (show 0 + 1 ≤ r by omega)), patch_all _ _ _ hr,
-        patch_out _ _ (Or.inr (show 0 + 1 ≤ r by omega)), hg2v r hr, if_neg h0, Yfin, if_neg h0, Y1]
+    · rw [upd_out _ _ (Or.inr (show 0 + 1 ≤ r by omega)), upd_all _ _ _ hr,
+        upd_out _ _ (Or.inr (show 0 + 1 ≤ r by omega)), hg2v r hr, if_neg h0, Yfin, if_neg h0, Y1]
       simp only [Pi.zero_apply]
       ring
   · exact ⟨_, hasR_frame hk8 (by decide) (hasR_frame hk7 (by decide) (hasR_frame hk6 (by decide)

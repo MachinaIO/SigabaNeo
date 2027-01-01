@@ -5,7 +5,9 @@ Use [`cuda/sampler.cuh`](cuda/sampler.cuh) for the host API and
 implements two shared operations registered in [`proofs.shared`](../cuda/mxx.json).
 Their circuits live in `SigabaNeo.Lattices.GPU.Trapdoor`. Import
 `SigabaNeoStd.Lattices.GPU.Trapdoor` to use them from any lattice scheme.
-The [generic proofs](../../Trapdoor/MP12) also cover other dimensions.
+The [generic proofs](../../Trapdoor/MP12) and [radix-two transforms](../../NTT)
+cover other dimensions. The [key profile](Profile/Key.lean) and
+[row sampler profile](Profile/Row.lean) instantiate them for the CUDA constants.
 
 | IR ID | Fixed subcircuit | CUDA method |
 | --- | --- | --- |

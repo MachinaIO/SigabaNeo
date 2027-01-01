@@ -1,3 +1,4 @@
+import SigabaNeoStd.Circuit.RingOps.Run
 import PE.ExpLUT.RunKeyGenC1Loop1
 
 noncomputable section
@@ -14,32 +15,9 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGC1
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch
-
-/-! ### `RotBlocks` on ring elements -/
-
-theorem rcoefs_mod' {N K : ℕ} (a : RR N K) : (rcoefs N K a).map (· % 2 ^ K) = rcoefs N K a := by
-  simp [rcoefs, List.map_ofFn, Function.comp_def]
-
-theorem meaning_RotBlocks {N K : ℕ} (cs : List Bool) (W s neg : ℕ) (f : ℕ → RR N K) :
-    RotBlocks.meaning [W, N, K, s, neg] [rlist N K W f] cs =
-      [rlist N K W fun i => f ((i + W - expOf W s neg % W) % W)] := by
-  rw [show RotBlocks.meaning [W, N, K, s, neg] [rlist N K W f] cs =
-    [(List.range W).flatMap fun i => (((fit (W * N) (rlist N K W f)).drop
-      ((i + W - expOf W s neg % W) % W * N)).take N).map (· % 2 ^ K)] from rfl,
-    fit_of_length (length_rlist_sf N K W f)]
-  congr 1
-  have key : ∀ i ∈ List.range W, (((rlist N K W f).drop ((i + W - expOf W s neg % W) % W * N)).take
-      N).map (· % 2 ^ K) = rcoefs N K (f ((i + W - expOf W s neg % W) % W)) := by
-    intro i hi
-    have hW : 0 < W := by have := List.mem_range.mp hi; omega
-    have ho : (i + W - expOf W s neg % W) % W + 1 ≤ W := Nat.mod_lt _ hW
-    have h := slice_rlist f ho
-    rw [Nat.one_mul] at h
-    rw [h]
-    simp [rlist, rcoefs_mod']
-  rw [List.flatMap_congr key]
-  rfl
 
 /-! ### The nodes -/
 
@@ -104,7 +82,7 @@ theorem gk_loop (hg0 : HasR D.N D.K s0 "g0" (envG S κ "C2") (g0F D))
       Nat.mul_le_mul_right _ h2
     rw [Nat.succ_mul] at h3
     omega
-  refine good_mono NF (fun s' hs' => ?_) (call_hasR' _ κ H NF hc (hb i (hn ▸ hi)) hfit hg
+  refine good_mono NF (fun s' hs' => ?_) (call_patch_eval _ κ H NF hc (hb i (hn ▸ hi)) hfit hg
     (N := D.N) (K := D.K) (o := i) (mm := 1) (by ev he <;> ring) (by rw [he.W]; omega)
     [1, 2 * D.K, 1, D.N, D.K] (by ev he) (fun cs => by
       rw [reads_MatMulT, rdRef_hasR hg0' (o := 0) (by ev he) (by rw [he.C2]; omega),
@@ -115,8 +93,8 @@ theorem gk_loop (hg0 : HasR D.N D.K s0 "g0" (envG S κ "C2") (g0F D))
     fr_step (by decide) hfr hk', ⟨_, hg', fun r hr => ?_⟩, hasR_frame hk' (by decide) hy,
     htg.imp fun _ h => hasR_frame hk' (by decide) h, hsB.imp fun _ h => hasR_frame hk' (by decide) h⟩
   rcases Nat.lt_succ_iff_lt_or_eq.mp hr with hr | rfl
-  · rw [patch_out _ _ (Or.inl hr)]; exact hg1 r hr
-  · rw [patch_in _ _ le_rfl (by omega), Nat.sub_self, gv]
+  · rw [upd_out _ _ (Or.inl hr)]; exact hg1 r hr
+  · rw [upd_at le_rfl (by omega), Nat.sub_self, gv]
     refine Finset.sum_congr rfl fun c _ => ?_
     simp only [Nat.zero_div, Nat.zero_mod, Nat.zero_mul, Nat.zero_add, Nat.add_assoc]
     rfl
@@ -151,14 +129,14 @@ theorem outer2_step (hg0 : HasR D.N D.K s0 "g0" (envG S κ "C2") (g0F D))
     (fun i => by ev he <;> ring) hL1 gy s
     ⟨hf, hfr, ⟨ggk, hgk, fun r hr => absurd hr (Nat.not_lt_zero _)⟩, hy, htg, hsB⟩) fun s1 hs1 => ?_
   obtain ⟨hf1, hfr1, ⟨g1, hg1, hg1v⟩, hy1, ⟨gt1, ht1⟩, hsB1⟩ := hs1
-  refine good_bind NF (call_hasR' _ κ H NF hc hR1 (hfitT s1 hf1) ht1 (N := D.N) (K := D.K) (o := 0)
+  refine good_bind NF (call_patch_eval _ κ H NF hc hR1 (hfitT s1 hf1) ht1 (N := D.N) (K := D.K) (o := 0)
     (mm := 2 ^ D.b) (by ev he) (by rw [he.W]; omega) [2 ^ D.b, D.N, D.K, 2 ^ t, 0] (by ev he)
     (fun cs => by
       rw [reads_RotBlocks, rdRef_hasR hg1 (o := 0) (by ev he) (by rw [he.W]; omega),
         meaning_RotBlocks])) fun s2 hs2 => ?_
   obtain ⟨hf2, hk2, ht2⟩ := hs2
   have hy2 := hasR_frame hk2 (by decide) hy1
-  refine good_bind NF (call_hasR' _ κ H NF hc hS1 hf2 hy2 (N := D.N) (K := D.K) (o := 0)
+  refine good_bind NF (call_patch_eval _ κ H NF hc hS1 hf2 hy2 (N := D.N) (K := D.K) (o := 0)
     (mm := 2 ^ D.b) (by ev he) (by rw [he.W]; omega) [2 ^ D.b, D.N, D.K] (by ev he)
     (fun cs => by
       rw [reads_RSub, rdRef_hasR hy2 (o := 0) (by ev he) (by rw [he.W]; omega),
@@ -171,14 +149,14 @@ theorem outer2_step (hg0 : HasR D.N D.K s0 "g0" (envG S κ "C2") (g0F D))
       fun r hr => absurd hr (Nat.not_lt_zero _)⟩, hy3, ⟨_, hasR_frame hk3 (by decide) ht2⟩,
       hsB1.imp fun _ h => hasR_frame hk3 (by decide) (hasR_frame hk2 (by decide) h)⟩) fun s4 hs4 => ?_
   obtain ⟨hf4, hfr4, ⟨g4, hg4, hg4v⟩, hy4, ⟨gt4, ht4⟩, hsB4⟩ := hs4
-  refine good_bind NF (call_hasR' _ κ H NF hc hR2 (hfitT s4 hf4) ht4 (N := D.N) (K := D.K) (o := 0)
+  refine good_bind NF (call_patch_eval _ κ H NF hc hR2 (hfitT s4 hf4) ht4 (N := D.N) (K := D.K) (o := 0)
     (mm := 2 ^ D.b) (by ev he) (by rw [he.W]; omega) [2 ^ D.b, D.N, D.K, 2 ^ t, 1] (by ev he)
     (fun cs => by
       rw [reads_RotBlocks, rdRef_hasR hg4 (o := 0) (by ev he) (by rw [he.W]; omega),
         meaning_RotBlocks])) fun s5 hs5 => ?_
   obtain ⟨hf5, hk5, ht5⟩ := hs5
   have hy5 := hasR_frame hk5 (by decide) hy4
-  refine good_bind NF (call_hasR' _ κ H NF hc hS2 hf5 hy5 (N := D.N) (K := D.K) (o := 0)
+  refine good_bind NF (call_patch_eval _ κ H NF hc hS2 hf5 hy5 (N := D.N) (K := D.K) (o := 0)
     (mm := 2 ^ D.b) (by ev he) (by rw [he.W]; omega) [2 ^ D.b, D.N, D.K] (by ev he)
     (fun cs => by
       rw [reads_RSub, rdRef_hasR hy5 (o := 0) (by ev he) (by rw [he.W]; omega),
@@ -189,7 +167,7 @@ theorem outer2_step (hg0 : HasR D.N D.K s0 "g0" (envG S κ "C2") (g0F D))
     ⟨_, hy6, fun r hr => ?_⟩, ⟨_, hasR_frame hk6 (by decide) (hasR_frame hk5 (by decide) hg4)⟩,
     ⟨_, hasR_frame hk6 (by decide) ht5⟩,
     hsB4.imp fun _ h => hasR_frame hk6 (by decide) (hasR_frame hk5 (by decide) h)⟩
-  simp only [Nat.zero_add, patch_all _ _ _ hr]
+  simp only [Nat.zero_add, upd_all _ _ _ hr]
   rw [hg1v _ (Nat.mod_lt _ hWp), hg4v _ (Nat.mod_lt _ hWp), hyv r hr, Finset.sum_range_succ, rot]
   simp only [expOf, if_neg (show (0 : ℕ) ≠ 1 by decide), if_true]
   ring

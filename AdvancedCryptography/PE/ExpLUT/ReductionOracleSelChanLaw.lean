@@ -15,6 +15,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch Dim
 
 variable (C : Consts) (inst : Bridge.CInst C.D) (il : ℕ) (st : St C.κ) (w : List Bool)

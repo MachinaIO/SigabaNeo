@@ -84,17 +84,24 @@ theorem inv_le_sqrt {X : ℕ} (hX : 1 ≤ X) : 1 / (X : ℝ) ≤ Real.sqrt (Real
   rw [div_le_iff₀ (by positivity)]
   nlinarith [Real.pi_gt_three]
 
-theorem width_ge (X : ℕ) (hX : 224 ≤ X) : 7 ≤ width X := by
-  have hx : (0 : ℝ) < X := by exact_mod_cast (by omega : 0 < X)
-  have hw : (8 : ℝ) * X ≤ W X := by
-    have h : 8 * X ≤ W X := by
-      calc 8 * X ≤ 2^3 * 2^X := Nat.mul_le_mul (by norm_num) Nat.lt_two_pow_self.le
-        _ = 2^(3+X) := (pow_add 2 3 X).symm
-        _ ≤ W X := Nat.pow_le_pow_right (by norm_num) (by unfold B; nlinarith)
+/-- A lower bound on the width in terms of the tape precision. -/
+theorem pow_le_width {X : ℕ} (hX : 1 ≤ X) : (2 : ℝ)^(X * X + X) ≤ width X := by
+  have hx : (0 : ℝ) < X := by exact_mod_cast hX
+  have hw : (2 : ℝ)^(X * X + X) * X ≤ W X := by
+    have h : 2^(X * X + X) * X ≤ W X := by
+      calc
+        _ ≤ 2^(X * X + X) * 2^X := Nat.mul_le_mul_left _ Nat.lt_two_pow_self.le
+        _ = W X := by rw [← pow_add, W, B, show X * X + X + X = X * X + 2 * X by omega]
     exact_mod_cast h
-  have hs := inv_le_sqrt (by omega : 1 ≤ X)
-  calc (7 : ℝ) ≤ (8 * X) * (1 / X) := by field_simp; norm_num
-    _ ≤ width X := mul_le_mul hw hs (by positivity) (by positivity)
+  calc
+    _ = (2 : ℝ)^(X * X + X) * X * (1 / X) := by field_simp
+    _ ≤ width X := mul_le_mul hw (inv_le_sqrt hX) (by positivity) (by positivity)
+
+theorem width_ge (X : ℕ) (hX : 224 ≤ X) : 7 ≤ width X := by
+  calc
+    (7 : ℝ) ≤ 2^3 := by norm_num
+    _ ≤ (2 : ℝ)^(X * X + X) := pow_le_pow_right₀ (by norm_num) (by omega)
+    _ ≤ width X := pow_le_width (by omega)
 
 end
 end SigabaNeo.Lattices.Trapdoor.MP12.Dyadic

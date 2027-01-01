@@ -9,6 +9,8 @@ set_option maxRecDepth 10000
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
@@ -80,17 +82,17 @@ theorem tailStmt : TailStmt κ m S H := by
       (idxT κ _ _) (by elay) (idxT κ _ _) (by elay)
       (fun r hr => by
         simp only [Function.update_of_ne (show RB.x1 ≠ RB.g2 by decide), Function.update_self]
-        exact upd_mid hr)
+        exact upd_in _ _ hr)
       (fun r hr => by
         simp only [Function.update_self]
-        exact upd_mid (by elay))) fun s3 hrep3 hlk3 => ?_
+        exact upd_in _ _ (by elay))) fun s3 hrep3 hlk3 => ?_
   refine ex_out (out_RAdd (n := C2 DD) (b0 := .x1) (b1 := .ct) (bo := .ct) (o0 := 0)
       (o1 := cc0 DD κ) (oo := cc0 DD κ) hH0
       (fun c => vecMatF DD mp 2 (C2 DD) (svF DD sx) (oA0 DD κ) c - scaleGF DD (oneF DD) (svF DD sx) c)
       (fun c => ct (cc0 DD κ + c)) hrep3
       (by simp [pvOf, Size.eval, envE_C2, envE_N, envE_K]) hK (idxT κ _ _) (by elay)
       (idxB κ _ _ _ _ (envE_cc0 S κ) hN) (by elay) (idxB κ _ _ _ _ (envE_cc0 S κ) hN) (by elay)
-      (fun r hr => by simp only [Function.update_self]; exact upd_mid hr)
+      (fun r hr => by simp only [Function.update_self]; exact upd_in _ _ hr)
       (fun r _ => by simp [hct])) fun s4 hrep4 hlk4 => ?_
   obtain ⟨C, hC⟩ : ∃ C : ℕ → Rg DD, C = upd ct (cc0 DD κ) (C2 DD) fun c =>
       (vecMatF DD mp 2 (C2 DD) (svF DD sx) (oA0 DD κ) c - scaleGF DD (oneF DD) (svF DD sx) c) +
@@ -106,7 +108,7 @@ theorem tailStmt : TailStmt κ m S H := by
       (fun c => vecMatF DD mp 2 1 (svF DD sx) (od DD κ) c) (fun c => C (ccm DD κ + c)) hrep5
       (by simp [pvOf, Size.eval, envE_N, envE_K]) hK (idxT κ _ _) (by elay)
       (idxB κ _ _ _ _ (envE_ccm S κ) hN) (by elay) (idxT κ _ _) (by elay)
-      (fun r hr => by simp only [Function.update_self]; exact upd_mid hr)
+      (fun r hr => by simp only [Function.update_self]; exact upd_in _ _ hr)
       (fun r _ => by rw [hC]; simp only [Function.update_self, Function.update_of_ne (show RB.ct ≠ RB.r1 by decide), Function.update_of_ne (show RB.ct ≠ RB.g2 by decide), Function.update_of_ne (show RB.ct ≠ RB.x1 by decide), hct])) fun s6 hrep6 hlk6 => ?_
   -- `EncBit`
   have hmu6 : s6.lookup "mu" = some #[if μ then 1 else 0] := by
@@ -131,10 +133,10 @@ theorem tailStmt : TailStmt κ m S H := by
       (idxT κ _ _) (by elay) (idxB κ _ _ _ _ (envE_ccm S κ) hN) (by elay)
       (fun r hr => by
         simp only [Function.update_of_ne (show RB.r1 ≠ RB.acc by decide), Function.update_self]
-        exact upd_mid hr)
+        exact upd_in _ _ hr)
       (fun r hr => by
         simp only [Function.update_self]
-        exact upd_mid hr)) fun s8 hrep8 hlk8 => ?_
+        exact upd_in _ _ hr)) fun s8 hrep8 hlk8 => ?_
   refine ex_nil ⟨_, hrep8, ?_, ?_, ?_, ?_, fun x hx => ?_⟩
   · simp [hmp]
   · simp [hsv]
@@ -166,7 +168,7 @@ theorem endStmt : EndStmt κ m S H := by
     have := hrep .ct
     rw [hct] at this
     rw [hL]; exact this
-  have hLlen : L.length = envG S κ "Cc" * (dims S κ).N := by rw [hL, length_rlistE, envE_Cc]
+  have hLlen : L.length = envG S κ "Cc" * (dims S κ).N := by rw [hL, length_rlist, envE_Cc]
   have hLlt : ∀ x ∈ L.toArray.toList, x < 2 ^ (dims S κ).K := by
     rw [List.toList_toArray, hL]; exact rlist_D_lt _ _
   simp only [encEnd, Node.runAll_cons, Node.runAll_nil, bind_assoc]

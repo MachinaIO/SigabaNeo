@@ -5,6 +5,8 @@ import SigabaNeoStd.Circuit.Direct.Work.Compiler
 /-! Expose the actual blocks selected by the library at each Component call. -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.NAND
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.Direct
 open Direct.Compiler
 

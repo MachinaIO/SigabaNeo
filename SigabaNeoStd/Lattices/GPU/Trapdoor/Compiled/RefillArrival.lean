@@ -18,7 +18,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
 open Cslib Cslib.Probability SigabaNeo.Lattices.Trapdoor.MP12 Profile
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile _root_.Matrix
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile _root_.Matrix
 open DecisionFirst (Request statusOf combined threadZero)
 open WorkLayout (pitch imageIndex coinIndex sumIndex drawStatus)
 open Compiled.Sum.Norm (rowIndex)

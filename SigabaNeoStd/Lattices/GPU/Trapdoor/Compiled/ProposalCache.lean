@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
 open Cslib SigabaNeo.Lattices.Trapdoor.MP12 Profile Transform ImageProduct
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 noncomputable section
 

@@ -27,9 +27,7 @@ variable {k : ℕ}
 @[simp] theorem bitsVal_cons_false (l : List Bool) : bitsVal (false :: l) = bitsVal l := by
   simp [bitsVal]
 
-theorem bitsBE_succ (w x : ℕ) :
-    Circuit.Component.bitsBE (w + 1) x = x.testBit w :: Circuit.Component.bitsBE w x := by
-  simp [Circuit.Component.bitsBE, List.range_succ]
+export SigabaNeo.Circuit.Component (bitsBE_succ)
 
 theorem bitsVal_bitsBE (w x : ℕ) : bitsVal (Circuit.Component.bitsBE w x) = x % 2 ^ w := by
   induction w with
@@ -37,23 +35,6 @@ theorem bitsVal_bitsBE (w x : ℕ) : bitsVal (Circuit.Component.bitsBE w x) = x 
   | succ w ih =>
     rw [bitsBE_succ, bitsVal, Circuit.Component.length_bitsBE, ih, Nat.toNat_testBit, Nat.mod_pow_succ]
     rw [Nat.mul_comm]; exact Nat.add_comm _ _
-
-/-- Words of equal length with equal values are equal. -/
-theorem eq_of_bitsVal_eq : ∀ {a b : List Bool}, a.length = b.length → bitsVal a = bitsVal b → a = b
-  | [], [], _, _ => rfl
-  | [], _ :: _, h, _ => by simp at h
-  | _ :: _, [], h, _ => by simp at h
-  | x :: a, y :: b, h, hv => by
-    have hl : a.length = b.length := by simpa using h
-    have ha := bitsVal_lt a
-    have hb := bitsVal_lt b
-    simp only [bitsVal, hl] at hv
-    rw [hl] at ha
-    have hxy : x = y := by
-      cases x <;> cases y <;> simp at hv ⊢ <;> omega
-    subst hxy
-    have : bitsVal a = bitsVal b := by omega
-    rw [eq_of_bitsVal_eq hl this]
 
 /-- A word of length `w` and value `x` is the encoding of `x`. -/
 theorem eq_bitsBE {l : List Bool} {w x : ℕ} (hl : l.length = w) (hv : bitsVal l = x) :

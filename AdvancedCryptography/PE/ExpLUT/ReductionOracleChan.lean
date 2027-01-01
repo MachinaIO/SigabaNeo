@@ -19,6 +19,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Circuit.Ops
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch Dim
 
 @[simp] theorem sev0 (κ : ℕ) (env : String → ℕ) : Size.eval κ env 0 = 0 := rfl

@@ -8,7 +8,7 @@ import CslibFrontier.Probability.PMF.Uniform
 # The laws of the ExpLUT circuit in the attribute-hiding game
 
 At `κ = t + 1`, the specifications of `PE.ExpLUT.Spec` (`SetupSpec`, `KeyGenSpec`, `EncSpec`,
-`SimSpec`) give the laws `KLaws` of `PE.ExpLUT.Game` for an implementation of `explut` and the
+`SimSpec`) give the laws `KLaws` of `PE.Utils.Game.AttributeHiding` for an implementation of `explut` and the
 simulator `⟨explut, "Sim", κ⟩` (`laws_of_specs`), with
 
 * the setup law `setupWG` (`setupLawU` with uniform-ish ring elements) and the simulator law
@@ -32,7 +32,11 @@ The statistical distances of `advantage_le` at `dims Sw κ`:
 set_option linter.unusedSectionVars false
 set_option maxRecDepth 100000
 
+open SigabaNeo.Probability
+
 namespace AdvancedCryptography.ExpLUT.Hide
+
+open AdvancedCryptography.PE.Game
 
 open SigabaNeo.Primitives
 
@@ -101,10 +105,8 @@ theorem laws_of_specs {impl : ℕ → AImpl} (himpl : IsExplut impl) (hs : Setup
     have e : (PredicateEncryption.sig PredicateEncryption.Alg.keyGen).name = "keyGen" := rfl
     have e2 : (PredicateEncryption.sig PredicateEncryption.Alg.keyGen).outputs.length = 1 := rfl
     simp only [e, e2]
-    erw [hk t v.2 C]
-    simp only [keySG, _root_.PMF.map_comp, Function.comp_def]
-    refine congrArg (fun f => _root_.PMF.map f _) (funext fun k => ?_)
-    exact decodeTuple_encodeTuple [_]
+    refine (congrArg (_root_.PMF.map (decodeTuple 1)) (hk t v.2 C)).trans ?_
+    exact map_decode_one _ (skWord (Dk (t + 1)) v.2.mpk)
   · intro v _ x μ
     rw [run_explut himpl]
     have e : (PredicateEncryption.sig PredicateEncryption.Alg.enc).name = "enc" := rfl

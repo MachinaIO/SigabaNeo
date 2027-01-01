@@ -1,3 +1,4 @@
+import SigabaNeoStd.Lattices.Homomorphic.GadgetVec
 import SigabaNeoStd.Lattices.Trapdoor.MP12.Wide
 import SigabaNeoStd.Lattices.Trapdoor.MP12.Ring
 import SigabaNeoStd.Lattices.Trapdoor.MP12.Product
@@ -10,6 +11,8 @@ ring: only its centered lift is needed for the distribution estimate.
 -/
 
 namespace SigabaNeo.Lattices.Trapdoor.MP12
+
+open SigabaNeo.Lattices.RingMatrix
 
 open scoped ENNReal
 noncomputable section
@@ -29,6 +32,16 @@ theorem mul_bound (X : Matrix ι κ (Negacyclic (ZMod q) N)) (z : κ → (Negacy
     _ ≤ ∑ _j : κ, N * B * C := Finset.sum_le_sum fun j _ ↦
       (cnorm_mul_le _ _).trans (Nat.mul_le_mul (Nat.mul_le_mul_left _ (hX i j)) (hz j))
     _ = _ := by simp [flatRows, Nat.mul_assoc]
+
+omit [Fintype ι] in
+/-- For binary digits the correction has one bounded term per scalar coordinate. -/
+theorem correction_bound {k : ℕ} (D : GadgetDigits (Negacyclic (ZMod q) N) k)
+    {X : Matrix ι (ρ × Fin k) (Negacyclic (ZMod q) N)}
+    (hx : ∀ i j, cnorm (X i j) ≤ B) (hd : ∀ x j, cnorm (D.d x j) ≤ 1)
+    (v : ρ → Negacyclic (ZMod q) N) (i : ι) :
+    cnorm (D.correction X v i) ≤ flatRows (ρ × Fin k) N * B := by
+  simpa only [GadgetDigits.correction, Nat.mul_one] using
+    mul_bound X (D.decomposeVec v) hx (fun j => hd (v j.1) j.2) i
 
 variable (A : Matrix ρ ι (Negacyclic (ZMod q) N)) (T : (ρ → (Negacyclic (ZMod q) N)) → ι → (Negacyclic (ZMod q) N)) (u : ρ → (Negacyclic (ZMod q) N))
 

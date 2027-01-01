@@ -1,3 +1,4 @@
+import SigabaNeoStd.Encode.ListBlocks
 import PE.ExpLUT.ReductionOracleSelChanLaw
 
 /-!
@@ -18,6 +19,11 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Encode
+open AdvancedCryptography.PE.Game
+
+open SigabaNeo.Circuit.Ops
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch Dim
 open AdvancedCryptography.PE AdvancedCryptography.PE.BranchingProgram
 
@@ -25,7 +31,7 @@ variable (C : Consts) (inst : Bridge.CInst C.D) (il : ℕ) (st : St C.κ) (w : L
 
 theorem length_mpkWord (m : MPKt C.D C.κ) : (mpkWord C.D m).length = C.Lmpk := by
   rw [mpkWord, ringsWord, length_unchunk,
-    length_flatMap_const' _ _ C.D.N (fun _ => length_coefsOf _ _), length_mpkList, Consts.Lmpk,
+    length_flatMap_uniform _ (n := C.D.N) (fun _ => length_coefsOf _ _), length_mpkList, Consts.Lmpk,
     oenv_Lmpk, oenv_RB, oenv_P_eq, oenv_N_eq, oenv_K_eq]
   ring
 

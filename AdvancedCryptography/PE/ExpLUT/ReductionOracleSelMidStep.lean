@@ -1,3 +1,4 @@
+import SigabaNeoStd.Circuit.RingOps.Buffers
 import PE.ExpLUT.ReductionOracleSelMidBody
 
 /-!
@@ -16,34 +17,9 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
-
-theorem sm_HB_coins_zero' : (HB.coins 0 : NB (List Bool)) = pure [] := by
-  apply OptionT.ext
-  simp [HB, SigabaNeo.Circuit.Ops.coins_zero, ProbComp.eval_pure, OptionT.lift]
-
-/-- Writing `n` ring elements into a list of ring elements. -/
-theorem rlist_write {N K L o n : ℕ} (f g : ℕ → RR N K) (h : o + n ≤ L) :
-    (rlist N K L f).take (o * N) ++ rlist N K n g ++
-      (rlist N K L f).drop (o * N + (rlist N K n g).length) = rlist N K L (upd f o n g) := by
-  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le h
-  have e1 : rlist N K (o + n + d) f = (rlist N K o f ++ rlist N K n (fun r => f (o + r))) ++
-      rlist N K d (fun r => f (o + n + r)) := by
-    rw [rlist_add, rlist_add]
-  have e2 : rlist N K (o + n + d) (upd f o n g) = (rlist N K o f ++ rlist N K n g) ++
-      rlist N K d (fun r => f (o + n + r)) := by
-    rw [rlist_add, rlist_add]
-    congr 2
-    · exact rlist_congr fun r hr => upd_lt hr
-    · exact rlist_congr fun r hr => upd_mid hr
-    · funext r; exact upd_ge (by omega)
-  rw [e1, e2, length_rlistE]
-  have hX := length_rlistE N K o f
-  have hY := length_rlistE N K n (fun r => f (o + r))
-  generalize rlist N K o f = X at hX ⊢
-  generalize rlist N K n (fun r => f (o + r)) = Y at hY ⊢
-  rw [List.append_assoc X Y, List.take_left' hX, ← List.append_assoc X Y,
-    List.drop_left' (by rw [List.length_append, hX, hY])]
 
 variable (C : Consts)
 
@@ -69,12 +45,12 @@ theorem srep_congr {F : String → List ℕ} {σ τ : SB → ℕ → Rg C.D} (h 
 
 theorem sb_len_F {F : String → List ℕ} {σ : SB → ℕ → Rg C.D} (h : SRep C F σ) (b : SB) :
     (F b.name).length = b.len C.D C.κ * C.D.N := by
-  rw [h b, length_rlistE]
+  rw [h b, length_rlist]
 
 theorem rd_sb {F : String → List ℕ} {σ : SB → ℕ → Rg C.D} (h : SRep C F σ) (b : SB)
     {i o c : ℕ} (hi : i = o * C.D.N) (hb : o + c ≤ b.len C.D C.κ) :
     ((F b.name).drop i).take (c * C.D.N) = rlist C.D.N C.D.K c (fun r => σ b (o + r)) := by
-  rw [h b, hi]; exact take_drop_rlist _ hb
+  rw [h b, hi]; exact slice_rlist _ hb
 
 theorem rd_le {F : String → List ℕ} {σ : SB → ℕ → Rg C.D} (h : SRep C F σ) (b : SB)
     {i o c : ℕ} (hi : i = o * C.D.N) (hb : o + c ≤ b.len C.D C.κ) :
@@ -174,10 +150,10 @@ theorem s_call {op : Op} {ps : List Size} {ins : List Ref} {bo : SB} {io : Index
         rintro w rfl
         refine ⟨mem_sb C bo, ?_, ?_⟩
         · show io.eval kA env + _ ≤ _
-          rw [hio, length_rlistE, sb_len_F hrep, ← Nat.add_mul]
+          rw [hio, length_rlist, sb_len_F hrep, ← Nat.add_mul]
           exact Nat.mul_le_mul_right _ hbo
         · intro y hy; rw [ownW_sb]; exact rlist_D_lt C.D g y hy)]
-    simp only [hmean, hrand, sm_HB_coins_zero', pure_bind]
+    simp only [hmean, hrand, HB_coins_zero, pure_bind]
     congr 2
     simp only [updAll, List.zip_cons_cons, List.zip_nil_left, List.foldl_cons, List.foldl_nil,
       updR]
@@ -298,25 +274,6 @@ def mmF (D : Dims) (n p : ℕ) (f0 f1 : ℕ → Rg D) : ℕ → Rg D :=
 /-- The monomial of `MonoMul`. -/
 def monoF (D : Dims) (Sw v : ℕ) : ℕ → Rg D := fun _ => monoX D.N ^ (Sw * v)
 
-theorem meaning_MatMulT (D : Dims) (cs : List Bool) (m n p : ℕ) (f0 f1 : ℕ → Rg D) :
-    MatMulT.meaning [m, n, p, D.N, D.K] [rlist D.N D.K (m * n) f0, rlist D.N D.K (p * n) f1] cs =
-      [rlist D.N D.K (m * p) (mmF D n p f0 f1)] := by
-  show [rlist D.N D.K (m * p) fun r => ∑ c ∈ Finset.range n,
-    relems D.N D.K (rlist D.N D.K (m * n) f0) (r / p * n + c) *
-      relems D.N D.K (rlist D.N D.K (p * n) f1) (r % p * n + c)] = _
-  refine congrArg (fun l => [l]) (rlist_congr fun r hr => Finset.sum_congr rfl fun c hc => ?_)
-  have hc' := Finset.mem_range.mp hc
-  have hp : 0 < p := Nat.pos_of_ne_zero fun h => by simp [h] at hr
-  have h1 : r / p < m := (Nat.div_lt_iff_lt_mul hp).mpr hr
-  have h2 : r % p < p := Nat.mod_lt _ hp
-  have e1 : r / p * n + c < m * n := by
-    have : (r / p + 1) * n ≤ m * n := Nat.mul_le_mul_right _ h1
-    rw [Nat.succ_mul] at this; omega
-  have e2 : r % p * n + c < p * n := by
-    have : (r % p + 1) * n ≤ p * n := Nat.mul_le_mul_right _ h2
-    rw [Nat.succ_mul] at this; omega
-  rw [relems_rlist D f0 e1, relems_rlist D f1 e2]
-
 theorem meaning_MonoMul (D : Dims) (Sw v : ℕ) (cs : List Bool) :
     MonoMul.meaning [D.N, D.K, 8, Sw] [[v]] cs = [rlist D.N D.K 1 (monoF D Sw v)] :=
   congrArg (fun l => [l]) (rlist_one D.N D.K _)
@@ -335,7 +292,9 @@ theorem so_RAdd {n : ℕ} (f0 f1 : ℕ → Rg C.D) (hrep : SRep C F σ)
       (Function.update σ bo (upd (σ bo) oo n fun r => f0 r + f1 r)) :=
   s_call2 hrep rfl rfl (by rw [hps]; rfl) (by rw [hps]; rfl) (by rw [hps]; rfl) (by rw [hps]; rfl)
     (fun _ => rfl) (by rw [hps]; rfl)
-    (fun cs => by rw [hps, rlist_congr hf0, rlist_congr hf1]; exact meaning_RAdd C.D cs n f0 f1)
+    (fun cs => by
+      rw [hps, rlist_congr hf0, rlist_congr hf1]
+      with_reducible exact meaning_RAdd (N := C.D.N) C.D.K_pos cs n f0 f1)
     hi0 hb0 hi1 hb1 hio hbo
 
 theorem so_RSub {n : ℕ} (f0 f1 : ℕ → Rg C.D) (hrep : SRep C F σ)
@@ -349,7 +308,9 @@ theorem so_RSub {n : ℕ} (f0 f1 : ℕ → Rg C.D) (hrep : SRep C F σ)
       (Function.update σ bo (upd (σ bo) oo n fun r => f0 r - f1 r)) :=
   s_call2 hrep rfl rfl (by rw [hps]; rfl) (by rw [hps]; rfl) (by rw [hps]; rfl) (by rw [hps]; rfl)
     (fun _ => rfl) (by rw [hps]; rfl)
-    (fun cs => by rw [hps, rlist_congr hf0, rlist_congr hf1]; exact meaning_RSub C.D cs n f0 f1)
+    (fun cs => by
+      rw [hps, rlist_congr hf0, rlist_congr hf1]
+      with_reducible exact meaning_RSub (N := C.D.N) C.D.K_pos cs n f0 f1)
     hi0 hb0 hi1 hb1 hio hbo
 
 theorem so_ScaleG {mm : ℕ} (f0 f1 : ℕ → Rg C.D) (hrep : SRep C F σ)
@@ -364,7 +325,9 @@ theorem so_ScaleG {mm : ℕ} (f0 f1 : ℕ → Rg C.D) (hrep : SRep C F σ)
         f0 (q / (2 * C.D.K)) * f1 (q % (2 * C.D.K) / C.D.K) * gad C.D.N C.D.K (q % C.D.K))) :=
   s_call2 (c0 := mm) (c1 := 2) hrep rfl rfl (by rw [hps]; rfl) (by rw [hps]; rfl) (by rw [hps]; rfl) (by rw [hps]; rfl)
     (fun _ => rfl) (by rw [hps]; rfl)
-    (fun cs => by rw [hps, rlist_congr hf0, rlist_congr hf1]; exact meaning_ScaleG C.D cs mm f0 f1)
+    (fun cs => by
+      rw [hps, rlist_congr hf0, rlist_congr hf1]
+      with_reducible exact meaning_ScaleG (N := C.D.N) C.D.K_pos cs mm f0 f1)
     hi0 hb0 hi1 hb1 hio hbo
 
 theorem so_MatMulT {mm n p : ℕ} (hrep : SRep C F σ)
@@ -381,7 +344,8 @@ theorem so_MatMulT {mm n p : ℕ} (hrep : SRep C F σ)
     hi0 hb0 hi1 hb1 hio hbo
   intro cs
   rw [hps]
-  exact meaning_MatMulT C.D cs mm n p _ _
+  unfold mmF
+  with_reducible exact meaning_MatMulT (N := C.D.N) C.D.K_pos cs mm n p _ _
 
 theorem so_Aut {n W j neg : ℕ} (f0 : ℕ → Rg C.D) (hrep : SRep C F σ)
     (hps : ps.map (·.eval kA env) = [n, C.D.N, C.D.K, W, j, neg])
@@ -392,7 +356,7 @@ theorem so_Aut {n W j neg : ℕ} (f0 : ℕ → Rg C.D) (hrep : SRep C F σ)
         [{ buf := bo.name, idx := io }]) env F
       (Function.update σ bo (upd (σ bo) oo n fun r => sigmaE C.D.N C.D.K W (expOf W j neg) (f0 r))) :=
   s_call1 hrep rfl rfl (by rw [hps]; rfl) (by rw [hps]; rfl) (fun _ => rfl) (by rw [hps]; rfl)
-    (fun cs => by rw [hps, rlist_congr hf0]; exact meaning_Aut C.D cs n W j neg f0)
+    (fun cs => by rw [hps, rlist_congr hf0]; exact meaning_Aut (N := C.D.N) C.D.K_pos cs n W j neg f0)
     hi0 hb0 hio hbo
 
 theorem so_GInvT {n : ℕ} (f0 : ℕ → Rg C.D) (hrep : SRep C F σ)
@@ -405,7 +369,7 @@ theorem so_GInvT {n : ℕ} (f0 : ℕ → Rg C.D) (hrep : SRep C F σ)
       (Function.update σ bo (upd (σ bo) oo (n * (2 * C.D.K)) fun q =>
         binaryDigit (f0 (q % (2 * C.D.K) / C.D.K * n + q / (2 * C.D.K))) (q % C.D.K))) :=
   s_call1 (c0 := 2 * n) hrep rfl rfl (by rw [hps]; rfl) (by rw [hps]; rfl) (fun _ => rfl) (by rw [hps]; rfl)
-    (fun cs => by rw [hps, rlist_congr hf0]; exact meaning_GInvT C.D cs n f0)
+    (fun cs => by rw [hps, rlist_congr hf0]; exact meaning_GInvT (N := C.D.N) C.D.K_pos cs n f0)
     hi0 hb0 hio hbo
 
 /-- `MonoMul` reading one byte of `r.xb2`. -/
@@ -459,7 +423,7 @@ theorem s_samp {op : Op} {n : ℕ} {g : List Bool → ℕ → Rg C.D} (hrep : SR
       rintro w rfl
       refine ⟨mem_sb C bo, ?_, ?_⟩
       · show io.eval kA env + _ ≤ _
-        rw [hio, length_rlistE, sb_len_F hrep, ← Nat.add_mul]
+        rw [hio, length_rlist, sb_len_F hrep, ← Nat.add_mul]
         exact Nat.mul_le_mul_right _ hbo
       · intro y hy; rw [ownW_sb]; exact rlist_D_lt C.D _ y hy)]
   simp only [hrd, hmean]

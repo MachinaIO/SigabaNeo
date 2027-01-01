@@ -15,6 +15,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
 
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
@@ -93,7 +97,7 @@ theorem helperStep {i k : ℕ} (hi : i < 2 ^ C.D.b) (hk : k < J2 C.D)
   refine stepSeq ?_
   unfold helperBody
   refine runsWrite (stepAut (b0 := .mpk) (bo := .ck) (j := i) (m := C2 C.D)
-    (o0 := EncRun.oH C.D + k * M4 C.D) (by intro; trap_sizes; simp [bindVar])
+    (o0 := Arch.oH C.D + k * M4 C.D) (by intro; trap_sizes; simp [bindVar])
     (by intro; trap_idx) (helper_le C.D hk) (by intro; trap_idx) rfl) fun σ1 f1 v1 ↦ ?_
   refine runsWrite (stepVM (b0 := .ck) (b1 := .key) (bo := .r1) (o1 := hPos C.D i k)
     (m := C2 C.D) (oo := 0) (by intro; trap_sizes) (by intro; trap_idx) le_rfl
@@ -106,7 +110,7 @@ theorem helperStep {i k : ℕ} (hi : i < 2 ^ C.D.b) (hk : k < J2 C.D)
   have e2 : σ2 .yk = τ .yk := by
     rw [f2 _ (by decide), f1 _ (by decide)]
   have r1 : σ2 .r1 0 = eta C.D σ i k := by
-    rw [v2, upd0 (by decide), v1, f1 _ (by decide), ← hu.eta i k]
+    rw [v2, upd_all _ _ _ (by decide), v1, f1 _ (by decide), ← hu.eta i k]
     rfl
   refine runsEnd ⟨⟨((hu.next f1 (by decide)).next f2 (by decide)).next f3 (by decide),
     fun j hj ↦ ?_⟩, ?_⟩
@@ -126,7 +130,7 @@ theorem rowStep {i : ℕ} (hi : i < 2 ^ C.D.b) (h : Rows σ i τ) :
   have hb : i * BC C.D + BC C.D ≤ KB.key.len C.D C.κ := by
     change _ ≤ KC C.D
     rw [← tail_add]
-    exact (le_blk hi).trans (Nat.le_add_right _ _)
+    exact (mul_add_le_mul hi).trans (Nat.le_add_right _ _)
   refine runsWrite (stepVM (b0 := .sB) (b1 := .key) (bo := .yk) (o1 := i * BC C.D)
     (m := BC C.D) (oo := i) (by intro; trap_sizes) (by intro; trap_idx) le_rfl
     (by intro; trap_idx) hb (by intro; trap_idx) hi) fun σ2 f2 v2 ↦ ?_

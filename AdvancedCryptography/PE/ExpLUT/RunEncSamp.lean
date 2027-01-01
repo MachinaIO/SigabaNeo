@@ -1,3 +1,4 @@
+import SigabaNeoStd.Circuit.RingOps.Sampling
 import PE.ExpLUT.RunEncBody
 
 /-!
@@ -12,6 +13,8 @@ set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
+
+open SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
@@ -46,12 +49,6 @@ end Chain
 
 /-! ### The contents of `ct` -/
 
-theorem upd_in' {α : Type*} {f g : ℕ → α} {o n r : ℕ} (h1 : o ≤ r) (h2 : r < o + n) :
-    upd f o n g r = g (r - o) := by simp [upd, h1, h2]
-
-theorem upd_out' {α : Type*} {f g : ℕ → α} {o n r : ℕ} (h : ¬ (o ≤ r ∧ r < o + n)) :
-    upd f o n g r = f r := by simp [upd, h]
-
 /-- Seven consecutive blocks written over `f` hold the lists `L₁, …, L₆` and `em`. -/
 theorem ct_regions {R : Type*} [Zero R] (f g1 g2 g3 g4 g5 g6 g7 : ℕ → R)
     (L1 L2 L3 L4 L5 L6 : List R) (em : R) (n1 n2 n3 n4 n5 n6 : ℕ)
@@ -69,52 +66,33 @@ theorem ct_regions {R : Type*} [Zero R] (f g1 g2 g3 g4 g5 g6 g7 : ℕ → R)
       else if r < n1 + n2 + n3 + n4 + n5 + n6 then L6.getD (r - (n1 + n2 + n3 + n4 + n5)) 0
       else em) := by
   by_cases c1 : r < n1
-  · rw [if_pos c1, upd_out' (by omega), upd_out' (by omega), upd_out' (by omega), upd_out' (by omega),
-      upd_out' (by omega), upd_out' (by omega), upd_in' (by omega) (by omega), h1 _ (by omega)]; rfl
+  · rw [if_pos c1, upd_of_not_mem (by omega), upd_of_not_mem (by omega), upd_of_not_mem (by omega), upd_of_not_mem (by omega),
+      upd_of_not_mem (by omega), upd_of_not_mem (by omega), upd_at (by omega) (by omega), h1 _ (by omega)]; rfl
   rw [if_neg c1]
   by_cases c2 : r < n1 + n2
-  · rw [if_pos c2, upd_out' (by omega), upd_out' (by omega), upd_out' (by omega), upd_out' (by omega),
-      upd_out' (by omega), upd_in' (by omega) (by omega), h2 _ (by omega)]
+  · rw [if_pos c2, upd_of_not_mem (by omega), upd_of_not_mem (by omega), upd_of_not_mem (by omega), upd_of_not_mem (by omega),
+      upd_of_not_mem (by omega), upd_at (by omega) (by omega), h2 _ (by omega)]
   rw [if_neg c2]
   by_cases c3 : r < n1 + n2 + n3
-  · rw [if_pos c3, upd_out' (by omega), upd_out' (by omega), upd_out' (by omega), upd_out' (by omega),
-      upd_in' (by omega) (by omega), h3 _ (by omega)]
+  · rw [if_pos c3, upd_of_not_mem (by omega), upd_of_not_mem (by omega), upd_of_not_mem (by omega), upd_of_not_mem (by omega),
+      upd_at (by omega) (by omega), h3 _ (by omega)]
   rw [if_neg c3]
   by_cases c4 : r < n1 + n2 + n3 + n4
-  · rw [if_pos c4, upd_out' (by omega), upd_out' (by omega), upd_out' (by omega),
-      upd_in' (by omega) (by omega), h4 _ (by omega)]
+  · rw [if_pos c4, upd_of_not_mem (by omega), upd_of_not_mem (by omega), upd_of_not_mem (by omega),
+      upd_at (by omega) (by omega), h4 _ (by omega)]
   rw [if_neg c4]
   by_cases c5 : r < n1 + n2 + n3 + n4 + n5
-  · rw [if_pos c5, upd_out' (by omega), upd_out' (by omega), upd_in' (by omega) (by omega),
+  · rw [if_pos c5, upd_of_not_mem (by omega), upd_of_not_mem (by omega), upd_at (by omega) (by omega),
       h5 _ (by omega)]
   rw [if_neg c5]
   by_cases c6 : r < n1 + n2 + n3 + n4 + n5 + n6
-  · rw [if_pos c6, upd_out' (by omega), upd_in' (by omega) (by omega), h6 _ (by omega)]
-  rw [if_neg c6, upd_in' (by omega) (by omega), show r - (n1 + n2 + n3 + n4 + n5 + n6) = 0 by omega,
+  · rw [if_pos c6, upd_of_not_mem (by omega), upd_at (by omega) (by omega), h6 _ (by omega)]
+  rw [if_neg c6, upd_at (by omega) (by omega), show r - (n1 + n2 + n3 + n4 + n5 + n6) = 0 by omega,
     h7]
 
 theorem getD_blocksOf (D : Dims) (n c : ℕ) (f : List Bool → Rg D) (cs : List Bool) {r : ℕ}
     (hr : r < n) : (blocksOf D n c f cs).getD r 0 = f (Samplers.block (D.N * c) cs r) := by
   simp [blocksOf, List.getD_eq_getElem?_getD, hr]
-
-/-! ### The meanings of the samplers -/
-
-theorem meaning_CBD (D : Dims) (n η : ℕ) (cs : List Bool) :
-    SampleCBD.meaning [n, D.N, D.K, η] [] cs =
-      [rlist D.N D.K n (fun r => Samplers.cbdRing D η (Samplers.block (D.N * (η + η)) cs r))] := by
-  show [sampleCoefs D.N D.K n (2 * η) (cbdCoef D.K η) cs] = _
-  rw [two_mul]
-  exact congrArg (fun l => [l]) (sampleCoefs_eq D n _ (Samplers.cbdCoef D.q η) cs)
-
-theorem meaning_Flood (D : Dims) (n B : ℕ) (cs : List Bool) :
-    SampleFlood.meaning [n, D.N, D.K, B] [] cs =
-      [rlist D.N D.K n (fun r => Samplers.floodRingOf D B (Samplers.block (D.N * B) cs r))] := by
-  show [sampleCoefs D.N D.K n B (floodCoef D.K B) cs] = _
-  exact congrArg (fun l => [l]) (sampleCoefs_eq D n _ (Samplers.floodCoef D B) cs)
-
-theorem randAt_CBD (n N K η : ℕ) : SampleCBD.randAt [n, N, K, η] = n * N * (2 * η) := rfl
-
-theorem randAt_Flood (n N K B : ℕ) : SampleFlood.randAt [n, N, K, B] = n * N * B := rfl
 
 /-! ### The samplers -/
 
@@ -140,7 +118,7 @@ theorem run_cbd {ps : List Size} {env : String → ℕ} {bo : RB} {io : Index} {
     (g := fun cs r => Samplers.cbdRing (dims S κ) (Samplers.eta S κ)
       (Samplers.block ((dims S κ).N * (Samplers.eta S κ + Samplers.eta S κ)) cs r))
     (s := p.2) (σ := p.1) hrep rfl rfl rfl
-    (fun cs => by rw [hps]; exact meaning_CBD _ n _ cs)
+    (fun cs => by rw [hps]; exact meaning_SampleCBD (dims S κ).N (dims S κ).K n _ cs)
     hio hbo hK
   have hr : SampleCBD.randAt (pvOf κ env ps) = c := by
     rw [hps, randAt_CBD, hc]
@@ -164,7 +142,7 @@ theorem run_flood {ps : List Size} {env : String → ℕ} {bo : RB} {io : Index}
     (g := fun cs r => Samplers.floodRingOf (dims S κ) (floodBits S κ)
       (Samplers.block ((dims S κ).N * floodBits S κ) cs r))
     (s := p.2) (σ := p.1) hrep rfl rfl rfl
-    (fun cs => by rw [hps]; exact meaning_Flood _ n _ cs)
+    (fun cs => by rw [hps]; exact meaning_SampleFlood (dims S κ).N (dims S κ).K n _ cs)
     hio hbo hK
   have hr : SampleFlood.randAt (pvOf κ env ps) = c := by
     rw [hps, randAt_Flood, hc]
@@ -242,8 +220,8 @@ theorem sampStmt : SampStmt κ m S H := by
   · intro r hr
     simp only [sampP, ne_eq, reduceCtorEq, not_false_eq_true, chain_ne, chain_self]
     interval_cases r
-    · rw [upd_out' (by omega), upd_in' (by omega) (by omega)]; rfl
-    · rw [upd_in' (by omega) (by omega), hone]; rfl
+    · rw [upd_of_not_mem (by omega), upd_at (by omega) (by omega)]; rfl
+    · rw [upd_at (by omega) (by omega), hone]; rfl
   · intro r hr
     simp only [sampP, ne_eq, reduceCtorEq, not_false_eq_true, chain_ne, chain_self]
     exact ct_regions _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _

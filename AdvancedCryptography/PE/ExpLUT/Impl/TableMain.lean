@@ -11,7 +11,7 @@ parameters, the input words, the templates) and the words that change (`MS`). Ea
 namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
-open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
+open SigabaNeo.ComponentMachines.Words SigabaNeo.ComponentMachines.TableLoops
 open scoped Prog
 
 namespace TableTM

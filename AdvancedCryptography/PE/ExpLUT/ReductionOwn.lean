@@ -6,8 +6,8 @@ import SigabaNeoDSL.Syntax.Circuit
 # The reduction's own code
 
 The attribute-hiding reduction (`PE.ExpLUT.ReductionCircuit`) answers the adversary's three channels
-itself. This file writes that code as an ordinary circuit over the Components of the scheme
-(`PE.ExpLUT.Component`), a few reduction Components (`PE.ExpLUT.ReductionComponent`: `DecodeAttr`, `ParseInst`,
+itself. This file writes that code as an ordinary circuit over the shared ring and word operations,
+a few reduction Components (`PE.ExpLUT.ReductionComponent`: `DecodeAttr`, `ParseInst`,
 `BPRun`) and the shared logic operations (`Mux`, `And`, `Or`, `AndNot`, `EqW`,
 `Const`). The reduction's circuit embeds the four algorithm bodies of `ownRaw`, with every
 subcircuit expanded, every named size replaced by its value and every buffer renamed with the
@@ -54,6 +54,8 @@ matrices `V_j = [V_j.1; V_j.2]` (`nL + 2K` rows, the order of `PIdx`).
 -/
 
 namespace AdvancedCryptography.ExpLUT.Red
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps
 
 open SigabaNeo.Circuit Arch
 
@@ -252,13 +254,13 @@ noncomputable def ownRaw : Implementation := circuit "ExpLUT reduction (own code
     e01[N +: N] ← one[0 +: N]
     g0 ← ScaleG.tm⟨1, N, K⟩(one, e10)
     g1 ← ScaleG.tm⟨1, N, K⟩(one, e01)
-    Mn ← tmConst⟨Wq, Lmpk⟩()
-    Cn ← tmConst⟨Wq, Lct⟩()
-    Kn ← tmConst⟨Wq, Lsk⟩()
-    oneW ← tmConst⟨Wq, 1⟩()
+    Mn ← Ops.Const.tm⟨Wq, Lmpk⟩()
+    Cn ← Ops.Const.tm⟨Wq, Lct⟩()
+    Kn ← Ops.Const.tm⟨Wq, Lsk⟩()
+    oneW ← Ops.Const.tm⟨Wq, 1⟩()
   algorithm sel (q ql) → (ans al)
     ok, xb2 ← DecodeAttr.tm⟨kk, L, Wq⟩(q, ql)
-    go ← tmAndNot(ok, sel)
+    go ← Ops.AndNot.tm(ok, sel)
     mpk2[BC * N] ← SampleU.tm⟨BC, N, K⟩()
     hh2 ← SampleU.tm⟨J2 * C2, N, K⟩()
     mpk2[(od + 1) * N] ← SampleU.tm⟨1, N, K⟩()
@@ -312,12 +314,12 @@ noncomputable def ownRaw : Implementation := circuit "ExpLUT reduction (own code
       mpk2[(oAaut + t * AD + CD) * N] ← RAdd.tm⟨CD, N, K⟩(big, big2)
       big ← Aut.tm⟨CD, N, K, W, 2 ^ t, 0⟩(hbz[(oAu + t * CD) * N])
       ct2[(cca + t * CD) * N] ← RAdd.tm⟨CD, N, K⟩(big, ct2[(cca + t * CD) * N])
-    ans ← Unpack.tm⟨P * N, K⟩(mpk2)
-    mpk ← tmMux⟨P * N, K⟩(go, mpk2, mpk)
-    ct ← tmMux⟨Cc * N, K⟩(go, ct2, ct)
-    Zm ← tmMux⟨nP * mb * N, K⟩(go, Z2, Zm)
-    xb ← tmMux⟨kk, 8⟩(go, xb2, xb)
-    sel ← tmOr(sel, go)
+    ans ← Unpack.payloadTM⟨P * N, K⟩(mpk2)
+    mpk ← Ops.Mux.tm⟨P * N, K⟩(go, mpk2, mpk)
+    ct ← Ops.Mux.tm⟨Cc * N, K⟩(go, ct2, ct)
+    Zm ← Ops.Mux.tm⟨nP * mb * N, K⟩(go, Z2, Zm)
+    xb ← Ops.Mux.tm⟨kk, 8⟩(go, xb2, xb)
+    sel ← Ops.Or.tm(sel, go)
     al ← if go then Mn else zw
   algorithm key (q ql) → (ans al)
     vok, tab, mode ← TableParse.tm⟨S, b, kk, L, Wq⟩(q, ql)
@@ -348,19 +350,19 @@ noncomputable def ownRaw : Implementation := circuit "ExpLUT reduction (own code
     loop i < W
       key[i * BC * N] ← RAdd.tm⟨mb, N, K⟩(key[i * BC * N], Tx[i * mb * N])
     key[kE * N] ← RAdd.tm⟨W * J2 * C2 + C2, N, K⟩(key[kE * N], Tx[W * mb * N])
-    ans ← Unpack.tm⟨P * N, K⟩(mpk)
-    ans[Lmpk] ← Unpack.tm⟨KC * N, K⟩(key)
+    ans ← Unpack.payloadTM⟨P * N, K⟩(mpk)
+    ans[Lmpk] ← Unpack.payloadTM⟨KC * N, K⟩(key)
     al ← if vok then Kn else zw
   algorithm chal (q ql) → (ans al)
-    ok ← tmEqW⟨Wq⟩(ql, oneW)
+    ok ← Ops.EqW.tm⟨Wq⟩(ql, oneW)
     mu1 ← q[0]
     acc ← EncBit.tm⟨N, K⟩(mu1)
     ct2[0 +: Cc * N] ← ct[0 +: Cc * N]
     ct2[ccm * N] ← RAdd.tm⟨1, N, K⟩(ct2[ccm * N], acc)
-    ans ← Unpack.tm⟨Cc * N, K⟩(ct2)
-    tt ← tmAnd(ok, sel)
-    go ← tmAndNot(tt, used)
-    used ← tmOr(used, go)
+    ans ← Unpack.payloadTM⟨Cc * N, K⟩(ct2)
+    tt ← Ops.And.tm(ok, sel)
+    go ← Ops.AndNot.tm(tt, used)
+    used ← Ops.Or.tm(used, go)
     al ← if go then Cn else zw
 
 end AdvancedCryptography.ExpLUT.Red

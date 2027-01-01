@@ -10,6 +10,7 @@ coefficient for the inverse degree and the untwist together.
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Gates
 
+open SigabaNeo.Lattices.NTT
 open Cslib PtxSym Transform
 open SigabaNeo.Fixed.Unsigned (Word U64 Context)
 
@@ -87,7 +88,7 @@ theorem inverseTile_eq {v : Tile C} {f : Negacyclic (ZMod p) 1024}
   rw [he, t.restore_eq]
   apply store
   intro i hi
-  simp only [Transform.inverse, Negacyclic.coeffs_ofCoeffs, Fin.val_ofNat,
+  simp only [NTT.inverse, Negacyclic.coeffs_ofCoeffs, Fin.val_ofNat,
     Nat.mod_eq_of_lt hi, mul_assoc]
   exact times t (load t hd i hi) (constant _ _)
 

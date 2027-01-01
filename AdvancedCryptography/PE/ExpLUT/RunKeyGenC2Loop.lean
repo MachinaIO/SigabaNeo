@@ -15,6 +15,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGC2
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch
 
 /-! ### The nodes -/
@@ -28,24 +30,19 @@ def body1 : Node := .seq [
 
 /-- The output nodes. -/
 def unp1 : Node :=
-  .call ⟨Unpack, Unpack.tm⟩ [(.mul "P" "N"), "K"] [{ buf := "mpk", idx := { base := 0, terms := [] } }] [{ buf := "wS", idx := { base := 0, terms := [] } }]
+  .call ⟨Unpack, Unpack.payloadTM⟩ [(.mul "P" "N"), "K"] [{ buf := "mpk", idx := { base := 0, terms := [] } }] [{ buf := "wS", idx := { base := 0, terms := [] } }]
 def unp2 : Node :=
-  .call ⟨Unpack, Unpack.tm⟩ [(.mul "KC" "N"), "K"] [{ buf := "key", idx := { base := 0, terms := [] } }] [{ buf := "wS", idx := { base := "Lmpk", terms := [] } }]
+  .call ⟨Unpack, Unpack.payloadTM⟩ [(.mul "KC" "N"), "K"] [{ buf := "key", idx := { base := 0, terms := [] } }] [{ buf := "wS", idx := { base := "Lmpk", terms := [] } }]
 def frameN : Node :=
-  .call ⟨Frame, Frame.tm⟩ ["Lsk"] [{ buf := "wS", idx := { base := 0, terms := [] } }] [{ buf := "kout", idx := { base := 0, terms := [] } }]
+  .call ⟨Frame, Frame.payloadTM⟩ ["Lsk"] [{ buf := "wS", idx := { base := 0, terms := [] } }] [{ buf := "kout", idx := { base := 0, terms := [] } }]
 
 theorem keyMidC2_eq :
     keyMidC2 = [.loop "i" "W" body1, unp1, unp2, frameN] := rfl
 
-theorem safeAll_append_right {impl : Implementation} {κ : ℕ} {env : String → ℕ} :
-    ∀ (l1 l2 : List Node), SafeAll impl κ (l1 ++ l2) env → SafeAll impl κ l2 env
-  | [], _, h => h
-  | _ :: l1, l2, h => safeAll_append_right l1 l2 h.2
-
 theorem safe_C2 (S κ : ℕ) : SafeAll (explutCircuit S) κ keyMidC2 (envG S κ) := by
   have h := safe_keyMid S κ
   rw [keyMid_split] at h
-  exact safeAll_append_right _ _ h
+  exact ((safeAll_append _ _).mp h).2
 
 /-! ### Sizes -/
 
@@ -80,7 +77,7 @@ noncomputable def kOf (T : Matrix (Wb D) (Fin (setting D).τ) (Rg D)) (z : Sampl
 the block `β_k`. -/
 noncomputable def Gz (T : Matrix (Wb D) (Fin (setting D).τ) (Rg D)) (z : Samplers.ZI D → Rg D)
     (p : Keyt D) (k : ℕ) : ℕ → Rg D :=
-  patch (Gk D (kOf D T z p) p k) (k * (D.mb + D.K) + D.mb) D.K
+  upd (Gk D (kOf D T z p) p k) (k * (D.mb + D.K) + D.mb) D.K
     (fun c => Gk D (kOf D T z p) p k (k * (D.mb + D.K) + D.mb + c) + zF D z (k * D.K + c))
 
 /-- **One round of the loop, on the functions.** -/
@@ -89,19 +86,19 @@ theorem gk_step (T : Matrix (Wb D) (Fin (setting D).τ) (Rg D)) (z : Samplers.ZI
     (hsB : ∀ w < D.mb, sB w = ∑ c ∈ Finset.range D.K,
       sigmaE D.N D.K (2 ^ D.b) k (trF D T (w * D.K + c)) * zF D z (k * D.K + c))
     (r : ℕ) :
-    patch (Gz D T z p k) (k * (D.mb + D.K)) D.mb
+    upd (Gz D T z p k) (k * (D.mb + D.K)) D.mb
       (fun w => Gz D T z p k (k * (D.mb + D.K) + w) + sB w) r =
       Gk D (kOf D T z p) p (k + 1) r := by
   have hB1 : (k + 1) * (D.mb + D.K) = k * (D.mb + D.K) + D.mb + D.K := by ring
   unfold Gz
   by_cases h1 : r < k * (D.mb + D.K)
-  · rw [patch_out _ _ (Or.inl h1), patch_out _ _ (Or.inl (by omega))]
+  · rw [upd_out _ _ (Or.inl h1), upd_out _ _ (Or.inl (by omega))]
     unfold Gk; rw [if_pos h1, if_pos (by omega)]
   by_cases h2 : r < k * (D.mb + D.K) + D.mb
   · obtain ⟨w, rfl⟩ : ∃ w, r = k * (D.mb + D.K) + w := ⟨r - k * (D.mb + D.K), by omega⟩
     have hw : w < D.mb := by omega
-    rw [patch_in _ _ (by omega) (by omega), Nat.add_sub_cancel_left,
-      patch_out _ _ (Or.inl (by omega)), hsB w hw]
+    rw [upd_at (by omega) (by omega), Nat.add_sub_cancel_left,
+      upd_out _ _ (Or.inl (by omega)), hsB w hw]
     unfold Gk
     rw [if_neg h1, if_pos (by omega), keyF_short D (kOf D T z p) hk hw, keyF_short D p hk hw]
     show _ = p _ + - -(∑ c : Fin (setting D).τ,
@@ -116,13 +113,13 @@ theorem gk_step (T : Matrix (Wb D) (Fin (setting D).τ) (Rg D)) (z : Samplers.ZI
   · obtain ⟨c, rfl⟩ : ∃ c, r = k * (D.mb + D.K) + D.mb + c :=
       ⟨r - (k * (D.mb + D.K) + D.mb), by omega⟩
     have hc : c < D.K := by omega
-    rw [patch_out _ _ (Or.inr (by omega)), patch_in _ _ (by omega) (by omega),
+    rw [upd_out _ _ (Or.inr (by omega)), upd_at (by omega) (by omega),
       Nat.add_sub_cancel_left]
     unfold Gk
     rw [if_neg (by omega), if_pos (by omega), keyF_gad D (kOf D T z p) hk hc, keyF_gad D p hk hc,
       zF_eq D z hk hc]
     rfl
-  · rw [patch_out _ _ (Or.inr (by omega)), patch_out _ _ (Or.inr (by omega))]
+  · rw [upd_out _ _ (Or.inr (by omega)), upd_out _ _ (Or.inr (by omega))]
     unfold Gk; rw [if_neg h1, if_neg (by omega)]
 
 theorem gk_zero (k1 k0 : Keyt D) (r : ℕ) : Gk D k1 k0 0 r = keyF D k0 r := by

@@ -24,6 +24,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red
 
+open AdvancedCryptography.PE.Game
+
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Dim Arch
 open AdvancedCryptography.PE AdvancedCryptography.PE.BranchingProgram
 
@@ -343,7 +347,7 @@ theorem good_empty (C : Consts) : Good C ({} : St C.κ) := ⟨rfl, fun σ h => b
 theorem oracleSim_red (hO : OracleGoal S hS keyR) (hK : KeyLaw S hS keyR) (κ : ℕ) (hκ : 1 ≤ κ)
     (A : Program 3) (a : Algorithm) (inst : Bridge.CInst (dims S κ)) (il : ℕ) :
     OracleSim A.circuit (rcircuit (consts S κ A) A.circuit A.κ a) A.κ (handle (consts S κ A) (opre A.circuit))
-      (E (consts S κ A) inst il) (HAof (oracleR (specK S κ hS (keyR κ) inst))) HBof
+      (E (consts S κ A) inst il) (HAof (oracleR (specK S κ hS (keyR κ) inst))) HB
       (Good (consts S κ A)) (consts S κ A).L := by
   refine oracleSim_of ?_ ?_
   · intro o ins outs env st s hst hreg
@@ -384,8 +388,7 @@ theorem realizes_fit (hO : OracleGoal S hS keyR) (hSet : SetupGoal) (hK : KeyLaw
     hlenB, hlenA]
   simp only [guardM, decide_true, ite_true, pure_bind, Node.run_seq, Node.runAll_cons,
     Node.runAll_nil]
-  rw [show (HBof : Handler OracleXf.NB) = HB from rfl,
-    hSet (consts S κ A) A.circuit A.κ a inst (consts_wide S κ A) hfit, pure_bind]
+  rw [hSet (consts S κ A) A.circuit A.κ a inst (consts_wide S κ A) hfit, pure_bind]
   simp only [bind_assoc, bind_pure]
   have hL : Program.exactWork A.circuit A.κ (A.circuit.body a) (A.circuit.sizeEnv A.κ) ≤
       (consts S κ A).L := by

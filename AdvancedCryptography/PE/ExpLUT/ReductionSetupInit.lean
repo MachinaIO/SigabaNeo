@@ -18,6 +18,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red
 
+open SigabaNeo.Circuit.RingOps
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Dim Arch
 open SigabaNeo.Circuit.Ports (byName setAt)
 

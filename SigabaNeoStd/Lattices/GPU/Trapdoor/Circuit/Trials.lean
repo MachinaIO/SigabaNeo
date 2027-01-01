@@ -12,7 +12,7 @@ namespace SigabaNeo.Lattices.GPU.Trapdoor.Gates
 
 open Cslib PtxSym Hardware SigabaNeo.Lattices.Trapdoor.MP12
 open SigabaNeo.Fixed.Unsigned (Word U64 Context Flag)
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 variable {C : Context} {w n q : ℕ} {r : C.Input} {ι : Type}
 

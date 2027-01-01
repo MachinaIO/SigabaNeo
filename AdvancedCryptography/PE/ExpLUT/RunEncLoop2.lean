@@ -8,6 +8,8 @@ set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
@@ -102,7 +104,7 @@ theorem round2 {s0 s : Store} {mp : ℕ → Rg (dims S κ)} {sx : Rg (dims S κ)
       (fun r hr => by
         simp only [Function.update_self, Function.update_of_ne (show RB.Gc ≠ RB.x1 by decide)]
         rw [l2_upd_in (by omega) (by omega)]; rfl)
-      (fun r hr => by simp only [Function.update_self]; exact upd_mid hr)) fun s5 hr5 hl5 => ?_
+      (fun r hr => by simp only [Function.update_self]; exact upd_in _ _ hr)) fun s5 hr5 hl5 => ?_
   -- GInvT: VA ← G⁻¹(Gc)
   refine ex_out (out_GInvT (n := C2 (dims S κ)) (b0 := .Gc) (bo := .VA) (o0 := 0) (oo := 0) hH0
       GcF hr5 (by simp [pvOf, Size.eval, bindVar, envE_N, envE_K, envE_C2]) hK
@@ -142,7 +144,7 @@ theorem round2 {s0 s : Store} {mp : ℕ → Rg (dims S κ)} {sx : Rg (dims S κ)
       (l2_idx0 κ _ _) (by elay) (l2_idx0 κ _ _) (by simp only [RB.len]; omega)
       (fun r hr => by
         simp only [Function.update_of_ne (show RB.VA ≠ RB.big by decide), Function.update_self]
-        exact upd_mid (by omega))
+        exact upd_in _ _ (by omega))
       (fun r hr => by
         simp only [Function.update_of_ne (show RB.sw ≠ RB.big by decide),
           Function.update_of_ne (show RB.sw ≠ RB.VA by decide),
@@ -160,10 +162,10 @@ theorem round2 {s0 s : Store} {mp : ℕ → Rg (dims S κ)} {sx : Rg (dims S κ)
       (l2_idx0 κ _ _) (by elay) (l2_idx0 κ _ _) (by elay)
       (fun r hr => by
         simp only [Function.update_of_ne (show RB.big ≠ RB.big2 by decide), Function.update_self]
-        exact upd_mid hr)
+        exact upd_in _ _ hr)
       (fun r hr => by
         simp only [Function.update_self]
-        exact upd_mid (by omega))) fun s9 hr9 hl9 => ?_
+        exact upd_in _ _ (by omega))) fun s9 hr9 hl9 => ?_
   -- RAdd: ct ← big + ct
   refine ex_out (out_RAdd (n := CD (dims S κ)) (b0 := .big) (b1 := .ct) (bo := .ct)
       (o0 := 0) (o1 := cca (dims S κ) + k * CD (dims S κ))
@@ -174,7 +176,7 @@ theorem round2 {s0 s : Store} {mp : ℕ → Rg (dims S κ)} {sx : Rg (dims S κ)
       (by simp only [RB.len]; omega)
       (by simp [Index.eval, Size.eval, bindVar, envE_N, envE_cca, envE_CD]; ring)
       (by simp only [RB.len]; omega)
-      (fun r hr => by simp only [Function.update_self]; exact upd_mid hr)
+      (fun r hr => by simp only [Function.update_self]; exact upd_in _ _ hr)
       (fun r _ => by simp [hct])) fun s10 hr10 hl10 => ?_
   refine ex_nil ⟨_, hr10, ?_, ?_, ?_, ?_, fun x hx => (hl10 x hx).trans ((hl9 x hx).trans
     ((hl8 x hx).trans ((hl7 x hx).trans ((hl6 x hx).trans ((hl5 x hx).trans ((hl4 x hx).trans

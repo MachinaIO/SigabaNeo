@@ -1,5 +1,6 @@
 import PE.ExpLUT.HybView
-import PE.ExpLUT.HybLaws
+import PE.ExpLUT.Laws
+import SigabaNeoStd.Lattices.BinarySampler
 
 /-!
 # Hybrids H1 (programming) and H2 (encodings from `b`)
@@ -18,6 +19,8 @@ trapdoor `T` (TrapGen: `B⁽¹⁾ = [Ā | g − Ā T]`) and binary programming m
   in the support of the error law (the hypothesis `hflood`, discharged at the concrete parameters by
   `SigabaNeo.Lattices.closeTo_floodLaw_add`).
 -/
+
+open SigabaNeo.Probability
 
 namespace AdvancedCryptography.ExpLUT
 

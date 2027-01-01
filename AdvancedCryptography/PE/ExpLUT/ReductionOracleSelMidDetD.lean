@@ -15,6 +15,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
 
 section Vals
@@ -101,19 +105,19 @@ theorem pdt_zero (D : Dims) (κ : ℕ) (σ : SB → ℕ → Rg D) : PDt D κ 0 �
 
 theorem pdt_step {D : Dims} {κ t : ℕ} {σ σt σ' : SB → ℕ → Rg D} (hK : 0 < D.K) (ht : t < D.b)
     (hP : PDt D κ t σ σt) (hC : DF D κ t σt σ') : PDt D κ (t + 1) σ σ' := by
-  have ht1 := le_blk (n := 2 * M4 D) ht
-  have ht1' := le_blk (n := 2 * C2 D) ht
-  have ht2 := le_blk (n := CD D) ht
-  have ht3 := le_blk (n := AD D) ht
+  have ht1 := mul_add_le_mul (n := 2 * M4 D) ht
+  have ht1' := mul_add_le_mul (n := 2 * C2 D) ht
+  have ht2 := mul_add_le_mul (n := CD D) ht
+  have ht3 := mul_add_le_mul (n := AD D) ht
   have k0 := hP.keep .hs0 rfl
   have k1 := hP.keep .hs1 rfl
   have kz := hP.keep .hbz rfl
   have e0 := hP.keep .e10 rfl
   have e1 := hP.keep .e01 rfl
   have hH : ∀ r < M4 D, σt .mpk2 (oD1 D t + r) = σ .mpk2 (oD1 D t + r) :=
-    fun r hr => hP.mfr _ (Or.inl (by lor))
+    fun r hr => hP.mfr _ (Or.inl (by unfold oD1; lor))
   have hh : ∀ r < C2 D, σt .ct2 (oD2 D t + r) = σ .ct2 (oD2 D t + r) :=
-    fun r hr => hP.cfr _ (Or.inl (by lor))
+    fun r hr => hP.cfr _ (Or.inl (by unfold oD2; lor))
   refine ⟨fun b hb => by rw [hC.keep b hb, hP.keep b hb], ?_, ?_, ?_, ?_, ?_⟩
   · intro r h1
     rw [hC.mfr r (by lor), hP.mfr r (by lor)]
@@ -121,17 +125,17 @@ theorem pdt_step {D : Dims} {κ t : ℕ} {σ σt σ' : SB → ℕ → Rg D} (hK 
     rw [hC.cfr r (by lor), hP.cfr r (by lor)]
   · intro t' ht' q hq
     rcases Nat.lt_succ_iff_lt_or_eq.mp ht' with ht' | rfl
-    · have := lt_blk (n := AD D) ht' (show q < AD D by lor)
+    · have := mul_add_lt_mul (n := AD D) ht' (show q < AD D by lor)
       rw [hC.mfr _ (Or.inl (by lor)), hP.m0 t' ht' q hq]
     · rw [hC.m0 q hq, k0, sgVDV_congr hK .e10 e0 hH hh q hq]
   · intro t' ht' q hq
     rcases Nat.lt_succ_iff_lt_or_eq.mp ht' with ht' | rfl
-    · have := lt_blk (n := AD D) ht' (show CD D + q < AD D by lor)
+    · have := mul_add_lt_mul (n := AD D) ht' (show CD D + q < AD D by lor)
       rw [hC.mfr _ (Or.inl (by lor)), hP.m1 t' ht' q hq]
     · rw [hC.m1 q hq, k1, sgVDV_congr hK .e01 e1 hH hh q hq]
   · intro t' ht' q hq
     rcases Nat.lt_succ_iff_lt_or_eq.mp ht' with ht' | rfl
-    · have := lt_blk (n := CD D) ht' hq
+    · have := mul_add_lt_mul (n := CD D) ht' hq
       rw [hC.cfr _ (Or.inl (by lor)), hP.ca t' ht' q hq]
     · rw [hC.ca q hq, kz, hP.cfr _ (Or.inr (by lor))]
 
@@ -177,10 +181,10 @@ theorem bodyD_run (env : String → ℕ) {t : ℕ} (ht : t < C.D.b) {F : String 
       ∃ σ', SRep C F' σ' ∧ DF C.D C.κ t σ σ' ∧
         ∀ x, (∀ b : SB, b.name ≠ x) → F' x = F x := by
   have hK := C.D.K_pos
-  have ht1 := le_blk (n := 2 * M4 C.D) ht
-  have ht1' := le_blk (n := 2 * C2 C.D) ht
-  have ht2 := le_blk (n := CD C.D) ht
-  have ht3 := le_blk (n := AD C.D) ht
+  have ht1 := mul_add_le_mul (n := 2 * M4 C.D) ht
+  have ht1' := mul_add_le_mul (n := 2 * C2 C.D) ht
+  have ht2 := mul_add_le_mul (n := CD C.D) ht
+  have ht3 := mul_add_le_mul (n := AD C.D) ht
   have pm : ([oc C "M4", oc C "N", oc C "K", oc C "W", .pow2 (.var "t"), .const 0] : List Size).map
       (·.eval kA (bindVar env "t" t)) = [M4 C.D, C.D.N, C.D.K, 2 ^ C.D.b, 2 ^ t, 0] := by pst
   have pc2 : ([oc C "C2", oc C "N", oc C "K", oc C "W", .pow2 (.var "t"), .const 0] : List Size).map
@@ -195,11 +199,11 @@ theorem bodyD_run (env : String → ℕ) {t : ℕ} (ht : t < C.D.b) {F : String 
       [CD C.D, C.D.N, C.D.K] := by pse
   have K0 : ∀ b, wD b = false → σ b = σ b := fun _ _ => rfl
   refine sx_seq (sx_outg (so_Aut (b0 := .mpk2) (bo := .Gc) (o0 := oD1 C.D t) (oo := 0)
-    (fun r => σ .mpk2 (oD1 C.D t + r)) hrep pm (by ixe) (by lor) (by ixe) (by bnd)
+    (fun r => σ .mpk2 (oD1 C.D t + r)) hrep pm (by ixe) (by unfold oD1; lor) (by ixe) (by bnd)
     (fun _ _ => rfl)) fun F1 σ1 hσ1 r1 u1 => ?_)
   have K1 := kst hσ1 rfl K0
   refine sx_outg (so_Aut (b0 := .ct2) (bo := .g2) (o0 := oD2 C.D t) (oo := 0)
-    (fun r => σ .ct2 (oD2 C.D t + r)) r1 pc2 (by ixe) (by lor) (by ixe) (by bnd)
+    (fun r => σ .ct2 (oD2 C.D t + r)) r1 pc2 (by ixe) (by unfold oD2; lor) (by ixe) (by bnd)
     (fun r _ => by rw [hσ1, Function.update_of_ne (by decide)])) fun F2 σ2 hσ2 r2 u2 => ?_
   have K2 := kst hσ2 rfl K1
   refine sx_outg (so_RSub (b0 := .Gc) (b1 := .g2) (bo := .Gc) (o0 := C2 C.D) (o1 := 0)
@@ -207,8 +211,8 @@ theorem bodyD_run (env : String → ℕ) {t : ℕ} (ht : t < C.D.b) {F : String 
     (fun r => sgA C.D t (σ .ct2 (oD2 C.D t + r))) r2 pc (by ixe) (by bnd) (by ixe) (by bnd)
     (by ixe) (by bnd)
     (fun r hr => by
-      rw [hσ2, Function.update_of_ne (by decide), hσ1, Function.update_self, upd0 (by lom)]; rfl)
-    (fun r hr => by rw [Nat.zero_add, hσ2, Function.update_self, upd0 hr]; rfl))
+      rw [hσ2, Function.update_of_ne (by decide), hσ1, Function.update_self, upd_all _ _ _ (by lom)]; rfl)
+    (fun r hr => by rw [Nat.zero_add, hσ2, Function.update_self, upd_all _ _ _ hr]; rfl))
     fun F3 σ3 hσ3 r3 u3 => ?_
   have K3 := kst hσ3 rfl K2
   have hgc : ∀ r < 2 * C2 C.D, σ3 .Gc (0 + r) = GcV C.D t σ r := by
@@ -216,13 +220,13 @@ theorem bodyD_run (env : String → ℕ) {t : ℕ} (ht : t < C.D.b) {F : String 
     rw [Nat.zero_add, hσ3, Function.update_self]
     by_cases h : r < C2 C.D
     · rw [upd_out _ _ (Or.inl h), hσ2, Function.update_of_ne (by decide), hσ1,
-        Function.update_self, upd0 (by lom), GcV, if_pos h]; rfl
+        Function.update_self, upd_all _ _ _ (by lom), GcV, if_pos h]; rfl
     · rw [upd_at (by omega) (by omega), GcV, if_neg h, Nat.add_sub_cancel' (by omega)]
   refine sx_outg (so_GInvT (b0 := .Gc) (bo := .VA) (o0 := 0) (oo := 0) (n := C2 C.D)
     (GcV C.D t σ) r3 pc (by ixe) (by bnd) (by ixe) (by lor) hgc) fun F4 σ4 hσ4 r4 u4 => ?_
   have K4 := kst hσ4 rfl K3
   have hva : ∀ r < G4 C.D, σ4 .VA (0 + r) = VDV C.D t σ r := fun r hr => by
-    rw [Nat.zero_add, hσ4, Function.update_self, upd0 (by lor)]; rfl
+    rw [Nat.zero_add, hσ4, Function.update_self, upd_all _ _ _ (by lor)]; rfl
   refine sx_outg (so_Aut (b0 := .hs0) (bo := .big) (o0 := oAu C.D C.κ + t * CD C.D) (oo := 0)
     (fun r => σ .hs0 (oAu C.D C.κ + t * CD C.D + r)) r4 pcd (by ixe) (by bnd) (by ixe) (by bnd)
     (fun r _ => by rw [K4 .hs0 rfl])) fun F5 σ5 hσ5 r5 u5 => ?_
@@ -239,8 +243,8 @@ theorem bodyD_run (env : String → ℕ) {t : ℕ} (ht : t < C.D.b) {F : String 
     r6 pd (by ixe) (by bnd) (by ixe) (by lor) (by ixe) (by lor)
     (fun r hr => by
       rw [Nat.zero_add, hσ6, Function.update_of_ne (by decide), hσ5, Function.update_self,
-        upd0 hr]; rfl)
-    (fun r hr => by rw [Nat.zero_add, hσ6, Function.update_self, upd0 (by lor)]; rfl))
+        upd_all _ _ _ hr]; rfl)
+    (fun r hr => by rw [Nat.zero_add, hσ6, Function.update_self, upd_all _ _ _ (by lor)]; rfl))
     fun F7 σ7 hσ7 r7 u7 => ?_
   have K7 := kst hσ7 rfl K6
   refine sx_outg (so_Aut (b0 := .hs1) (bo := .big) (o0 := oAu C.D C.κ + t * CD C.D) (oo := 0)
@@ -262,8 +266,8 @@ theorem bodyD_run (env : String → ℕ) {t : ℕ} (ht : t < C.D.b) {F : String 
     r9 pd (by ixe) (by bnd) (by ixe) (by lor) (by ixe) (by lor)
     (fun r hr => by
       rw [Nat.zero_add, hσ9, Function.update_of_ne (by decide), hσ8, Function.update_self,
-        upd0 hr]; rfl)
-    (fun r hr => by rw [Nat.zero_add, hσ9, Function.update_self, upd0 (by lor)]; rfl))
+        upd_all _ _ _ hr]; rfl)
+    (fun r hr => by rw [Nat.zero_add, hσ9, Function.update_self, upd_all _ _ _ (by lor)]; rfl))
     fun F10 σ10 hσ10 r10 u10 => ?_
   have K10 := kst hσ10 rfl K9
   refine sx_outg (so_Aut (b0 := .hbz) (bo := .big) (o0 := oAu C.D C.κ + t * CD C.D) (oo := 0)
@@ -282,7 +286,7 @@ theorem bodyD_run (env : String → ℕ) {t : ℕ} (ht : t < C.D.b) {F : String 
     (fun r => sgA C.D t (σ .hbz (oAu C.D C.κ + t * CD C.D + r)))
     (fun r => σ .ct2 (cca C.D + t * CD C.D + r)) r11 pd (by ixe) (by bnd) (by ixe) (by bnd)
     (by ixe) (by bnd)
-    (fun r hr => by rw [Nat.zero_add, hσ11, Function.update_self, upd0 hr]; rfl)
+    (fun r hr => by rw [Nat.zero_add, hσ11, Function.update_self, upd_all _ _ _ hr]; rfl)
     (fun r _ => by rw [c11])) fun F12 σ12 hσ12 r12 u12 =>
       sx_nil ⟨σ12, r12, ⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
   · exact kst hσ12 rfl K11

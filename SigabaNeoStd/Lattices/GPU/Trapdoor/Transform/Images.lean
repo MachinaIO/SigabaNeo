@@ -11,8 +11,10 @@ pair of transformed Gram matrices.
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Transform
 
+open SigabaNeo.Lattices.RingMatrix (reduce)
+
 open Cslib Matrix SigabaNeo.Lattices.Trapdoor.MP12
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 noncomputable section
 
 open Profile

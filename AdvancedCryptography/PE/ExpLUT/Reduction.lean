@@ -27,6 +27,8 @@ rows of the `H_k`, `d₂`, the flooding errors and the programming, and set (App
 
 set_option linter.unusedSectionVars false
 
+open SigabaNeo.Probability
+
 namespace AdvancedCryptography.ExpLUT
 
 open SigabaNeo.Lattices Matrix Cslib.Probability

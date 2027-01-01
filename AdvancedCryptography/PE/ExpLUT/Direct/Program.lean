@@ -1,17 +1,19 @@
 import PE.ExpLUT.Circuit
 import SigabaNeoStd.Circuit.Direct.Compiler.Program
-import PE.ExpLUT.Direct.Automorphism
-import PE.ExpLUT.Direct.Gaussian
-import PE.ExpLUT.Direct.Magnitude
-import PE.ExpLUT.Direct.Digits
-import PE.ExpLUT.Direct.Lookup
-import PE.ExpLUT.Direct.Monomial
-import PE.ExpLUT.Direct.Samplers
-import PE.ExpLUT.Direct.Scale
+import SigabaNeoStd.Circuit.RingOps.Direct.Automorphism
+import SigabaNeoStd.Circuit.RingOps.Direct.Gaussian
+import SigabaNeoStd.Circuit.RingOps.Direct.Magnitude
+import SigabaNeoStd.Circuit.RingOps.Direct.Digits
+import SigabaNeoStd.Circuit.RingOps.Direct.Lookup
+import SigabaNeoStd.Circuit.RingOps.Direct.Monomial
+import SigabaNeoStd.Circuit.RingOps.Direct.Samplers
+import SigabaNeoStd.Circuit.RingOps.Direct.Scale
 import PE.ExpLUT.Direct.TableParse
 
 /-! Every call in all six subcircuits and five algorithms has a direct NAND implementation. -/
 namespace AdvancedCryptography.ExpLUT.Arch.NAND
+
+open SigabaNeo.Circuit.Direct.Kernels
 open Cslib SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.Direct
 open SigabaNeo.Lattices SigabaNeo.Lattices.Algo
 open Block Mersenne Compiler

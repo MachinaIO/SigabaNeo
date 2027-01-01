@@ -1,8 +1,8 @@
+import PE.ExpLUT.Samplers
 import PE.ExpLUT.Words
 import PE.ExpLUT.RunSizes
 import PE.ExpLUT.Laws
 import PE.ExpLUT.KeyGen
-import PE.ExpLUT.Samplers
 import PE.ExpLUT.MP12.Gaussian
 import PE.ExpLUT.Predicate
 
@@ -30,6 +30,8 @@ composed with the word encoders of `PE.ExpLUT.Words`.
 -/
 
 namespace AdvancedCryptography.ExpLUT.Arch
+
+open SigabaNeo.Circuit.Run
 
 open SigabaNeo SigabaNeo.Circuit Cslib Cslib.Probability Dim Matrix
 open AdvancedCryptography.PE.BranchingProgram

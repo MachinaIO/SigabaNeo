@@ -1,11 +1,12 @@
-import PE.ExpLUT.Component
+import PE.ExpLUT.Dims
+import SigabaNeoStd.Circuit.RingOps.Component
 import PE.ExpLUT.Scheme
 import PE.ExpLUT.Canonical
 
 /-!
 # Algebraic bridges between the Component ring functions and the setting
 
-For generic dimensions `D : Dims`, the ring functions of the Components (`PE.ExpLUT.Component`: `gad`,
+For generic dimensions `D : Dims`, the ring functions of the Components (`SigabaNeoStd.Circuit.RingOps.Component`: `gad`,
 `binaryDigit`, `sigmaE`, `lutc`, `rcoefs`, `decodeZMod`) agree with the abstract operations of the
 setting `setting D` (`PE.ExpLUT.Dims`): the gadget `G` and its decomposition `G⁻¹`, the digits of
 a matrix, the automorphisms `σ_{g^j}` (in particular the basis automorphisms `kf`, `ki`), the table
@@ -16,6 +17,7 @@ The ring `Rg D = ℤ_{2^K − 1}[X]/(X^N + 1)` is definitionally `RR D.N D.K`.
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
+open SigabaNeo.Circuit.RingOps
 open SigabaNeo SigabaNeo.Lattices Dim Cslib Matrix
 
 variable (D : Dims)

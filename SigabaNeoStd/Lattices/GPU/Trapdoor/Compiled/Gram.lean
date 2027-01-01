@@ -14,7 +14,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
 open Transform SigabaNeo.Lattices.Trapdoor.MP12 Profile
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 variable {w : ℕ} {gram : Buffer} {heap : List Alloc} {f : Values}
 

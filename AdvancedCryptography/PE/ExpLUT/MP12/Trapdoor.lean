@@ -33,15 +33,11 @@ variable {R : Type*} [CommRing R] {S : Setting R} {Wb J Pos : Type*} [Fintype Wb
 variable (S) in
 /-- The gadget `I_W ⊗ g` as a matrix on the gadget coordinates. -/
 def gadMat : Matrix (Fin S.E.W) (ZIdx S.τ S.E.W) R :=
-  Matrix.of fun i ic => if i = ic.1 then S.D.g ic.2 else 0
+  (gadgetOf S.D id Function.injective_id).G
 
 omit [Fintype Wb] [Fintype J] in
-theorem gadMat_mulVec (z : ZIdx S.τ S.E.W → R) : gadMat S *ᵥ z = gadZ z := by
-  funext i
-  simp only [Matrix.mulVec, dotProduct, gadMat, Matrix.of_apply, gadZ, Fintype.sum_prod_type,
-    ite_mul, zero_mul]
-  rw [Finset.sum_eq_single i (fun b _ hb => by simp [Ne.symm hb]) (by simp)]
-  simp
+theorem gadMat_mulVec (z : ZIdx S.τ S.E.W → R) : gadMat S *ᵥ z = gadZ z :=
+  S.D.gadget_mulVec z
 
 /-- **A gadget trapdoor of `M_F`**: `M_F X = I_W ⊗ g`. -/
 def IsTrap (M : HelperMap S J) (mpk : MPK S Wb J Pos) (F : BP Pos)
@@ -54,15 +50,8 @@ distribution hypothesis is used. -/
 theorem validKey_of_isTrap {M : HelperMap S J} {mpk : MPK S Wb J Pos} {F : BP Pos}
     {X : Matrix (KCol Wb J S.τ S.E.W) (ZIdx S.τ S.E.W) R} (hX : IsTrap M mpk F X)
     (p : KCol Wb J S.τ S.E.W → R) (z : ZIdx S.τ S.E.W → R)
-    (hz : gadZ z = keyTarget mpk - keyMat M mpk F *ᵥ p) : ValidKey M mpk F (p + X *ᵥ z) := by
-  unfold ValidKey
-  rw [Matrix.mulVec_add, Matrix.mulVec_mulVec, hX, gadMat_mulVec, hz, add_sub_cancel]
-
-/-- The syndrome of `X z` is the gadget syndrome of `z`. -/
-theorem keyMat_mulVec_trap {M : HelperMap S J} {mpk : MPK S Wb J Pos} {F : BP Pos}
-    {X : Matrix (KCol Wb J S.τ S.E.W) (ZIdx S.τ S.E.W) R} (hX : IsTrap M mpk F X)
-    (z : ZIdx S.τ S.E.W → R) : keyMat M mpk F *ᵥ (X *ᵥ z) = gadZ z := by
-  rw [Matrix.mulVec_mulVec, hX, gadMat_mulVec]
+    (hz : gadZ z = keyTarget mpk - keyMat M mpk F *ᵥ p) : ValidKey M mpk F (p + X *ᵥ z) :=
+  S.D.correct (A := keyMat M mpk F) (X := X) hX p hz
 
 /-! ### The real trapdoor -/
 
@@ -133,7 +122,7 @@ theorem isTrap_simXFull (M : HelperMap S J) (mpk : MPK S Wb J Pos) (F : BP Pos)
     IsTrap M mpk F (simXFull M (h1Of mpk) (keyPK M mpk F) Rh) := by
   ext i' ic
   have := congrFun (pubShort_simX M mpk F h ic) i'
-  simpa [pubShort, Matrix.mulVec, dotProduct, Matrix.mul_apply, simXFull, gadMat] using this
+  simpa [pubShort, Matrix.mulVec, dotProduct, Matrix.mul_apply, simXFull, gadMat, gadgetOf] using this
 
 /-- **`X_sim z` without the matrices `V_i`**: `X_sim z = (pOf(−R̂ w − e, w), 0)` for the backward
 pass `(w, e) = revW b (liftU z)` of `PE.ExpLUT.SimTrapRev`, applied to the gadget sample itself. -/

@@ -8,6 +8,8 @@ set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
@@ -30,7 +32,7 @@ theorem preStmt : PreStmt κ m S H := by
       (vecMatF (dims S κ) mp 2 (BC (dims S κ)) (svF (dims S κ) sx) 0) (fun r => ct r) hrep1
       (by simp [pvOf, Size.eval, envE_BC, envE_N, envE_K]) hK (idx0 κ _ _) (by elay)
       (idx0 κ _ _) (by elay) (idx0 κ _ _) (by elay)
-      (fun r hr => by simp only [Function.update_self]; exact upd_mid hr) (fun r _ => by simp [hct])) fun s2 hrep2 hlk2 => ?_
+      (fun r hr => by simp only [Function.update_self]; exact upd_in _ _ hr) (fun r _ => by simp [hct])) fun s2 hrep2 hlk2 => ?_
   refine ex_nil ⟨_, hrep2, ?_, ?_, ?_, ?_, fun x hx => (hlk2 x hx).trans ((hlk1 x hx).trans (hlk x hx))⟩
   · simp [hmp]
   · simp [hsv]

@@ -16,7 +16,7 @@ set_option maxHeartbeats 1800000
 open WorkLayout
 open Cslib SigabaNeo.Lattices.Trapdoor.MP12 Profile
 open SigabaNeo.Fixed.Unsigned (Context)
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile _root_.Matrix
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile _root_.Matrix
 
 noncomputable section
 

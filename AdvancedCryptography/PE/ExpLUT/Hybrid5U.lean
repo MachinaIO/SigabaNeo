@@ -13,6 +13,8 @@ With uniform 3-row hash values, every component of H5's view is uniform and inde
 
 set_option linter.unusedSectionVars false
 
+open SigabaNeo.Probability
+
 namespace AdvancedCryptography.ExpLUT
 
 open SigabaNeo.Lattices Matrix Cslib.Probability
@@ -212,7 +214,7 @@ theorem inner5 (x : Pos → ℕ) (B3 : Matrix (Fin 3) Wb R) (c : Mid5 S J Pos) :
       (mkV5 (pubOf (Matrix.of ![B3 0, B3 1]) c.1 c.2.1) (Sum.elim (B3 2) c.2.2.1) c.2.2.2.1
         c.2.2.2.2.1) ∘ (shear M w x c.2.1.2.1 c.2.2.2.1 c.2.2.2.2.2) ∘ (fun h3 => (blocks h3).1)
       from rfl, ← PMF.map_comp, ← PMF.map_comp,
-    uniform_map_of_equiv_fst blocks _ fun _ => rfl, uniform_map_equiv]
+    uniform_map_of_equiv_fst blocks _ fun _ => rfl, Cslib.Probability.PMF.uniformOfFintype_map_equiv]
 
 theorem uniform_prog5_map {β : Type} (F : Prog5 S Pos → β) :
     (PMF.uniformOfFintype (Prog5 S Pos)).map F =

@@ -12,6 +12,8 @@ set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit Cslib
 
 namespace KGB

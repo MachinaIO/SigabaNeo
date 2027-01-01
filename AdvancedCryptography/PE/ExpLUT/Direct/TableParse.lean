@@ -2,6 +2,10 @@ import PE.ExpLUT.Direct.TableEntries
 
 /-! All TableParse outputs, including zero states, zero layers and empty ports. -/
 namespace AdvancedCryptography.ExpLUT.Arch.NAND
+
+open SigabaNeo.Circuit.Ops
+
+open SigabaNeo.Circuit.Direct.Kernels
 open Cslib SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.Direct
 open SigabaNeo.Lattices SigabaNeo.Lattices.Algo
 open Block Mersenne Compiler

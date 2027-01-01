@@ -26,7 +26,7 @@ buffers and the ring elements `σ` of the buffers `KB` (`KRep`):
 `KeyLaw Sw Growing.width_pos (keyR Sw Growing.width_pos)`.
 
 Layout of the matrices in the buffers (as in `PE.ExpLUT.ReductionOwn`): a `2 × 2K` matrix row-major
-(`MatAtK`, entry `(a, c)` at `a · 2K + cIdx c`), a simulation matrix row-major `nL × 2K` with
+(`MatAtK`, entry `(a, c)` at `a · 2K + colIdx c`), a simulation matrix row-major `nL × 2K` with
 the rows `LCol` at `lIdx` (`SimAt`), a matrix `V = [V.1; V.2]` with `nL + 2K` rows (`VAt`), a
 list of ring elements entry by entry (`ListAt`), the programming rows `Zm` (`ZmAt`).
 -/
@@ -38,6 +38,8 @@ set_option maxRecDepth 100000
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Cslib.Probability
 open Arch Dim Samplers Bounds Arch.EncRun Oracle
@@ -70,30 +72,24 @@ section Layout
 
 variable (D : Dims)
 
-/-- The index of a gadget column `(r, i)`: `r τ + i`. -/
-def cIdx {τ : ℕ} (c : Col τ) : ℕ := (c.1 : ℕ) * τ + c.2
-
-/-- The index of a helper `(t, s)`: `2 t + s`. -/
-def jI (k : Jh D) : ℕ := (k.1 : ℕ) * 2 + k.2
-
 /-- The index of a row of `L`: `(i, w)` at `i m̄ + w`, `(i, k, c)` at `W m̄ + (i 2b + k) 2K + c`. -/
 def lIdx : LCol (Wb D) (Jh D) (setting D).τ (setting D).E.W → ℕ
   | .inl (i, w) => i * D.mb + w
-  | .inr (i, k, c) => 2 ^ D.b * D.mb + ((i : ℕ) * J2 D + jI D k) * C2 D + cIdx c
+  | .inr (i, k, c) => 2 ^ D.b * D.mb + ((i : ℕ) * J2 D + jIdx k) * C2 D + colIdx c
 
 /-- The `2 × 2K` matrix `A` at element `o` of the ring elements `f`, row-major. -/
 def MatAtK (f : ℕ → Rg D) (o : ℕ) (A : Matrix (Fin 2) (Col (setting D).τ) (Rg D)) : Prop :=
-  ∀ (a : Fin 2) (c : Col (setting D).τ), f (o + ((a : ℕ) * C2 D + cIdx c)) = A a c
+  ∀ (a : Fin 2) (c : Col (setting D).τ), f (o + ((a : ℕ) * C2 D + colIdx c)) = A a c
 
 /-- The simulation matrix `R` at element `o`, row-major `nL × 2K`. -/
 def SimAt (f : ℕ → Rg D) (o : ℕ) (R : SimMat (Wb D) (Jh D) (setting D)) : Prop :=
   ∀ (l : LCol (Wb D) (Jh D) (setting D).τ (setting D).E.W) (c : Col (setting D).τ),
-    f (o + (lIdx D l * C2 D + cIdx c)) = R l c
+    f (o + (lIdx D l * C2 D + colIdx c)) = R l c
 
 /-- The matrix `V = [V.1; V.2]` at element `o`, row-major `(nL + 2K) × 2K`. -/
 def VAt (f : ℕ → Rg D) (o : ℕ) (V : VMat (Wb D) (Jh D) (setting D)) : Prop :=
   SimAt D f o V.1 ∧ ∀ (r c : Col (setting D).τ),
-    f (o + ((nL D + cIdx r) * C2 D + cIdx c)) = V.2 r c
+    f (o + ((nL D + colIdx r) * C2 D + colIdx c)) = V.2 r c
 
 /-- The list of ring elements `l`, entry by entry. -/
 def ListAt (f : ℕ → Rg D) (l : List (Rg D)) : Prop := ∀ p < l.length, f p = l.getD p 0
@@ -127,10 +123,11 @@ open SigabaNeo.Lattices.Trapdoor.MP12
 the perturbation `KGB.pB`. -/
 theorem finiteLaw_map {β : Type} (D : Dims) {κ : ℕ} (pk : MPKt D κ) (F : BP (Pos κ)) (X : ℕ)
     (T : MP12.TrapMatrix D) (g : Keyt D → β) :
-    (coins (nKey D * D.N * Dyadic.tapeBits X)).map
+    (SigabaNeo.CoinBlocks.coins (nKey D * D.N * Dyadic.tapeBits X)).map
         (fun cs => g (MP12.finish D pk F T (KGB.pB D X cs))) =
       (MP12.finiteLaw D pk F X T).map g := by
-  rw [MP12.finiteLaw, ← KGB.law_pB, PMF.map_comp, PMF.map_comp]
+  change _ = ((MP12.perturb D X).map (MP12.finish D pk F T)).map g
+  rw [← KGB.law_pB D X, PMF.map_comp, PMF.map_comp]
   rfl
 
 set_option maxRecDepth 6000 in
@@ -140,7 +137,7 @@ theorem keyCoinLaw_map {β : Type} (S : ℕ) (hS : 0 < S) (t : ℕ) (mpk : MPKt 
     (ct : CTt (dims S (t + 1)) (t + 1)) (x : Pos (t + 1) → ℕ)
     (zr : PrI (setting (dims S (t + 1))) (Pos (t + 1)) → Wb (dims S (t + 1)) → Bool)
     (Cd : (PC S (t + 1) hS).Desc) (E : List Bool → β) :
-    (coins (nKey (dims S (t + 1)) * (dims S (t + 1)).N *
+    (SigabaNeo.CoinBlocks.coins (nKey (dims S (t + 1)) * (dims S (t + 1)).N *
         Dyadic.tapeBits (MP12.level S (t + 1)))).map
       (fun cs => E (skWord (dims S (t + 1)) mpk
         (MP12.finish (dims S (t + 1)) mpk (Predicate.bp hS (Cd : LayeredProgram (Symbol w8) S t))
@@ -310,7 +307,7 @@ def TrapSpec : Prop :=
     F "r.ans" = List.replicate C.Lans 0 →
     ∃ G : List Bool → String → List ℕ,
       (Node.runAll (rcircuit C A kA a) kA HB (trapSeg C) env (Eg C F ++ s.prefixed ap)).run =
-        (coins (nKey C.D * C.D.N *
+        (SigabaNeo.CoinBlocks.coins (nKey C.D * C.D.N *
           SigabaNeo.Lattices.Trapdoor.MP12.Dyadic.tapeBits (MP12.level C.S C.κ))).map
           (fun cs => some (Eg C (G cs) ++ s.prefixed ap)) ∧
       ∀ cs, KFits C (G cs) ∧ (∀ x', x' ∉ trapNames → G cs x' = F x') ∧

@@ -17,6 +17,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
 
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
@@ -56,9 +60,9 @@ theorem shiftStep (ht : ∀ x, σ .Tx (pPos C.D x) = t x)
   have hk : i * BC C.D + C.D.mb ≤ KC C.D := short_le C.D hi
   have hx : i * C.D.mb + C.D.mb ≤ nLp C.D := by
     rw [← nLp_add]
-    exact (le_blk hi).trans (Nat.le_add_right _ _)
+    exact (mul_add_le_mul hi).trans (Nat.le_add_right _ _)
   have he : (i + 1) * BC C.D = i * BC C.D + C.D.mb + C.D.K := by
-    rw [Nat.succ_mul, Nat.add_assoc]
+    rw [Nat.succ_mul, Nat.add_assoc, BC]
   refine stepWrite (stepAdd (b0 := .key) (b1 := .Tx) (bo := .key) (m := C.D.mb)
     (o0 := i * BC C.D) (o1 := i * C.D.mb) (oo := i * BC C.D)
     (by intro; trap_sizes) (by intro; trap_idx) hk (by intro; trap_idx) hx
@@ -74,7 +78,7 @@ theorem shiftStep (ht : ∀ x, σ .Tx (pPos C.D x) = t x)
       ⟨r - i * BC C.D, by omega, by omega⟩
     have hT : σ .Tx (i * C.D.mb + w) = t (.inl (⟨i, hi⟩, ⟨w, hw⟩)) :=
       ht (.inl (⟨i, hi⟩, ⟨w, hw⟩))
-    rw [v1, upd_mid hw, hy _ hr, ite_eq_right lo, hu .Tx (by decide), hT]
+    rw [v1, upd_in _ _ hw, hy _ hr, ite_eq_right lo, hu .Tx (by decide), hT]
     exact shortKey hi hw
   · obtain ⟨c, hc, rfl⟩ : ∃ c < C.D.K, r = i * BC C.D + C.D.mb + c :=
       ⟨r - (i * BC C.D + C.D.mb), by omega, by omega⟩
@@ -88,26 +92,26 @@ theorem shiftTail (ht : ∀ x, σ .Tx (pPos C.D x) = t x)
       (Function.update τ .key (keyF C.D (corrected C.D p t))) := by
   obtain ⟨hu, hy⟩ := h
   refine Step.replace (stepAdd (b0 := .key) (b1 := .Tx) (bo := .key) (m := tailLen C.D)
-    (o0 := Key.kE C.D) (o1 := 2 ^ C.D.b * C.D.mb) (oo := Key.kE C.D)
+    (o0 := Arch.kE C.D) (o1 := 2 ^ C.D.b * C.D.mb) (oo := Arch.kE C.D)
     (by intro; trap_sizes) (by intro; trap_idx) (tail_add C.D).le (by intro; trap_idx)
     (nLp_add C.D).le (by intro; trap_idx) (tail_add C.D).le) ?_
-  have hlo : ∀ r < Key.kE C.D, r < KC C.D →
-      upd (τ .key) (Key.kE C.D) (tailLen C.D)
-        (fun r ↦ τ .key (Key.kE C.D + r) + τ .Tx (2 ^ C.D.b * C.D.mb + r)) r =
+  have hlo : ∀ r < Arch.kE C.D, r < KC C.D →
+      upd (τ .key) (Arch.kE C.D) (tailLen C.D)
+        (fun r ↦ τ .key (Arch.kE C.D + r) + τ .Tx (2 ^ C.D.b * C.D.mb + r)) r =
       keyF C.D (corrected C.D p t) r := by
     intro r hr hr'
     rw [upd_lt hr, hy r hr', ite_eq_left hr]
   refine key_cases C.D (fun i hi w hw ↦ ?_) (fun i hi c hc ↦ ?_) (fun q ↦ ?_)
-  · have h1 : i * BC C.D + w < Key.kE C.D := lt_blk hi (Nat.lt_add_right _ hw)
+  · have h1 : i * BC C.D + w < Arch.kE C.D := mul_add_lt_mul hi (Nat.lt_add_right _ hw)
     exact hlo _ h1 (by rw [← tail_add]; omega)
-  · have h1 : i * BC C.D + C.D.mb + c < Key.kE C.D := by
+  · have h1 : i * BC C.D + C.D.mb + c < Arch.kE C.D := by
       rw [Nat.add_assoc]
-      exact lt_blk hi (Nat.add_lt_add_left hc _)
+      exact mul_add_lt_mul hi (Nat.add_lt_add_left hc _)
     exact hlo _ h1 (by rw [← tail_add]; omega)
   · have hpos := tailPos_lt C.D q
     have hT : σ .Tx (2 ^ C.D.b * C.D.mb + tailPos C.D q) = t (.inr q) := ht (.inr q)
-    rw [upd_mid hpos, hy _ (by rw [← tail_add]; exact Nat.add_lt_add_left hpos _),
-      ite_eq_right (show ¬ Key.kE C.D + tailPos C.D q < 2 ^ C.D.b * BC C.D from
+    rw [upd_in _ _ hpos, hy _ (by rw [← tail_add]; exact Nat.add_lt_add_left hpos _),
+      ite_eq_right (show ¬ Arch.kE C.D + tailPos C.D q < 2 ^ C.D.b * BC C.D from
         Nat.not_lt.mpr (Nat.le_add_right _ _)),
       key_tail, key_tail, hu .Tx (by decide), hT]
     exact (corrected_tail p t q).symm

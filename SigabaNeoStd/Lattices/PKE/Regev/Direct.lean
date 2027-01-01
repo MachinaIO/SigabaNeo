@@ -5,6 +5,8 @@ import SigabaNeoStd.Lattices.PKE.Regev.Component
 /-! The direct decryption component agrees with the Regev specification
 on all shaped inputs, including the zero-width and empty cases. -/
 namespace SigabaNeo.Lattices.PKE.Regev
+
+open SigabaNeo.Circuit.PowerOfTwo
 open Circuit Circuit.Ops Circuit.Direct Circuit.Direct.Block
 set_option autoImplicit false
 

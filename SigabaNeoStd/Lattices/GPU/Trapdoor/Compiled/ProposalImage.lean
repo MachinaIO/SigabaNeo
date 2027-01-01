@@ -21,6 +21,8 @@ PTX kernels.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.ProposalImage
+
+open SigabaNeo.Lattices.RingMatrix (flatVec)
 open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
 
@@ -28,7 +30,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
 open Cslib SigabaNeo.Lattices.Trapdoor.MP12 Profile Transform
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 noncomputable section
 

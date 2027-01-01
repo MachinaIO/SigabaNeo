@@ -21,7 +21,7 @@ set_option maxHeartbeats 1800000
 open Entry (Params)
 open Cslib SigabaNeo.Lattices.Trapdoor.MP12 Profile Stream
 open SigabaNeo.Fixed.Unsigned (Context)
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 set_option synthInstance.maxSize 2048
 

@@ -14,13 +14,15 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
 variable {C : Consts}
 
 private abbrev unpackWord (C : Consts) (x : String) (src : KB) (o : Size) : Node :=
-  .call ⟨Unpack, Unpack.tm⟩ [.mul (oc C x) (oc C "N"), oc C "K"]
+  .call ⟨Unpack, Unpack.payloadTM⟩ [.mul (oc C x) (oc C "N"), oc C "K"]
     [start src] [⟨"r.ans", ⟨o, []⟩⟩]
 
 private theorem runUnpackWord (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store)
@@ -36,8 +38,8 @@ private theorem runUnpackWord (A : Implementation) (kA : ℕ) (a : Algorithm) (s
     [bitsToNats (unchunk C.D.K (rlist C.D.N C.D.K n f))] rfl ?_
   change Unpack.meaning [C.oenv x * C.oenv "N", C.oenv "K"]
     [((F src.name).drop 0).take (C.oenv x * C.oenv "N")] [] = _
-  rw [hn, oe_N, oe_K, List.drop_zero, hr, List.take_of_length_le (length_rlistE _ _ _ _).le]
-  exact KGC2.meaning_Unpack [] n _ (length_rlistE _ _ _ _)
+  rw [hn, oe_N, oe_K, List.drop_zero, hr, List.take_of_length_le (length_rlist _ _ _ _).le]
+  exact meaning_Unpack [] _ _ (length_rlist _ _ _ _)
 
 private theorem answer_eq {kA : ℕ} {env : String → ℕ} {F : String → List ℕ}
     {o : Size} {xs ys : List ℕ} {n : ℕ}
@@ -64,7 +66,7 @@ theorem wordRun (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store)
   obtain ⟨hs₁, hs₂, -⟩ := hs
   have hp : F KB.mpk.name = rlist C.D.N C.D.K (nMPK C.D C.κ) (mpkF C.D m) := by
     rw [hrep .mpk, KB.len, ← oe_P C, oenv_P_eq C]
-    exact EncRun.rlist_congr fun r hr ↦ hm r (by rw [length_mpkList]; exact hr)
+    exact rlist_congr fun r hr ↦ hm r (by rw [length_mpkList]; exact hr)
   obtain ⟨e₁, f₁⟩ := runUnpackWord A kA a s env "P" .mpk (.const 0)
     hs₁ hF (oenv_P_eq C) hp
   let xs := bitsToNats (unchunk C.D.K (rlist C.D.N C.D.K (nMPK C.D C.κ) (mpkF C.D m)))
@@ -85,15 +87,15 @@ theorem wordRun (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store)
     simp only [updR, Function.update_of_ne hn]
   · have hx : xs.length = C.oenv "Lmpk" := by
       rw [oenv_Lmpk, oenv_RB, oenv_P_eq, oe_N, oe_K]
-      simp only [xs, length_bitsToNats, length_unchunk, length_rlistE, Nat.mul_assoc]
+      simp only [xs, length_bitsToNats, length_unchunk, length_rlist, Nat.mul_assoc]
     have hy : ys.length = C.oenv "KC" * C.oenv "RB" := by
       rw [oenv_RB, oe_KC, oe_N, oe_K]
-      simp only [ys, length_bitsToNats, length_unchunk, length_rlistE, Nat.mul_assoc]
+      simp only [ys, length_bitsToNats, length_unchunk, length_rlist, Nat.mul_assoc]
       rfl
     have hle : (xs ++ ys).length ≤ C.Lans := by
       rw [List.length_append, hx, hy, Consts.Lans, oenv_Lans, oenv_Lsk]
       exact Nat.le_add_right _ _
-    rw [← KGC2.words_eq, ← KGC2.bitsToNats_append]
+    rw [← KGC2.words_eq, ← bitsToNats_append]
     exact answer_eq (kA := kA) (env := env) (o := oc C "Lmpk") hans hx.symm hle
 
 end AdvancedCryptography.ExpLUT.Red.Key.Trap

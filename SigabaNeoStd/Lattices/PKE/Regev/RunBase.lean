@@ -5,6 +5,8 @@ import SigabaNeoStd.Circuit.Ops.Words
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
+open SigabaNeo.Circuit.PowerOfTwo
+
 open SigabaNeo.Circuit.Ops
 
 open SigabaNeo SigabaNeo.DSL SigabaNeo.Circuit Cslib

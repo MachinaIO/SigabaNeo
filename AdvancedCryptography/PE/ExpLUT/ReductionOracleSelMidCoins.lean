@@ -44,7 +44,7 @@ theorem run_bindCoins {α : Type} (R : List (List Bool) → α) :
   | a :: as, k, hk => by
     simp only [bindCoins, List.sum_cons]
     rw [run_HB_coins_bind]
-    have := Hide.coins_split a as.sum fun c rest => some (R (c :: chunksOf as rest))
+    have := CoinBlocks.uniformList_map_split a as.sum fun c rest => some (R (c :: chunksOf as rest))
     simp only [chunksOf]
     rw [this]
     refine congrArg _ (funext fun c => ?_)
@@ -91,14 +91,6 @@ theorem run_coins8 {α : Type} (a1 a2 a3 a4 a5 a6 a7 a8 : ℕ)
 
 /-! ### The number of selection coins -/
 
-theorem length_prodL' {α β : Type} (l₁ : List α) (l₂ : List β) :
-    (prodL l₁ l₂).length = l₁.length * l₂.length := by
-  induction l₁ with
-  | nil => simp [prodL]
-  | cons a l ih =>
-    simp only [prodL, List.flatMap_cons, List.length_append, List.length_map] at ih ⊢
-    rw [ih]; simp; ring
-
 theorem length_fins'' (n : ℕ) : (fins n).length = n := by simp [fins]
 
 /-- **The selection coins, block by block** (the blocks of the samplers of `sel`). -/
@@ -111,17 +103,17 @@ theorem selN_eq (D : Dims) (κ f : ℕ) :
     simp; ring
   have hd : (digs D).length = 2 * D.K * (2 * D.K) := by
     unfold digs
-    rw [List.length_map, length_prodL', length_prodL', length_cols, length_fins'', length_fins'',
+    rw [List.length_map, List.length_product, List.length_product, length_cols, length_fins'', length_fins'',
       setting_τ]
   have he : (eautL D).length = D.b * (2 * D.K * (2 * D.K) * (2 * D.K)) := by
     unfold eautL
-    rw [length_prodL', length_prodL', hd, length_cols, length_fins'', setting_τ, setting_b]
+    rw [List.length_product, List.length_product, hd, length_cols, length_fins'', setting_τ, setting_b]
   have hi : (einL D κ).length = κ * (2 * D.K) := by
     unfold einL
-    rw [length_prodL', length_cols, length_fins'', setting_τ]
+    rw [List.length_product, length_cols, length_fins'', setting_τ]
   have hdi : (edinL D κ).length = κ * (2 * D.K * (2 * D.K) * (2 * D.K)) := by
     unfold edinL
-    rw [length_prodL', length_prodL', hd, length_cols, length_fins'', setting_τ]
+    rw [List.length_product, List.length_product, hd, length_cols, length_fins'', setting_τ]
   have hp : (prL D κ).length = nP D κ := by
     unfold prL
     rw [List.length_append, List.length_append, List.length_append, List.length_map,
@@ -130,7 +122,7 @@ theorem selN_eq (D : Dims) (κ f : ℕ) :
     ring
   have hh : (hcoords D).length = J2 D * C2 D := by
     unfold hcoords
-    rw [length_prodL', hj, length_cols, setting_τ]
+    rw [List.length_product, hj, length_cols, setting_τ]
   have hb : (bcols D).length = BC D := by
     simp only [bcols, length_bcolsOf, setting_τ, BC]
   unfold selN offZ offE0 offEd offEi offEa offD offH rb

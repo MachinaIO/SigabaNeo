@@ -1,3 +1,4 @@
+import SigabaNeoStd.Circuit.OutputShape
 import SigabaNeoStd.Circuit.Ops.Basic
 
 /-! # Output counts and bit widths of the shared operations -/
@@ -19,31 +20,52 @@ theorem Uniform.shaped : Uniform.OutputsShaped := by
   | [n, w], _ =>
     simp [Component.Shaped, Uniform, Component.env, pt, par, Size.eval, List.lookup]
 
+section
+
+variable (n w c : ℕ)
+
+theorem outShape_Pack : OutShape Pack [n, w] :=
+  outShape_one _ _ _ rfl _ (fun _ _ => rfl) (fun _ _ => by simp [Pack, Component.env, pt, Size.eval, par, List.lookup_cons])
+    (fun _ _ y hy => by simpa [Pack, Component.env, pt, Size.eval, par, List.lookup_cons] using lt_of_mem_chunks hy)
+
+theorem outShape_Unpack : OutShape Unpack [n, w] :=
+  outShape_one _ _ _ rfl _ (fun _ _ => rfl) (fun _ _ => by simp [Unpack, Component.env, pt, Size.eval, par, List.lookup_cons])
+    (fun _ _ y hy => by
+      simp only [Unpack, Component.env, pt, Size.eval, par, List.lookup_cons] at hy ⊢
+      exact all_fit (by norm_num) (fun z hz => by simpa using lt_of_mem_bitsToNats hz) y hy)
+
+theorem outShape_Frame : OutShape Frame [n] :=
+  outShape_one _ _ _ rfl _ (fun _ _ => rfl) (fun _ _ => by simp [Frame, Component.env, pt, Size.eval, par, List.lookup_cons])
+    (fun _ _ y hy => by simpa [Frame, Component.env, pt, Size.eval, par, List.lookup_cons] using lt_of_mem_bitsToNats hy)
+
+theorem outShape_Const : OutShape Const [w, c] :=
+  outShape_one _ _ _ rfl _ (fun _ _ => rfl) (fun _ _ => by simp [Const, Component.env, pt, Size.eval, par, List.lookup_cons])
+    (fun _ _ y hy => by
+      simp only [Const, List.mem_singleton] at hy
+      subst hy
+      simpa [List.lookup_cons, Component.env, pt, Size.eval, par, Const] using Nat.mod_lt _ (Nat.two_pow_pos w))
+
+end
+
 theorem Pack.shaped : Pack.OutputsShaped := by
   intro ps xs hx cs _
   match ps, hx.1 with
-  | [n, w], _ =>
-    simp [Component.Shaped, Pack, Component.env, pt, par, Size.eval, List.lookup]
+  | [n, w], _ => exact outShape_Pack _ _ xs cs
 
 theorem Unpack.shaped : Unpack.OutputsShaped := by
   intro ps xs hx cs _
   match ps, hx.1 with
-  | [n, w], _ =>
-    simp [Component.Shaped, Unpack, Component.env, pt, par, Size.eval, List.lookup]
-    exact fun _ hy => Nat.le_of_lt_succ (fitBits _ _ _ hy)
+  | [n, w], _ => exact outShape_Unpack _ _ xs cs
 
 theorem Frame.shaped : Frame.OutputsShaped := by
   intro ps xs hx cs _
   match ps, hx.1 with
-  | [n], _ =>
-    simp [Component.Shaped, Frame, Component.env, pt, par, Size.eval]
-    exact fun _ hy => Nat.le_of_lt_succ (lt_of_mem_bitsToNats hy)
+  | [n], _ => exact outShape_Frame _ xs cs
 
 theorem Const.shaped : Const.OutputsShaped := by
   intro ps xs hx cs _
   match ps, hx.1 with
-  | [w, c], _ =>
-    simp [Component.Shaped, Const, Component.env, pt, par, Size.eval]
+  | [w, c], _ => exact outShape_Const _ _ xs cs
 
 theorem PortRead.shaped : PortRead.OutputsShaped := by
   intro ps xs hx cs _

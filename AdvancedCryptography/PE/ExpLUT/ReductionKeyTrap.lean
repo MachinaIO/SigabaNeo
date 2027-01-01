@@ -16,6 +16,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
 
+open SigabaNeo.Circuit.Ops
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
@@ -52,7 +54,7 @@ theorem trapSpec : TrapSpec := by
   choose G e hG using rest
   refine ⟨G, ?_, hG⟩
   rw [trapSeg_eq, Node.runAll_cons]
-  exact run_bind_map (coins (tapeLen C))
+  exact run_bind_map (SigabaNeo.CoinBlocks.coins (tapeLen C))
     (fun cs ↦ Eg C (sampled C F (p cs)) ++ s.prefixed ap)
     (fun cs ↦ Eg C (G cs) ++ s.prefixed ap) _ _ (drawRun A kA a s env hr) e
 

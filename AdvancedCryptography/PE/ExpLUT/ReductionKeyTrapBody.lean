@@ -56,7 +56,6 @@ theorem finished_eq (D : Dims) {κ : ℕ} (m : MPKt D κ) (Fb : BP (Pos κ))
     (Rh : SimMat (Wb D) (Jh D) (setting D)) (p : Keyt D) :
     finished D m Fb Rh p =
       p + (Matrix.mulVec (MP12.simulator D m Fb Rh) (targetZ D m Fb p) : Keyt D) := by
-  unfold finished MP12.finish MP12.correction targetZ
   rfl
 
 def midRegs : List KB := decRegs ++ accRegsKey

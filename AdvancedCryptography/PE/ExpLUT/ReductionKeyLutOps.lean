@@ -15,6 +15,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Sim
 
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
@@ -101,17 +105,12 @@ theorem stepScale {j : ℕ} {b : KB} {dst : Index} {o : ℕ}
   rw [one_mul] at h
   exact h
 
-theorem matrix_offset_lt (a : Fin 2) (c : Col D.K) :
-    (a : ℕ) * C2 D + cIdx c < M4 D := by
-  have h := lt_blk a.isLt (cIdx_lt c)
-  exact h.trans_eq (by simp only [C2, M4]; ring)
-
 theorem scale_rows (g : ℕ → Rg D) (α : Rg D) :
     MatAtK D (upd (upd g 0 (C2 D) (KGA.sgF α KGA.e10F)) (C2 D) (C2 D)
       (KGA.sgF α KGA.e01F)) 0 (α • (setting D).G) := by
   intro a c
   rw [zero_add]
-  have hq := matrix_offset_lt (D := D) a c
+  have hq := matEntry_lt (D := D) a c
   exact (KGA.smulG_entry' g α hq).trans (KGA.matF_idx _ a c)
 
 theorem lut_mat_add {f g : ℕ → Rg D}
@@ -119,14 +118,14 @@ theorem lut_mat_add {f g : ℕ → Rg D}
     (hf : MatAtK D f 0 B) (hg : MatAtK D g 0 X) :
     MatAtK D (upd f 0 (M4 D) (fun r ↦ f (0 + r) + g (0 + r))) 0 (B + X) := by
   intro a c
-  exact (upd_mid (matrix_offset_lt (D := D) a c)).trans (congrArg₂ (· + ·) (hf a c) (hg a c))
+  exact (upd_in _ _ (matEntry_lt (D := D) a c)).trans (congrArg₂ (· + ·) (hf a c) (hg a c))
 
 theorem lut_sim_add {f g : ℕ → Rg D} {B X : SimMat (Wb D) (Jh D) (setting D)}
     (hf : SimAt D f 0 B) (hg : SimAt D g 0 X) :
     SimAt D (upd f 0 (nR D) (fun r ↦ f (0 + r) + g (0 + r))) 0 (B + X) := by
   intro l c
-  have hq : lIdx D l * C2 D + cIdx c < nR D := lt_blk (lIdx_lt l) (cIdx_lt c)
-  exact (upd_mid hq).trans (congrArg₂ (· + ·) (hf l c) (hg l c))
+  have hq : lIdx D l * C2 D + colIdx c < nR D := mul_add_lt_mul (lIdx_lt l) (colIdx_lt c)
+  exact (upd_in _ _ hq).trans (congrArg₂ (· + ·) (hf l c) (hg l c))
 
 end AdvancedCryptography.ExpLUT.Red.Key.Sim
 

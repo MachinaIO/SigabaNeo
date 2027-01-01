@@ -4,6 +4,8 @@ import SigabaNeoStd.Circuit.Direct.Draws
 /-! Interaction laws for the two randomized algorithms. These reduce
 realization to bit equations on each reachable phase of a driver. -/
 namespace SigabaNeo.Lattices.PKE.Regev
+
+open SigabaNeo.Circuit.PowerOfTwo
 open SigabaNeo SigabaNeo.DSL SigabaNeo.Circuit Cslib Circuit.Ops Circuit.Direct
 open Regev.Math (dim width rows noise)
 set_option autoImplicit false

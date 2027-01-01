@@ -15,6 +15,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Circuit.RingOps
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch Dim Arch.EncRun
 
 /-! ### Offsets of the programming rows -/
@@ -67,7 +69,7 @@ theorem oe_G4 : C.oenv "G4" = G4 C.D := by rw [oenv_G4, oe_K]
 theorem oe_CD : C.oenv "CD" = CD C.D := by rw [oenv_CD, oe_K]
 theorem oe_AD : C.oenv "AD" = AD C.D := by rw [oenv_AD, oe_K]
 theorem oe_J2 : C.oenv "J2" = J2 C.D := by rw [oenv_J2, oe_b]
-theorem oe_BC : C.oenv "BC" = BC C.D := by rw [oenv_BC, oe_mb, oe_K]
+theorem oe_BC : C.oenv "BC" = BC C.D := by rw [oenv_BC, oe_mb, oe_K, BC]
 theorem oe_oH : C.oenv "oH" = oH C.D := by rw [oenv_oH, oe_BC]
 theorem oe_oa : C.oenv "oa" = oa C.D := by rw [oenv_oa, oe_oH, oe_J2, oe_M4]
 theorem oe_oA0 : C.oenv "oA0" = oA0 C.D C.κ := by rw [oenv_oA0, oe_oa, oe_C2]

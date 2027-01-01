@@ -1,3 +1,4 @@
+import Mathlib.Data.Nat.Size
 import PE.ExpLUT.Component
 
 /-!

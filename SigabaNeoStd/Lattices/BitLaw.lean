@@ -11,6 +11,8 @@ products over a finite index (`BitLaw.pi`); the uniform law on a type of `2^m` e
 (`BitLaw.uniform_equiv`), and so is the uniform residue mod `2^K` (`BitLaw.uniform_zmod`).
 -/
 
+open SigabaNeo.Probability
+
 namespace SigabaNeo.Lattices
 
 open Cslib Cslib.Probability

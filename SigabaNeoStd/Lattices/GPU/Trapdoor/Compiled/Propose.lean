@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
 open Transform SigabaNeo.Lattices.Trapdoor.MP12 Profile ImageProduct
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 open Compiled.Sum
 open WorkLayout (drawStatus pitch imageIndex)
 open ProposalCache (Cached)

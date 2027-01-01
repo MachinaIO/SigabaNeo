@@ -11,7 +11,7 @@ the NTT slot uses the 64-bit unsigned stride `0 - sizeof(uint32_t)`.
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Transform
 
 open Cslib Matrix SigabaNeo.Lattices.Trapdoor.MP12
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 noncomputable section
 
 namespace View
@@ -101,7 +101,7 @@ structure Resident [Fact p.Prime] (t : Table p) (read : ℕ → ℕ) (base : ℕ
     (t.transform (x i j) s).val
 
 def operand (op : Op) (x : Negacyclic (ZMod p) 1024) :=
-  if op = .conjugate then Transform.conjugate x else x
+  if op = .conjugate then NTT.conjugate x else x
 
 variable [Fact p.Prime] {t : Table p} {read : ℕ → ℕ} {op : Op}
   {x : Fin m → Fin n → Negacyclic (ZMod p) 1024}

@@ -15,6 +15,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Cslib.Probability Dim
 open AdvancedCryptography.PE.BranchingProgram
 open SigabaNeo.Lattices.Trapdoor.MP12
@@ -37,10 +39,6 @@ theorem hasR_init {s : Store} {b : String} {X w : Size}
   rw [show (Size.mul X "N").eval κ (envG S κ) = X.eval κ (envG S κ) * envG S κ "N" from rfl, envD_N]
 
 theorem sev_two' (env : String → ℕ) : (2 : Size).eval κ env = 2 := rfl
-
-theorem hasR_of_lookup {N K : ℕ} {s s' : Store} {b : String} {n : ℕ} {f : ℕ → RR N K}
-    (h : s'.lookup b = s.lookup b) (hs : HasR N K s b n f) : HasR N K s' b n f := by
-  unfold HasR at *; rw [h, hs]
 
 end Store
 
@@ -146,9 +144,9 @@ theorem good_headA (hH : HeadPart) (t : ℕ) (hA : PartA Sw (t + 1)) (msk : MSKt
       b ∉ writesA → b ∉ writesAll keyHead → b ≠ "kin" → b ≠ "klen" →
       HasR (dims Sw (t + 1)).N (dims Sw (t + 1)).K s2 b n 0 := by
     intro b X w n hb hn ha hw h1 h2
-    exact hasR_of_lookup (hk2 _ ha) (hz hb hn hw h1 h2)
-  refine ⟨hf2, (hk2 _ (by decide)).trans hv1, hasR_of_lookup (hk2 _ (by decide)) hm1,
-    hasR_of_lookup (hk2 _ (by decide)) ht1, hA2, hg2, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    exact hasR_of_eq (hz hb hn hw h1 h2) (hk2 _ ha)
+  refine ⟨hf2, (hk2 _ (by decide)).trans hv1, hasR_of_eq hm1 (hk2 _ (by decide)),
+    hasR_of_eq ht1 (hk2 _ (by decide)), hA2, hg2, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact u2 (bufsf_key Sw) (by simp only [Size.eval]) (by decide) (not_head (by decide)) (by decide) (by decide)
   · exact u2 (bufsf_zero Sw) (by simp only [Size.eval]) (by decide) (not_head (by decide)) (by decide) (by decide)
   · exact u2 (bufsf_yk Sw) (by simp only [Size.eval]) (by decide) (not_head (by decide)) (by decide) (by decide)
@@ -198,11 +196,11 @@ theorem stageB (t : ℕ) (msk : MSKt (dims Sw (t + 1)) (t + 1)) (Fb : BP (Pos (t
   · obtain ⟨h1, h2, h3⟩ := hσ b
     have hk' := hasR_congr h2 (fun r hr => (keyF_pB (dims Sw (t + 1)) _ b
       (by rw [← envD_KC]; exact hr)).symm)
-    exact ⟨⟨h1, hasR_of_lookup (h3 _ (by decide)) hm, hasR_of_lookup (h3 _ (by decide)) htr,
-      hasR_of_lookup (h3 _ (by decide)) hA, hasR_of_lookup (h3 _ (by decide)) hg, hk',
-      hasR_of_lookup (h3 _ (by decide)) hz, ⟨0, hasR_of_lookup (h3 _ (by decide)) hyk⟩,
-      ⟨0, hasR_of_lookup (h3 _ (by decide)) hgk⟩, ⟨0, hasR_of_lookup (h3 _ (by decide)) htg⟩,
-      ⟨0, hasR_of_lookup (h3 _ (by decide)) hsB⟩, ⟨0, hasR_of_lookup (h3 _ (by decide)) hsT⟩⟩,
+    exact ⟨⟨h1, hasR_of_eq hm (h3 _ (by decide)), hasR_of_eq htr (h3 _ (by decide)),
+      hasR_of_eq hA (h3 _ (by decide)), hasR_of_eq hg (h3 _ (by decide)), hk',
+      hasR_of_eq hz (h3 _ (by decide)), ⟨0, hasR_of_eq hyk (h3 _ (by decide))⟩,
+      ⟨0, hasR_of_eq hgk (h3 _ (by decide))⟩, ⟨0, hasR_of_eq htg (h3 _ (by decide))⟩,
+      ⟨0, hasR_of_eq hsB (h3 _ (by decide))⟩, ⟨0, hasR_of_eq hsT (h3 _ (by decide))⟩⟩,
       (h3 _ (by decide)).trans hv⟩
 
 theorem eval_coins_eq (n : ℕ) : ProbComp.eval (Program.coins n) = Samplers.coins n := by
@@ -228,9 +226,8 @@ theorem law_final (S κ : ℕ) (msk : MSKt (dims S κ) κ) (Fb : BP (Pos κ)) :
         encodeTuple [skWord (dims S κ) msk.mpk (keyOut S κ msk Fb p)]) =
       (MP12.realLaw (dims S κ) (MP12.level S κ) msk Fb).map fun k =>
         encodeTuple [skWord (dims S κ) msk.mpk k] := by
-  unfold MP12.realLaw MP12.finiteLaw
-  rw [PMF.map_comp]
-  rfl
+  exact (PMF.map_comp (keyOut S κ msk Fb) (MP12.perturb (dims S κ) (MP12.level S κ))
+    (fun k => encodeTuple [skWord (dims S κ) msk.mpk k])).symm
 
 end KGB
 

@@ -18,7 +18,7 @@ variable {w : ℕ}
 
 open Cslib SigabaNeo.Lattices.Trapdoor.MP12 Profile
 open SigabaNeo.Fixed.Unsigned (Context)
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile _root_.Matrix
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile _root_.Matrix
 open Transform
 
 noncomputable section

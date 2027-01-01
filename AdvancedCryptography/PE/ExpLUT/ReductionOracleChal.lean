@@ -21,6 +21,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle.Chal
 
+open AdvancedCryptography.PE.Game
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Arch Cslib Dim
 open AdvancedCryptography.PE AdvancedCryptography.PE.BranchingProgram
 

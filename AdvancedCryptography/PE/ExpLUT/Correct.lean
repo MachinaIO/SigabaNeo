@@ -23,20 +23,11 @@ The support argument includes the fallback after the last scalar proposal.
 
 namespace AdvancedCryptography.ExpLUT.Correct
 
+open AdvancedCryptography.PE.Game
 open SigabaNeo.Primitives
 
 open SigabaNeo SigabaNeo.DSL Cslib Cslib.Probability AdvancedCryptography.PE
 open AdvancedCryptography.PE.BranchingProgram AdvancedCryptography.PE.BranchingProgram.Growing Dim Samplers Predicate Bounds Arch
-
-/-- Decoding the encoded output tuples of a law. -/
-theorem map_decode {α : Type} {n : ℕ} (p : PMF α) (f : α → List Bits)
-    (hf : ∀ a, (f a).length = n) :
-    (p.map fun a => encodeTuple (f a)).map (decodeTuple n) = p.map f := by
-  rw [_root_.PMF.map_comp]
-  refine congrArg (fun g => _root_.PMF.map g p) (funext fun a => ?_)
-  show decodeTuple n (encodeTuple (f a)) = f a
-  rw [← hf a]
-  exact decodeTuple_encodeTuple (f a)
 
 /-- **The laws at every positive index from the specifications.** -/
 theorem claws_of_specs {impl : ℕ → AImpl} (himpl : IsExplut impl) (hs : SetupSpec)

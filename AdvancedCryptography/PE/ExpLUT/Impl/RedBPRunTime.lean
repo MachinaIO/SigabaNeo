@@ -12,7 +12,7 @@ so a phase of `r` rounds costs `Θ(r B)` for the bound `B` on the words.
 namespace AdvancedCryptography.ExpLUT.Red
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
-open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTRed SigabaNeo.ComponentMachines.ExpLUTArith
+open SigabaNeo.ComponentMachines.Words SigabaNeo.ComponentMachines.Shift SigabaNeo.ComponentMachines.RingArithmetic
 open AdvancedCryptography.ExpLUT.Arch
 
 namespace BPRunTM

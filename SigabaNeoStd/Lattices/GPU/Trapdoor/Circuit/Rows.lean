@@ -11,9 +11,11 @@ coefficient order is used only in specifications and proofs.
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Gates
 
+open SigabaNeo.Lattices.RingMatrix (reduce)
+
 open Cslib Transform SigabaNeo.Lattices.Trapdoor.MP12
 open SigabaNeo.Fixed.Unsigned (Word Context U64 blockAt)
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 variable {C : Context} {n p w : ℕ} {ι : Type} {r : C.Input}
 

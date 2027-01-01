@@ -1,3 +1,4 @@
+import SigabaNeoStd.Lattices.RingMatrix
 import SigabaNeoStd.Lattices.Homomorphic.RingGauss
 import SigabaNeoStd.Lattices.Homomorphic.GTrapdoor
 
@@ -10,6 +11,8 @@ regularity argument must be allowed to use more columns than there are digits.
 -/
 
 namespace SigabaNeo.Lattices.Trapdoor.MP12
+
+open SigabaNeo.Lattices.RingMatrix
 
 open Cslib
 open scoped Matrix
@@ -40,16 +43,6 @@ theorem publicRow_square (a : Fin w → R) (d : GadgetDigits R w)
     publicRow a d.g (fun k i ↦ t i k) (.inr j) = gTrapdoorMatrix d a t 0 (1, j) := by
   simp [publicRow, gTrapdoorMatrix]
 
-/-- The modular reduction on the coefficient ring, including negacyclic products. -/
-def reduce (N q : ℕ) : Negacyclic ℤ N →+* Negacyclic (ZMod q) N where
-  toFun f := .ofCoeffs fun i ↦ (f.coeffs i : ZMod q)
-  map_zero' := by ext i; simp
-  map_one' := by ext i; by_cases h : i.val = 0 <;> simp [h]
-  map_add' _ _ := by ext i; simp
-  map_mul' a b := by
-    apply Negacyclic.coeffs_injective
-    exact map_negacyclicMul (Int.castRingHom (ZMod q)) a.coeffs b.coeffs
-
 /-- Reduce each polynomial of a short column only at the boundary to public operations. -/
 def residues (q : ℕ) (t : Columns (Negacyclic ℤ N) m w) :
     Columns (Negacyclic (ZMod q) N) m w :=
@@ -58,6 +51,11 @@ def residues (q : ℕ) (t : Columns (Negacyclic ℤ N) m w) :
 def syndrome {ι : Type*} [Fintype ι] (a : ι → Negacyclic (ZMod q) N)
     (x : ι → Negacyclic ℤ N) : Negacyclic (ZMod q) N :=
   ∑ i, a i * reduce N q (x i)
+
+/-- A row of a public matrix on reduced integer vectors is the syndrome of the generic sampler. -/
+theorem syndrome_row {ρ ι : Type*} [Fintype ι] (A : Matrix ρ ι (Negacyclic (ZMod q) N))
+    (x : ι → Negacyclic ℤ N) (r : ρ) :
+    syndrome (fun i => A r i) x = (A *ᵥ fun i => reduce N q (x i)) r := rfl
 
 theorem syndrome_add {ι : Type*} [Fintype ι] (a : ι → Negacyclic (ZMod q) N)
     (x y : ι → Negacyclic ℤ N) :

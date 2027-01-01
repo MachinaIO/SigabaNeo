@@ -13,6 +13,8 @@ coefficients, so every stored word is the canonical residue.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Uniform
+
+open SigabaNeo.Lattices.RingMatrix (reduce)
 open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
 
@@ -21,7 +23,7 @@ set_option maxHeartbeats 1800000
 
 open KeyLayout
 open Cslib Gates SigabaNeo.Lattices.Trapdoor.MP12 Profile Transform
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 noncomputable section
 

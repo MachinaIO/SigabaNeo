@@ -18,6 +18,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Sim
 
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
@@ -31,14 +35,14 @@ variable {D : Dims} {κ : ℕ} {C : Consts} {F₀ : String → List ℕ} {env : 
 
 theorem cin_at {m : MPKt D κ} {ct : CTt D κ} {f g u : ℕ → Rg D}
     (hm : ListAt D f (mpkList m)) (hc : ListAt D g (ctList ct)) (i : Pos κ) :
-    MatAtK D (upd (upd u 0 (C2 D) (fun q ↦ f (EncRun.oa D + i * C2 D + q)))
-      (C2 D) (C2 D) (fun q ↦ g (EncRun.ccb D + i * C2 D + q))) 0
+    MatAtK D (upd (upd u 0 (C2 D) (fun q ↦ f (Arch.oa D + i * C2 D + q)))
+      (C2 D) (C2 D) (fun q ↦ g (Arch.ccb D + i * C2 D + q))) 0
         (cinMat (S := setting D) (m.a i) (ct.cinBot i)) := by
   intro a c
   fin_cases a
-  · simp only [zero_mul, zero_add, upd_lt (c_lt c), upd0 (c_lt c)]
+  · simp only [zero_mul, zero_add, upd_lt (c_lt c), upd_all _ _ _ (c_lt c)]
     exact read_a hm i c
-  · simp only [one_mul, zero_add, upd_mid (c_lt c)]
+  · simp only [one_mul, zero_add, upd_in _ _ (c_lt c)]
     exact read_bot hc i c
 
 def inputProd (C : Consts) : List Node :=
@@ -57,23 +61,23 @@ theorem seqInputProd (hi : env "i" = i) (hm : ListAt C.D (σ .mpk) (mpkList m))
     Seq C F₀ env (inputProd C) σ (fun τ ↦ Frame σ τ [.Cm, .VC, .Rr] ∧
       SimAt C.D (τ .Rr) 0 (R * (setting C.D).ginv
         (cinMat (S := setting C.D) (m.a i) (ct.cinBot i)))) := by
-  have ha : EncRun.oa C.D + i * C2 C.D + C2 C.D ≤ EncRun.P C.D C.κ := by
-    have := le_blk (n := C2 C.D) i.isLt
-    unfold EncRun.P EncRun.od EncRun.oAaut EncRun.oAin EncRun.oA0
+  have ha : Arch.oa C.D + i * C2 C.D + C2 C.D ≤ EncRun.P C.D C.κ := by
+    have := mul_add_le_mul (n := C2 C.D) i.isLt
+    unfold EncRun.P Arch.od Arch.oAaut Arch.oAin Arch.oA0
     omega
-  have hb : EncRun.ccb C.D + i * C2 C.D + C2 C.D ≤ Cc C.D C.κ := by
-    have := le_blk (n := C2 C.D) i.isLt
-    unfold Cc EncRun.ccm EncRun.cc0 EncRun.cci
+  have hb : Arch.ccb C.D + i * C2 C.D + C2 C.D ≤ Cc C.D C.κ := by
+    have := mul_add_le_mul (n := C2 C.D) i.isLt
+    unfold Cc Arch.ccm Arch.cc0 Arch.cci
     omega
   have h2 : C2 C.D + C2 C.D = M4 C.D := (two_mul _).symm.trans (twoC2 _)
   unfold inputProd
   refine Seq.step (stepCopy (x := .mpk) (dst := .Cm) (n := C2 C.D)
-    (ox := EncRun.oa C.D + i * C2 C.D) (oo := 0) (by intro; simIx)
+    (ox := Arch.oa C.D + i * C2 C.D) (oo := 0) (by intro; simIx)
     (by intro; simp only [Index.eval, atBase, addr, z, Size.eval, oe_oa, oe_C2, oe_N, hi,
       List.map_nil, List.sum_nil, add_zero]) ha (by intro; simIx)
     (show 0 + C2 C.D ≤ M4 C.D by omega)) ?_
   refine Seq.step (stepCopy (x := .ct) (dst := .Cm) (n := C2 C.D)
-    (ox := EncRun.ccb C.D + i * C2 C.D) (oo := C2 C.D) (by intro; simIx)
+    (ox := Arch.ccb C.D + i * C2 C.D) (oo := C2 C.D) (by intro; simIx)
     (by intro; simp only [Index.eval, atBase, addr, z, Size.eval, oe_ccb, oe_C2, oe_N, hi,
       List.map_nil, List.sum_nil, add_zero]) hb (by intro; simIx) h2.le) ?_
   refine Seq.step (stepGI (x := .Cm) (dst := .VC) le_rfl le_rfl) ?_
@@ -93,9 +97,9 @@ theorem seqStart (hi : env "i" = i) (hm : ListAt C.D (σ .mpk) (mpkList m))
       GAt C.D (τ .VA) A ∧ MatAtK C.D (τ .Ar) 0 (mulPK (setting C.D) A (m.Ain i)) ∧
       SimAt C.D (τ .Rr) 0 (R * (setting C.D).ginv
         (cinMat (S := setting C.D) (m.a i) (ct.cinBot i)))) := by
-  have ha : EncRun.oAin C.D C.κ + i * AD C.D + AD C.D ≤ EncRun.P C.D C.κ := by
-    have := le_blk (n := AD C.D) i.isLt
-    unfold EncRun.P EncRun.od EncRun.oAaut
+  have ha : Arch.oAin C.D C.κ + i * AD C.D + AD C.D ≤ EncRun.P C.D C.κ := by
+    have := mul_add_le_mul (n := AD C.D) i.isLt
+    unfold EncRun.P Arch.od Arch.oAaut
     omega
   change Seq _ _ _ (gi C .Acur .VA :: mulDigit C "oAin" "i" .Ar :: inputProd C) _ _
   refine Seq.step (stepGI (x := .Acur) (dst := .VA) le_rfl le_rfl) ?_
@@ -156,7 +160,7 @@ theorem seqMul (hi : env "i" = i) (h : HeadOut C F₀ σ₀ m ct x zr Fb)
   have hc : ListAt C.D (σ .ct) (ctList ct) := by rw [hσ .ct (by decide)]; exact h.ct
   have hZ : ZmAt C.D C.κ (σ .Zm) zr := by rw [hσ .Zm (by decide)]; exact h.zm
   have ho : oIn C.D C.κ + i * CD C.D + CD C.D ≤ nP C.D C.κ := by
-    have := le_blk (n := CD C.D) i.isLt
+    have := mul_add_le_mul (n := CD C.D) i.isLt
     unfold nP oAu
     omega
   unfold mulSeg
@@ -191,7 +195,7 @@ theorem seqMul (hi : env "i" = i) (h : HeadOut C F₀ σ₀ m ct x zr Fb)
   · rw [write_ne (by decide)]
     exact monoRead ..
   · intro j hj
-    rw [write_eq, upd0 hj]
+    rw [write_eq, upd_all _ _ _ hj]
 
 end AdvancedCryptography.ExpLUT.Red.Key.Sim
 

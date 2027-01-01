@@ -1,6 +1,9 @@
-import PE.ExpLUT.RunKeyGenComponent
+import PE.ExpLUT.RunKeyBad
+import SigabaNeoStd.Circuit.Run.Steps
+import SigabaNeoStd.Circuit.RingOps.Buffers
+import SigabaNeoStd.Circuit.RingOps.Reads
 import PE.ExpLUT.MP12.Gaussian
-import PE.ExpLUT.MP12.Component
+import SigabaNeoStd.Circuit.RingOps.Gaussian
 
 noncomputable section
 
@@ -20,6 +23,8 @@ set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 open AdvancedCryptography.PE.BranchingProgram Matrix
@@ -95,9 +100,9 @@ def keyMidC2 : List Node := [
       .call ⟨Aut, Aut.tm⟩ ["Tn", "N", "K", "W", "i", 0] [{ buf := "tr", idx := { base := 0, terms := [] } }] [{ buf := "sT", idx := { base := 0, terms := [] } }],
       .call ⟨MatMulT, MatMulT.tm⟩ ["mb", "K", 1, "N", "K"] [{ buf := "sT", idx := { base := 0, terms := [] } }, { buf := "zk", idx := { base := 0, terms := [("i", (.mul "K" "N"))] } }] [{ buf := "sB", idx := { base := 0, terms := [] } }],
       .call ⟨RAdd, RAdd.tm⟩ ["mb", "N", "K"] [{ buf := "key", idx := { base := 0, terms := [("i", (.mul "BC" "N"))] } }, { buf := "sB", idx := { base := 0, terms := [] } }] [{ buf := "key", idx := { base := 0, terms := [("i", (.mul "BC" "N"))] } }]]),
-  .call ⟨Unpack, Unpack.tm⟩ [(.mul "P" "N"), "K"] [{ buf := "mpk", idx := { base := 0, terms := [] } }] [{ buf := "wS", idx := { base := 0, terms := [] } }],
-  .call ⟨Unpack, Unpack.tm⟩ [(.mul "KC" "N"), "K"] [{ buf := "key", idx := { base := 0, terms := [] } }] [{ buf := "wS", idx := { base := "Lmpk", terms := [] } }],
-  .call ⟨Frame, Frame.tm⟩ ["Lsk"] [{ buf := "wS", idx := { base := 0, terms := [] } }] [{ buf := "kout", idx := { base := 0, terms := [] } }]]
+  .call ⟨Unpack, Unpack.payloadTM⟩ [(.mul "P" "N"), "K"] [{ buf := "mpk", idx := { base := 0, terms := [] } }] [{ buf := "wS", idx := { base := 0, terms := [] } }],
+  .call ⟨Unpack, Unpack.payloadTM⟩ [(.mul "KC" "N"), "K"] [{ buf := "key", idx := { base := 0, terms := [] } }] [{ buf := "wS", idx := { base := "Lmpk", terms := [] } }],
+  .call ⟨Frame, Frame.payloadTM⟩ ["Lsk"] [{ buf := "wS", idx := { base := 0, terms := [] } }] [{ buf := "kout", idx := { base := 0, terms := [] } }]]
 
 theorem keyMid_split : keyMid = keyMidA ++ keyMidB ++ keyMidC1 ++ keyMidC2 := rfl
 
@@ -159,7 +164,11 @@ coordinates of the blocks `β_i` and `z` on their gadget coordinates. -/
 theorem keyOut_eq (S κ : ℕ) (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Keyt (dims S κ)) :
     keyOut S κ msk F p =
       p + assemble (-realTrap msk.T (zOf S κ msk F p)) (zOf S κ msk F p) := by
-  exact congrArg (p + ·) (MP12.realX_mulVec (J := Jh (dims S κ)) msk.T (zOf S κ msk F p))
+  unfold keyOut zOf
+  generalize dims S κ = D at *
+  exact congrArg (fun v : Keyt D => p + v)
+    (MP12.realX_mulVec (S := setting D) (J := Jh D) msk.T
+      (Samplers.decK D (keyTarget msk.mpk - keyMat (helperMap D) msk.mpk F *ᵥ p)))
 
 end
 

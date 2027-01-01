@@ -13,7 +13,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
 open Transform
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 def delta (a b : UInt64) :=
   let g := low32 a

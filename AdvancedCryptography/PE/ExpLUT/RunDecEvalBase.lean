@@ -1,3 +1,4 @@
+import SigabaNeoStd.Encode.ListBlocks
 import PE.ExpLUT.RunDecState
 
 /-!
@@ -15,76 +16,24 @@ set_option linter.unusedSectionVars false
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
+open SigabaNeo.Encode
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Matrix Dim
 open AdvancedCryptography.PE.BranchingProgram
 
-/-! ### Loops with an index-dependent invariant -/
-
-theorem eval_good_range {m : Type → Type} [Monad m] [LawfulMonad m] (NF : NoFail m) {α : Type}
-    (P : ℕ → α → Prop) (f : α → ℕ → m α) :
-    ∀ (n : ℕ), (∀ k < n, ∀ a, P k a → Good NF (P (k + 1)) (f a k)) → ∀ a, P 0 a →
-      Good NF (P n) ((List.range n).foldlM f a)
-  | 0, _, a, ha => by simpa using good_pure NF ha
-  | n + 1, h, a, ha => by
-    rw [List.range_succ, List.foldlM_append]
-    refine good_bind NF (eval_good_range NF P f n (fun k hk => h k (by omega)) a ha) fun b hb => ?_
-    simp only [List.foldlM_cons, List.foldlM_nil, bind_pure]
-    exact h n (by omega) b hb
-
-/-! ### Sums -/
-
-theorem eval_sum_range_mul {M : Type*} [AddCommMonoid M] (f : ℕ → M) (b : ℕ) :
-    ∀ a : ℕ, ∑ c ∈ Finset.range (a * b), f c =
-      ∑ u ∈ Finset.range a, ∑ v ∈ Finset.range b, f (u * b + v)
-  | 0 => by simp
-  | a + 1 => by
-    rw [Nat.succ_mul, Finset.sum_range_add, eval_sum_range_mul f b a, Finset.sum_range_succ]
-
 variable {D : Dims}
-
-/-- Reindexing a sum over `range (2K · 2K)` along pairs of gadget columns. -/
-theorem eval_sum_col2 {M : Type*} [AddCommMonoid M] (f : ℕ → M) :
-    ∑ c ∈ Finset.range (nC2 D * nC2 D), f c =
-      ∑ ri : Col D.K, ∑ x : Col D.K, f (colIdx ri * nC2 D + colIdx x) := by
-  rw [eval_sum_range_mul]
-  refine (sum_col_eq_range (D := D) _ _ fun ri => ?_).symm
-  exact (sum_col_eq_range (D := D) _ _ fun x => rfl).symm
 
 /-! ### Index arithmetic -/
 
-theorem eval_colIdx_div (c : Col D.K) : colIdx c / D.K = c.1 := by
-  have := D.K_pos
-  simp only [colIdx]
-  rw [Nat.add_comm, Nat.add_mul_div_right _ _ this, Nat.div_eq_of_lt c.2.isLt, Nat.zero_add]
-
-theorem eval_colIdx_mod (c : Col D.K) : colIdx c % D.K = c.2 := by
-  simp only [colIdx]
-  rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt c.2.isLt]
-
-theorem eval_q_div (u : ℕ) (x : Col D.K) : (u * nC2 D + colIdx x) / nC2 D = u := by
-  have h := colIdx_lt x
-  have : 0 < nC2 D := by have := D.K_pos; simp only [nC2]; omega
-  rw [Nat.add_comm, Nat.add_mul_div_right _ _ this, Nat.div_eq_of_lt h, Nat.zero_add]
-
-theorem eval_q_mod (u : ℕ) (x : Col D.K) : (u * nC2 D + colIdx x) % nC2 D = colIdx x := by
-  rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt (colIdx_lt x)]
-
-theorem eval_q_modK (u : ℕ) (x : Col D.K) : (u * nC2 D + colIdx x) % D.K = x.2 := by
-  have : u * nC2 D = (2 * u) * D.K := by simp only [nC2]; ring
-  rw [this, Nat.add_comm, Nat.add_mul_mod_self_right, eval_colIdx_mod]
-
-theorem eval_mat_lt (a : Fin 2) (c : Col D.K) : (a : ℕ) * nC2 D + colIdx c < nM4 D := by
-  have := mul_add_lt_mul a.isLt (colIdx_lt c); simp only [nM4, nC2] at this ⊢; omega
-
-theorem eval_nC2_eq : nC2 D = 2 * D.K := rfl
-theorem eval_nM4_eq : nM4 D = 2 * nC2 D := by simp only [nM4, nC2]; ring
+theorem eval_nM4_eq : M4 D = 2 * C2 D := by simp only [M4, C2]; ring
 
 /-! ### The `G⁻¹`-view of a buffer -/
 
 /-- `G⁻¹(A)` at element `o` of buffer `b`, as `GInvT` writes it: entry `(x, ri)` at
 `o + colIdx ri (2K) + colIdx x`. -/
 def eval_GinvAt (s : Store) (b : String) (o : ℕ) (A : Matrix (Fin 2) (Col D.K) (Rg D)) : Prop :=
-  ∀ ri x : Col D.K, rv D.N D.K s b (o + (colIdx ri * nC2 D + colIdx x)) = (setting D).ginv A x ri
+  ∀ ri x : Col D.K, rv D.N D.K s b (o + (colIdx ri * C2 D + colIdx x)) = (setting D).ginv A x ri
 
 section Run
 
@@ -96,21 +45,21 @@ include hc in
 /-- **`GInvT` on a matrix.** -/
 theorem eval_gInvT {ps : List Size} {x z : Ref} {env : String → ℕ} {s : Store} {ox oz : ℕ}
     (hsafe : Safe impl κ (.call ⟨GInvT, GInvT.tm⟩ ps [x] [z]) env) (hs : Fits impl κ env s)
-    (hps : ps.map (·.eval κ env) = [nC2 D, D.N, D.K]) (hx : x.idx.eval κ env = ox * D.N)
+    (hps : ps.map (·.eval κ env) = [C2 D, D.N, D.K]) (hx : x.idx.eval κ env = ox * D.N)
     (hz : z.idx.eval κ env = oz * D.N) {A : Matrix (Fin 2) (Col D.K) (Rg D)}
     (hA : MatAt D s x.buf ox A) :
     Good NF (fun s' => Fits impl κ env s' ∧ (∀ c, c ≠ z.buf → s'.lookup c = s.lookup c) ∧
       eval_GinvAt s' z.buf oz A ∧
-      ∀ p, (p + 1 ≤ oz ∨ oz + nC2 D * nC2 D ≤ p) → rv D.N D.K s' z.buf p = rv D.N D.K s z.buf p)
+      ∀ p, (p + 1 ≤ oz ∨ oz + C2 D * C2 D ≤ p) → rv D.N D.K s' z.buf p = rv D.N D.K s z.buf p)
       (Node.run impl κ H (.call ⟨GInvT, GInvT.tm⟩ ps [x] [z]) env s) := by
   refine good_mono NF ?_ (gInvT_ring impl κ H NF hc D.K_pos hsafe hs hps hx hz)
   rintro s' ⟨hs', hk, hv, hp⟩
   refine ⟨hs', hk, fun ri x => ?_, fun p hp' => hp p hp'⟩
-  have hq : colIdx ri * nC2 D + colIdx x < nC2 D * (2 * D.K) :=
+  have hq : colIdx ri * C2 D + colIdx x < C2 D * (2 * D.K) :=
     mul_add_lt_mul (colIdx_lt ri) (colIdx_lt x)
   rw [hv _ hq]
   beta_reduce
-  rw [show 2 * D.K = nC2 D from rfl, eval_q_div, eval_q_mod, eval_q_modK, eval_colIdx_div, hA]
+  rw [show 2 * D.K = C2 D from rfl, colOffset_div, colOffset_mod, colOffset_modK, colIdx_div, hA]
   exact (ginv_eq_binaryDigit D A x.1 x.2 ri).symm
 
 /-! ### `LutCoefs` -/

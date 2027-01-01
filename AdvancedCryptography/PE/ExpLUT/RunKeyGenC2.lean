@@ -12,6 +12,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 namespace KGC2
@@ -51,9 +53,9 @@ theorem run_out (k : Keyt (dims S κ)) {s : Store} (hfit : Fits (explutCircuit S
   · simp only [List.map_cons, List.map_nil, Size.eval, hN, hK, hP]
     show Unpack.meaning _ ((Unpack.inputs.zip _).map _) cs = _
     rw [reads_Unpack, rdRef_hasR (o := 0) hmpk (by simp [Index.eval]) (by omega),
-      meaning_Unpack _ _ _ (length_rlist_sf _ _ _ _)]
+      meaning_Unpack _ _ _ (length_rlist _ _ _ _)]
     simp only [Nat.zero_add]
-  have hkey5 := hasR_frame hkey (hk5 "key" (by decide))
+  have hkey5 := hasR_of_eq hkey (hk5 "key" (by decide))
   refine good_bind NF (call1_vals (explutCircuit S) κ H NF hc hs2 hf5
     (Y := bitsToNats (unchunk (dims S κ).K
       (rlist (dims S κ).N (dims S κ).K (nKey (dims S κ)) (keyF (dims S κ) k))))
@@ -61,7 +63,7 @@ theorem run_out (k : Keyt (dims S κ)) {s : Store} (hfit : Fits (explutCircuit S
   · simp only [List.map_cons, List.map_nil, Size.eval, hN, hK, hKC]
     show Unpack.meaning _ ((Unpack.inputs.zip _).map _) cs = _
     rw [reads_Unpack, rdRef_hasR (o := 0) hkey5 (by simp [Index.eval]) (by omega),
-      meaning_Unpack _ _ _ (length_rlist_sf _ _ _ _)]
+      meaning_Unpack _ _ _ (length_rlist _ _ _ _)]
     simp only [Nat.zero_add]
   -- the word buffer holds both words
   obtain ⟨aW, haW, hzW, -⟩ := hfit "wS" _ (bufsf_wS S)
@@ -75,16 +77,16 @@ theorem run_out (k : Keyt (dims S κ)) {s : Store} (hfit : Fits (explutCircuit S
         (bitsToNats (unchunk (dims S κ).K (rlist (dims S κ).N (dims S κ).K (nMPK (dims S κ) κ)
           (mpkF (dims S κ) msk.mpk)))).length by
       simp only [Index.eval, List.map_nil, List.sum_nil, Size.eval, Nat.add_zero, hLm,
-        length_bitsToNats, length_unchunk, length_rlist_sf]
+        length_bitsToNats, length_unchunk, length_rlist]
       ring, show ({ base := 0, terms := [] } : Index).eval κ (envG S κ) = 0 by simp [Index.eval]]
     refine congrArg some (wr_two aW _ _ ?_)
     rw [hzW]
-    simp only [Size.eval, hLs, length_bitsToNats, length_unchunk, length_rlist_sf]
+    simp only [Size.eval, hLs, length_bitsToNats, length_unchunk, length_rlist]
     ring
   rw [bitsToNats_append, words_eq] at hwS
   have hlen : (skWord (dims S κ) msk.mpk k).length = envG S κ "Lsk" := by
     rw [← words_eq, hLs]
-    simp only [List.length_append, length_unchunk, length_rlist_sf]
+    simp only [List.length_append, length_unchunk, length_rlist]
     ring
   refine good_mono NF ?_ (call1_vals (explutCircuit S) κ H NF hc hs3 hf6
     (Y := bitsToNats (frameBits (skWord (dims S κ) msk.mpk k))) fun cs => ?_)
@@ -113,7 +115,7 @@ theorem partC2 (S κ : ℕ) : PartC2 S κ := by
   rw [KGC2.keyMidC2_eq]
   simp only [Node.runAll_cons, Node.runAll_nil, LawfulFailure.pure_eq, bind_pure]
   refine good_bind NF (KGC2.run_loop1 S κ H NF hc msk F p s hpre) fun s1 ⟨hf1, hk1, hkey1⟩ => ?_
-  have hmpk1 := KGC2.hasR_frame hmpk (hk1 "mpk" (by decide) (by decide) (by decide))
+  have hmpk1 := hasR_of_eq hmpk (hk1 "mpk" (by decide) (by decide) (by decide))
   refine good_mono NF ?_ (KGC2.run_out S κ H NF hc msk _ hf1 hmpk1 hkey1)
   rintro s' ⟨h1, h2, h3⟩
   refine ⟨h1, ?_, h3⟩

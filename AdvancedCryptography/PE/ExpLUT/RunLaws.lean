@@ -1,10 +1,12 @@
 import PE.ExpLUT.Spec
-import PE.ExpLUT.Game
+import PE.Utils.Game.AttributeHiding
 import CslibFrontier.Probability.PMF.Uniform
 
 /-! Run equations and setup support shared by correctness and attribute hiding. -/
 
 namespace AdvancedCryptography.ExpLUT.Arch
+
+open AdvancedCryptography.PE.Game
 
 open SigabaNeo.Primitives
 open SigabaNeo SigabaNeo.DSL Cslib Cslib.Probability AdvancedCryptography.PE

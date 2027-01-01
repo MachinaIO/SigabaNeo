@@ -15,6 +15,8 @@ replaces them by uniform values (`hybrid45_close`, within `|PrI| · √(|R|³ 2^
 
 set_option linter.unusedSectionVars false
 
+open SigabaNeo.Probability
+
 namespace AdvancedCryptography.ExpLUT
 
 open SigabaNeo.Lattices Matrix Cslib.Probability

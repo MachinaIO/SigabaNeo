@@ -1,6 +1,7 @@
+import SigabaNeoStd.Encode.ListBlocks
 import PE.ExpLUT.ReductionOracleSelChanBufs
 import PE.ExpLUT.ReductionOracleSelIface
-import PE.ExpLUT.RunBits
+import SigabaNeoStd.Circuit.Ops.Words
 
 /-!
 # The selection channel: the encoding has the lengths and widths of the own buffers
@@ -16,6 +17,9 @@ set_option linter.unusedSectionVars false
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
+
+open SigabaNeo.Encode
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Run
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch Dim AdvancedCryptography.PE AdvancedCryptography.PE.BranchingProgram
 
@@ -49,12 +53,6 @@ theorem oenv_Cc_eq : C.oenv "Cc" = nCT C.D C.κ := by
     oenv_J2, oenv_C2, oenv_CD, oenv_K_eq, oenv_mb_eq, oenv_b_eq, nCT]
   ring
 
-theorem length_prodL {α β : Type} (l₁ : List α) (l₂ : List β) :
-    (prodL l₁ l₂).length = l₁.length * l₂.length := by
-  induction l₁ with
-  | nil => simp [prodL]
-  | cons a l ih => simp only [prodL, List.flatMap_cons, List.length_append, List.length_map] at ih ⊢; rw [ih]; simp; ring
-
 theorem length_fins' (n : ℕ) : (fins n).length = n := by simp [fins]
 
 theorem length_prL : (prL C.D C.κ).length = C.oenv "nP" := by
@@ -62,8 +60,8 @@ theorem length_prL : (prL C.D C.κ).length = C.oenv "nP" := by
   rw [List.length_append, List.length_append, List.length_append, List.length_map, List.length_map,
     List.length_map, List.length_map]
   unfold einL edinL eautL digs
-  rw [length_prodL, length_prodL, length_prodL, length_prodL, length_prodL, List.length_map,
-    length_prodL, length_prodL]
+  rw [List.length_product, List.length_product, List.length_product, List.length_product, List.length_product, List.length_map,
+    List.length_product, List.length_product]
   simp only [length_cols, setting_τ, setting_b, fins, List.length_finRange]
   simp only [oenv_nP, oenv_oAu, oenv_oIn, oenv_oR0, oenv_C2, oenv_CD, oenv_K_eq, oenv_b_eq]
   ring
@@ -72,14 +70,8 @@ theorem length_prL : (prL C.D C.κ).length = C.oenv "nP" := by
 
 variable (inst : Bridge.CInst C.D) (il : ℕ) (st : St C.κ)
 
-theorem length_flatMap_const' {α : Type} (l : List α) (g : α → List ℕ) (L : ℕ)
-    (h : ∀ x, (g x).length = L) : (l.flatMap g).length = l.length * L := by
-  induction l with
-  | nil => simp
-  | cons x l ih => simp [List.flatMap_cons, ih, h]; ring
-
 theorem length_coefsL (l : List (Rg C.D)) : (coefsL C l).length = l.length * C.D.N :=
-  length_flatMap_const' _ _ _ fun _ => length_coefsOf _ _
+  length_flatMap_uniform _ fun _ => length_coefsOf _ _
 
 theorem lt_coefsL' (l : List (Rg C.D)) : ∀ y ∈ coefsL C l, y < 2 ^ C.D.K := by
   intro y hy
@@ -97,14 +89,14 @@ theorem length_instCoefs :
   have hB : ∀ (g : BCol (Wb C.D) (setting C.D).τ → Rg C.D),
       ((bcols C.D).flatMap fun c => coefsOf C.D (g c)).length = C.oenv "BC" * C.oenv "N" := by
     intro g
-    rw [length_flatMap_const' _ _ C.D.N (fun _ => length_coefsOf _ _), oenv_BC_eq, oenv_N_eq]
+    rw [length_flatMap_uniform _ (n := C.D.N) (fun _ => length_coefsOf _ _), oenv_BC_eq, oenv_N_eq]
     simp [bcols]
   have hH : ∀ (g : Jh C.D → Col (setting C.D).τ → Rg C.D),
       ((jhs C.D).flatMap fun k => (cols (setting C.D).τ).flatMap fun c =>
         coefsOf C.D (g k c)).length = C.oenv "J2" * C.oenv "C2" * C.oenv "N" := by
     intro g
-    rw [length_flatMap_const' _ _ (2 * C.D.K * C.D.N) (fun k => by
-        rw [length_flatMap_const' _ _ C.D.N (fun _ => length_coefsOf _ _), length_cols, setting_τ]),
+    rw [length_flatMap_uniform _ (n := 2 * C.D.K * C.D.N) (fun k => by
+        rw [length_flatMap_uniform _ (n := C.D.N) (fun _ => length_coefsOf _ _), length_cols, setting_τ]),
       oenv_J2_eq, oenv_C2_eq, oenv_N_eq, length_jhs]
     ring
   simp only [instCoefs, List.getD_cons_zero, List.getD_cons_succ]

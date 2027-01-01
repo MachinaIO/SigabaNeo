@@ -1,4 +1,6 @@
-import PE.ExpLUT.RunStepSafe
+import PE.ExpLUT.RunStepShape
+import PE.ExpLUT.RunSizes
+import SigabaNeoStd.Circuit.Run.Safe
 
 /-!
 # The bodies of `dec` and `keyGen`
@@ -13,13 +15,15 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps
+
 open SigabaNeo SigabaNeo.Circuit
 
 /-- The parsing of the input of `dec`. -/
 def decHead : List Node := [
   .call ⟨Field, Field.tm⟩ ["Din", "Wl", 4, 1, "Lsk", 1] [{ buf := "din", idx := { base := 0, terms := [] } }, { buf := "dlen", idx := { base := 0, terms := [] } }] [{ buf := "wS", idx := { base := 0, terms := [] } }, { buf := "flen", idx := { base := 0, terms := [] } }, { buf := "fok", idx := { base := 0, terms := [] } }],
-  .call ⟨Pack, Pack.tm⟩ [(.mul "P" "N"), "K"] [{ buf := "wS", idx := { base := 0, terms := [] } }] [{ buf := "mpk", idx := { base := 0, terms := [] } }],
-  .call ⟨Pack, Pack.tm⟩ [(.mul "KC" "N"), "K"] [{ buf := "wS", idx := { base := "Lmpk", terms := [] } }] [{ buf := "key", idx := { base := 0, terms := [] } }],
+  .call ⟨Pack, Pack.payloadTM⟩ [(.mul "P" "N"), "K"] [{ buf := "wS", idx := { base := 0, terms := [] } }] [{ buf := "mpk", idx := { base := 0, terms := [] } }],
+  .call ⟨Pack, Pack.payloadTM⟩ [(.mul "KC" "N"), "K"] [{ buf := "wS", idx := { base := "Lmpk", terms := [] } }] [{ buf := "key", idx := { base := 0, terms := [] } }],
   .call ⟨Field, Field.tm⟩ ["Din", "Wl", 4, 2, "Lt", 0] [{ buf := "din", idx := { base := 0, terms := [] } }, { buf := "dlen", idx := { base := 0, terms := [] } }] [{ buf := "wT", idx := { base := 0, terms := [] } }, { buf := "flen", idx := { base := 0, terms := [] } }, { buf := "tok", idx := { base := 0, terms := [] } }],
   .call ⟨TableParse, TableParse.tm⟩ ["S", "b", .kappa, "Lt", "Wl"] [{ buf := "wT", idx := { base := 0, terms := [] } }, { buf := "flen", idx := { base := 0, terms := [] } }] [{ buf := "vok", idx := { base := 0, terms := [] } }, { buf := "tab", idx := { base := 0, terms := [] } }, { buf := "mode", idx := { base := 0, terms := [] } }],
   .select { buf := "vok", idx := { base := 0, terms := [] } } { buf := "fok", idx := { base := 0, terms := [] } } { buf := "vok", idx := { base := 0, terms := [] } } { buf := "fok", idx := { base := 0, terms := [] } },
@@ -29,7 +33,7 @@ def decHead : List Node := [
 
 /-- The computation of `dec`, up to the decoded bit `mu`. -/
 noncomputable def decMid : List Node := [
-  .call ⟨Pack, Pack.tm⟩ [(.mul "Cc" "N"), "K"] [{ buf := "wC", idx := { base := 0, terms := [] } }] [{ buf := "ct", idx := { base := 0, terms := [] } }],
+  .call ⟨Pack, Pack.payloadTM⟩ [(.mul "Cc" "N"), "K"] [{ buf := "wC", idx := { base := 0, terms := [] } }] [{ buf := "ct", idx := { base := 0, terms := [] } }],
   .call ⟨MonoMul, MonoMul.tm⟩ ["N", "K", 1, 0] [{ buf := "zbit", idx := { base := 0, terms := [] } }] [{ buf := "one", idx := { base := 0, terms := [] } }],
   .copy { buf := "e10", idx := { base := 0, terms := [] } } { buf := "one", idx := { base := 0, terms := [] } } "N",
   .copy { buf := "e01", idx := { base := "N", terms := [] } } { buf := "one", idx := { base := 0, terms := [] } } "N",
@@ -103,13 +107,13 @@ noncomputable def decMid : List Node := [
 /-- The masking and framing of the bit of `dec`. -/
 noncomputable def decEnd : List Node := [
   .call ⟨Mask, Mask.tm⟩ [1, 1] [{ buf := "vok", idx := { base := 0, terms := [] } }, { buf := "mu", idx := { base := 0, terms := [] } }] [{ buf := "mu", idx := { base := 0, terms := [] } }],
-  .call ⟨Frame, Frame.tm⟩ [1] [{ buf := "mu", idx := { base := 0, terms := [] } }] [{ buf := "dout", idx := { base := 0, terms := [] } }]]
+  .call ⟨Frame, Frame.payloadTM⟩ [1] [{ buf := "mu", idx := { base := 0, terms := [] } }] [{ buf := "dout", idx := { base := 0, terms := [] } }]]
 
 /-- The parsing of the input of `keyGen`. -/
 def keyHead : List Node := [
   .call ⟨Field, Field.tm⟩ ["Kin", "Wl", 3, 1, "Lmsk", 1] [{ buf := "kin", idx := { base := 0, terms := [] } }, { buf := "klen", idx := { base := 0, terms := [] } }] [{ buf := "wM", idx := { base := 0, terms := [] } }, { buf := "flen", idx := { base := 0, terms := [] } }, { buf := "fok", idx := { base := 0, terms := [] } }],
-  .call ⟨Pack, Pack.tm⟩ [(.mul "P" "N"), "K"] [{ buf := "wM", idx := { base := 0, terms := [] } }] [{ buf := "mpk", idx := { base := 0, terms := [] } }],
-  .call ⟨Pack, Pack.tm⟩ [(.mul "Tn" "N"), "K"] [{ buf := "wM", idx := { base := "Lmpk", terms := [] } }] [{ buf := "tr", idx := { base := 0, terms := [] } }],
+  .call ⟨Pack, Pack.payloadTM⟩ [(.mul "P" "N"), "K"] [{ buf := "wM", idx := { base := 0, terms := [] } }] [{ buf := "mpk", idx := { base := 0, terms := [] } }],
+  .call ⟨Pack, Pack.payloadTM⟩ [(.mul "Tn" "N"), "K"] [{ buf := "wM", idx := { base := "Lmpk", terms := [] } }] [{ buf := "tr", idx := { base := 0, terms := [] } }],
   .call ⟨Field, Field.tm⟩ ["Kin", "Wl", 3, 2, "Lt", 0] [{ buf := "kin", idx := { base := 0, terms := [] } }, { buf := "klen", idx := { base := 0, terms := [] } }] [{ buf := "wT", idx := { base := 0, terms := [] } }, { buf := "flen", idx := { base := 0, terms := [] } }, { buf := "tok", idx := { base := 0, terms := [] } }],
   .call ⟨TableParse, TableParse.tm⟩ ["S", "b", .kappa, "Lt", "Wl"] [{ buf := "wT", idx := { base := 0, terms := [] } }, { buf := "flen", idx := { base := 0, terms := [] } }] [{ buf := "vok", idx := { base := 0, terms := [] } }, { buf := "tab", idx := { base := 0, terms := [] } }, { buf := "mode", idx := { base := 0, terms := [] } }],
   .select { buf := "vok", idx := { base := 0, terms := [] } } { buf := "fok", idx := { base := 0, terms := [] } } { buf := "vok", idx := { base := 0, terms := [] } } { buf := "fok", idx := { base := 0, terms := [] } },
@@ -175,15 +179,15 @@ noncomputable def keyMid : List Node := [
       .call ⟨Aut, Aut.tm⟩ ["Tn", "N", "K", "W", "i", 0] [{ buf := "tr", idx := { base := 0, terms := [] } }] [{ buf := "sT", idx := { base := 0, terms := [] } }],
       .call ⟨MatMulT, MatMulT.tm⟩ ["mb", "K", 1, "N", "K"] [{ buf := "sT", idx := { base := 0, terms := [] } }, { buf := "zk", idx := { base := 0, terms := [("i", (.mul "K" "N"))] } }] [{ buf := "sB", idx := { base := 0, terms := [] } }],
       .call ⟨RAdd, RAdd.tm⟩ ["mb", "N", "K"] [{ buf := "key", idx := { base := 0, terms := [("i", (.mul "BC" "N"))] } }, { buf := "sB", idx := { base := 0, terms := [] } }] [{ buf := "key", idx := { base := 0, terms := [("i", (.mul "BC" "N"))] } }]]),
-  .call ⟨Unpack, Unpack.tm⟩ [(.mul "P" "N"), "K"] [{ buf := "mpk", idx := { base := 0, terms := [] } }] [{ buf := "wS", idx := { base := 0, terms := [] } }],
-  .call ⟨Unpack, Unpack.tm⟩ [(.mul "KC" "N"), "K"] [{ buf := "key", idx := { base := 0, terms := [] } }] [{ buf := "wS", idx := { base := "Lmpk", terms := [] } }],
-  .call ⟨Frame, Frame.tm⟩ ["Lsk"] [{ buf := "wS", idx := { base := 0, terms := [] } }] [{ buf := "kout", idx := { base := 0, terms := [] } }]]
+  .call ⟨Unpack, Unpack.payloadTM⟩ [(.mul "P" "N"), "K"] [{ buf := "mpk", idx := { base := 0, terms := [] } }] [{ buf := "wS", idx := { base := 0, terms := [] } }],
+  .call ⟨Unpack, Unpack.payloadTM⟩ [(.mul "KC" "N"), "K"] [{ buf := "key", idx := { base := 0, terms := [] } }] [{ buf := "wS", idx := { base := "Lmpk", terms := [] } }],
+  .call ⟨Frame, Frame.payloadTM⟩ ["Lsk"] [{ buf := "wS", idx := { base := 0, terms := [] } }] [{ buf := "kout", idx := { base := 0, terms := [] } }]]
 
 /-- The masking of the output of `keyGen`. -/
 noncomputable def keyEnd : List Node := [
   .call ⟨Mask, Mask.tm⟩ [(.add (.mul 2 "Lsk") 1), 1] [{ buf := "vok", idx := { base := 0, terms := [] } }, { buf := "kout", idx := { base := 0, terms := [] } }] [{ buf := "kout", idx := { base := 0, terms := [] } }],
-  .call ⟨Const, Const.tm⟩ ["Wl", (.add (.mul 2 "Lsk") 1)] [] [{ buf := "klo", idx := { base := 0, terms := [] } }],
-  .call ⟨Const, Const.tm⟩ ["Wl", 1] [] [{ buf := "flen", idx := { base := 0, terms := [] } }],
+  .call ⟨Const, Const.lowBitsTM⟩ ["Wl", (.add (.mul 2 "Lsk") 1)] [] [{ buf := "klo", idx := { base := 0, terms := [] } }],
+  .call ⟨Const, Const.lowBitsTM⟩ ["Wl", 1] [] [{ buf := "flen", idx := { base := 0, terms := [] } }],
   .select { buf := "klo", idx := { base := 0, terms := [] } } { buf := "vok", idx := { base := 0, terms := [] } } { buf := "klo", idx := { base := 0, terms := [] } } { buf := "flen", idx := { base := 0, terms := [] } }]
 
 variable (S : ℕ)

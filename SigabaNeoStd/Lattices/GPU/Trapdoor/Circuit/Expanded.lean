@@ -12,7 +12,7 @@ namespace SigabaNeo.Lattices.GPU.Trapdoor.Gates
 
 open SigabaNeo.Fixed.Unsigned (Context Word U64 Flag)
 open PtxSym Transform SigabaNeo.Lattices.Trapdoor.MP12 Stream Geometric Lanes
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 variable {C : Context} {r : C.Input} {N b n i k m : ℕ} {u : Cursor} {α : Type}
 

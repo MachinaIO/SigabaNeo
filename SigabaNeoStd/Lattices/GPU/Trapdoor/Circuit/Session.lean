@@ -13,7 +13,7 @@ namespace SigabaNeo.Lattices.GPU.Trapdoor.Adaptive
 
 open Cslib Cslib.Probability Hardware Gates
 open SigabaNeo.Fixed (Env)
-open SigabaNeo.Lattices.Trapdoor.MP12 SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open SigabaNeo.Lattices.Trapdoor.MP12 SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 noncomputable section
 

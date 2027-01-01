@@ -40,12 +40,12 @@ theorem attributeHidingField (u : Submission GrowingBranchingPE GrowingBranching
   · filter_upwards [eventually_ge_atTop 1] with κ hκ
     obtain ⟨t,rfl⟩ : ∃ t, κ = t+1 := ⟨κ-1, by omega⟩
     intro _ v hv C _
-    rw [← MP12.ofReal_one_div_two_pow]
+    rw [← SigabaNeo.ofReal_one_div_two_pow]
     exact keySG_close t v hv C
   · filter_upwards [eventually_ge_atTop 1] with κ hκ
     obtain ⟨t,rfl⟩ : ∃ t, κ = t+1 := ⟨κ-1, by omega⟩
     intro inst x cs _ C hC
-    rw [← MP12.ofReal_one_div_two_pow]
+    rw [← SigabaNeo.ofReal_one_div_two_pow]
     exact Red.keyR_close t inst (x,cs) C hC
 
 end AdvancedCryptography.ExpLUT.Hide

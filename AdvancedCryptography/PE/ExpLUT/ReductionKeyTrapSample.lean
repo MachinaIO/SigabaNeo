@@ -17,6 +17,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
 
+open SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 open SigabaNeo.Lattices.Trapdoor.MP12
@@ -41,7 +43,7 @@ variable (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store)
 
 theorem drawRun (env : String → ℕ) (hr : KRep C F σ) :
     (Node.run (rcircuit C A kA a) kA HB (draw C) env (Eg C F ++ s.prefixed ap)).run =
-      (coins (tapeLen C)).map fun cs ↦
+      (SigabaNeo.CoinBlocks.coins (tapeLen C)).map fun cs ↦
         some (Eg C (sampled C F (KGB.pB C.D (MP12.level C.S C.κ) cs)) ++ s.prefixed ap) := by
   have hp : ([oc C "KC", oc C "N", oc C "K", levelSize C] : List Size).map (·.eval kA env) =
       [KC C.D, C.D.N, C.D.K, MP12.level C.S C.κ] := by
@@ -49,15 +51,15 @@ theorem drawRun (env : String → ℕ) (hr : KRep C F σ) :
       MP12.level]
   unfold draw
   rw [k_samp (A := A) (kA := kA) (a := a) (s := s) (bo := .key) (oo := 0) (n := KC C.D)
-    (g := KGB.gxr C.D.N C.D.K (MP12.level C.S C.κ)) hr rfl rfl rfl
-    (fun cs ↦ by rw [hp]; exact congrArg (fun l ↦ [l]) (KGB.sampleCoefs_smp _ _ _ _ _ cs))
+    (g := gaussianRing C.D.N C.D.K (MP12.level C.S C.κ)) hr rfl rfl rfl
+    (fun cs ↦ by rw [hp]; exact congrArg (fun l ↦ [l]) (sampleCoefs_eq _ _ _ _ _ cs))
     (by simp only [Index.eval, Size.eval, List.map_nil, List.sum_nil, Nat.zero_mul, Nat.add_zero])
     (Nat.zero_add _).le, hp, run_HB_coins_bind]
   refine congrArg (fun f ↦ PMF.bind _ f) (funext fun cs ↦ ?_)
   refine congrArg (fun G ↦ PMF.pure (some (Eg C G ++ s.prefixed ap))) ?_
-  refine congrArg (Function.update F KB.key.name) (EncRun.rlist_congr fun r hr ↦ ?_)
+  refine congrArg (Function.update F KB.key.name) (rlist_congr fun r hr ↦ ?_)
   have hr' : r < KC C.D := hr
-  rw [upd0 hr']
+  rw [upd_all _ _ _ hr']
   exact (KGB.keyF_pB C.D _ cs hr).symm
 
 end AdvancedCryptography.ExpLUT.Red.Key.Trap

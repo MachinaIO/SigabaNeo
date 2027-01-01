@@ -1,10 +1,12 @@
+import SigabaNeoStd.Encode.Ring
+import SigabaNeoStd.Probability.PowerBounds
 import PE.ExpLUT.Dims
 
 /-!
 # Size bounds at `dims S κ`
 
 All sizes of the instance at `dims S κ` are bounded by powers of two whose exponents are linear
-in the **log-size** `E S κ = addr S + 16 + 2 ⌈log₂ (κ + 1)⌉` (`E ≤ unit S κ`, `E_le_unit`):
+in the **log-size** `E S κ = addr S + 16 + 4 ⌈log₂ (κ + 1)⌉` (`E ≤ unit S κ`, `E_le_unit`):
 
 * `N ≤ 2^E`, `unit ≤ 2^E`, `K ≤ 2^{3E}`, `W ≤ 2^E`, `b ≤ 2^E`, `κ ≤ 2^E`, `m̄ ≤ 2^{5E}`,
   `gfac = 2KN ≤ 2^{5E}`;
@@ -16,22 +18,8 @@ goes through exponents (`pmul`, `padd`, `pmono`).
 
 namespace AdvancedCryptography.ExpLUT.Bounds
 
+open SigabaNeo.Probability.PowerBounds
 open SigabaNeo.Lattices Dim
-
-/-! ### Powers of two -/
-
-theorem pmono {a α β : ℕ} (h : a ≤ 2 ^ α) (hαβ : α ≤ β) : a ≤ 2 ^ β :=
-  h.trans (Nat.pow_le_pow_right (by norm_num) hαβ)
-
-theorem pmul {a b α β : ℕ} (ha : a ≤ 2 ^ α) (hb : b ≤ 2 ^ β) : a * b ≤ 2 ^ (α + β) := by
-  rw [pow_add]; exact Nat.mul_le_mul ha hb
-
-theorem padd {a b α : ℕ} (ha : a ≤ 2 ^ α) (hb : b ≤ 2 ^ α) : a + b ≤ 2 ^ (α + 1) := by
-  rw [pow_succ]; omega
-
-theorem pconst {c α : ℕ} (hc : c ≤ 2 ^ α) : c ≤ 2 ^ α := hc
-
-theorem self_le_two_pow (n : ℕ) : n ≤ 2 ^ n := Nat.lt_two_pow_self.le
 
 /-! ### The log-size -/
 
@@ -75,7 +63,7 @@ theorem N_le : (dims S κ).N ≤ 2 ^ E S κ :=
 
 theorem unit_le_pow : unit S κ ≤ 2 ^ E S κ := by
   rw [unit_eq]
-  refine pmono (pmul (self_le_two_pow (X S)) (succ_le_pow_lc κ)) ?_
+  refine pmono (pmul (Nat.lt_two_pow_self (n := X S)).le (succ_le_pow_lc κ)) ?_
   unfold E; omega
 
 theorem K_le : (dims S κ).K ≤ 2 ^ (3 * E S κ) := by
@@ -83,11 +71,11 @@ theorem K_le : (dims S κ).K ≤ 2 ^ (3 * E S κ) := by
   have hu := unit_le_pow S κ
   have h16 := sixteen_le_E S κ
   rw [sq]
-  refine pmono (pmul (pconst (show 1024 ≤ 2 ^ 10 by norm_num)) (pmul hu hu)) ?_
+  refine pmono (pmul (show 1024 ≤ 2 ^ 10 by norm_num) (pmul hu hu)) ?_
   omega
 
 theorem addr_le_pow : addr S ≤ 2 ^ E S κ :=
-  pmono (self_le_two_pow _) (by unfold E X; omega)
+  pmono Nat.lt_two_pow_self.le (by unfold E X; omega)
 
 theorem W_le : 2 ^ addr S ≤ 2 ^ E S κ := Nat.pow_le_pow_right (by norm_num) (by unfold E X; omega)
 
@@ -102,14 +90,14 @@ theorem mb_le : (dims S κ).mb ≤ 2 ^ (5 * E S κ) := by
   have hK := K_le S κ
   have hu := unit_le_pow S κ
   have h1 : 3 * (2 ^ ringExp S κ * modBits S κ) ≤ 2 ^ (2 + (E S κ + 3 * E S κ)) :=
-    pmul (pconst (by norm_num)) (pmul hN hK)
-  have h2 : 408 * unit S κ ≤ 2 ^ (9 + E S κ) := pmul (pconst (by norm_num)) hu
+    pmul (by norm_num) (pmul hN hK)
+  have h2 : 408 * unit S κ ≤ 2 ^ (9 + E S κ) := pmul (by norm_num) hu
   exact pmono (padd h1 (pmono h2 (by omega))) (by omega)
 
 theorem gfac_le : (setting (dims S κ)).gfac ≤ 2 ^ (5 * E S κ) := by
   show 2 * (dims S κ).K * (dims S κ).N ≤ _
   have h16 := sixteen_le_E S κ
-  exact pmono (pmul (pmul (pconst (show 2 ≤ 2 ^ 1 by norm_num)) (K_le S κ)) (N_le S κ))
+  exact pmono (pmul (pmul (show 2 ≤ 2 ^ 1 by norm_num) (K_le S κ)) (N_le S κ))
     (by omega)
 
 theorem two_le_gfac (D : Dims) : 2 ≤ (setting D).gfac := by
@@ -151,10 +139,10 @@ theorem card_KCol_le :
     pmul hW (padd hm (pmono hK (by omega)))
   have h2 : 2 ^ addr S * (addr S * 2 * (2 * (dims S κ).K)) ≤
       2 ^ (E S κ + (E S κ + 1 + (1 + 3 * E S κ))) :=
-    pmul hW (pmul (pmul hb (pconst (show 2 ≤ 2 ^ 1 by norm_num)))
-      (pmul (pconst (show 2 ≤ 2 ^ 1 by norm_num)) hK))
+    pmul hW (pmul (pmul hb (show 2 ≤ 2 ^ 1 by norm_num))
+      (pmul (show 2 ≤ 2 ^ 1 by norm_num) hK))
   have h3 : 2 * (dims S κ).K ≤ 2 ^ (1 + 3 * E S κ) :=
-    pmul (pconst (show 2 ≤ 2 ^ 1 by norm_num)) hK
+    pmul (show 2 ≤ 2 ^ 1 by norm_num) hK
   refine pmono (padd (pmono h1 (show _ ≤ 7 * E S κ by omega))
     (pmono (padd (pmono h2 (show _ ≤ 6 * E S κ by omega)) (pmono h3 (by omega))) (by omega)))
     (by omega)
@@ -167,14 +155,7 @@ theorem card_PIdx_le :
   have := Nat.mul_le_mul_left (2 ^ (dims S κ).b) (Nat.le_add_right (dims S κ).mb (dims S κ).K)
   omega
 
-/-- `|ℤ_q[X]/(X^n + 1)| ≤ 2^{Kn}` for `q ≤ 2^K`. -/
-theorem card_negacyclic_le {q : ℕ} [NeZero q] (n K : ℕ) (hq : q ≤ 2 ^ K) :
-    Fintype.card (Cslib.Negacyclic (ZMod q) n) ≤ 2 ^ (K * n) := by
-  rw [Fintype.card_congr (Cslib.Negacyclic.coeffsEquiv (R := ZMod q) (n := n)), Fintype.card_fun,
-    ZMod.card, Fintype.card_fin, pow_mul]
-  exact Nat.pow_le_pow_left hq _
-
 theorem card_Rg_le (D : Dims) : Fintype.card (Rg D) ≤ 2 ^ (D.K * D.N) :=
-  card_negacyclic_le _ _ D.q_le
+  SigabaNeo.Encode.card_negacyclic_le _ _ D.q_le
 
 end AdvancedCryptography.ExpLUT.Bounds

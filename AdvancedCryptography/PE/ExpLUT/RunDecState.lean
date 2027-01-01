@@ -1,5 +1,6 @@
-import PE.ExpLUT.RunDecRing
-import PE.ExpLUT.RunDecWords
+import SigabaNeoStd.Circuit.RingOps.Run
+import PE.ExpLUT.RunStepHead
+import PE.ExpLUT.RunLayout
 import PE.ExpLUT.RunDecAlg
 import PE.ExpLUT.RunDecBad
 
@@ -20,6 +21,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Matrix Dim
 open AdvancedCryptography.PE.BranchingProgram
 
@@ -27,7 +30,7 @@ open AdvancedCryptography.PE.BranchingProgram
 
 /-- The unpacking of the ciphertext word. -/
 def decPack : Node :=
-  .call ⟨Pack, Pack.tm⟩ [(.mul "Cc" "N"), "K"] [{ buf := "wC", idx := { base := 0, terms := [] } }] [{ buf := "ct", idx := { base := 0, terms := [] } }]
+  .call ⟨Pack, Pack.payloadTM⟩ [(.mul "Cc" "N"), "K"] [{ buf := "wC", idx := { base := 0, terms := [] } }] [{ buf := "ct", idx := { base := 0, terms := [] } }]
 
 /-- The setup of `decMid` after `decPack`: the ciphertext, the constants `1`, `e10`, `e01`, `g1 = G⁽²⁾`, and
 `Acur = A₀`, `ccur = c₀`. -/
@@ -132,7 +135,7 @@ variable (D : Dims)
 
 /-- The matrix `A` at element `o` of buffer `b`: entry `(a, c)` at `o + a (2K) + colIdx c`. -/
 def MatAt (s : Store) (b : String) (o : ℕ) (A : Matrix (Fin 2) (Col D.K) (Rg D)) : Prop :=
-  ∀ (a : Fin 2) (c : Col D.K), rv D.N D.K s b (o + ((a : ℕ) * nC2 D + colIdx c)) = A a c
+  ∀ (a : Fin 2) (c : Col D.K), rv D.N D.K s b (o + ((a : ℕ) * C2 D + colIdx c)) = A a c
 
 /-- The row `v` at element `o` of buffer `b`: entry `c` at `o + colIdx c`. -/
 def ColAt (s : Store) (b : String) (o : ℕ) (v : Col D.K → Rg D) : Prop :=
@@ -154,7 +157,7 @@ def TabAt (κ W : ℕ) (L : ℕ → ℕ → ℕ) (s : Store) : Prop :=
 def ConstAt (s : Store) : Prop :=
   rv D.N D.K s "e10" 0 = 1 ∧ rv D.N D.K s "e10" 1 = 0 ∧ rv D.N D.K s "e01" 0 = 0 ∧
     rv D.N D.K s "e01" 1 = 1 ∧ ColAt D s "g1" 0 (fun c => (setting D).G 1 c) ∧
-    ∀ p < nM4 D, rv D.N D.K s "zero" p = 0
+    ∀ p < M4 D, rv D.N D.K s "zero" p = 0
 
 end State
 
@@ -173,9 +176,9 @@ def RoundsSpec (S κ : ℕ) : Prop :=
     Good NF (fun s' => Fits (explutCircuit S) κ (envG S κ) s' ∧
         (∀ b, b ∉ writes roundsLoop → s'.lookup b = s.lookup b) ∧
         ∀ j < 2 ^ (dims S κ).b,
-          MatAt (dims S κ) s' "Ar" (j * nM4 (dims S κ))
+          MatAt (dims S κ) s' "Ar" (j * M4 (dims S κ))
             (roundsPK (evalPub (helperMap (dims S κ)) mpk).aut A (dims S κ).b j) ∧
-          ColAt (dims S κ) s' "cr" (j * nC2 (dims S κ))
+          ColAt (dims S κ) s' "cr" (j * C2 (dims S κ))
             (roundsCT (evalPub (helperMap (dims S κ)) mpk).aut A
               (evalData (helperMap (dims S κ)) mpk ct).aut cv (dims S κ).b j))
       (Node.run (explutCircuit S) κ H roundsLoop (bindVar (envG S κ) "i" i) s)

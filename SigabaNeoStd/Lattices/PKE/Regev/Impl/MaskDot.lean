@@ -24,6 +24,8 @@ blank scratch tape) are public, so the time depends only on `m` and `w`: `Θ(S²
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
+open SigabaNeo.Circuit.PowerOfTwo
+
 open SigabaNeo.Circuit.Ops
 
 open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines

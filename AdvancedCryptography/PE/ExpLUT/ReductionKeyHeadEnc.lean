@@ -20,6 +20,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key
 
+open SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Arch Dim
 open Arch.EncRun Oracle
 open AdvancedCryptography.PE.BranchingProgram
@@ -77,16 +79,7 @@ theorem gL_len : (gL C 0).length = KB.g0.len C.D C.κ := by
 
 private theorem rlist_getD (D : Dims) (l : List (Rg D)) {n : ℕ} (h : l.length = n) :
     l.flatMap (coefsOf D) = rlist D.N D.K n (fun i ↦ l.getD i 0) :=
-  (rlist_of_getD D h (fun _ _ ↦ rfl)).symm
-
-private theorem rlist_one (D : Dims) :
-    coefsOf D 1 = rlist D.N D.K 1 (fun _ ↦ (1 : Rg D)) := by
-  have h := rlist_of_getD D (n := 1) (l := [1]) (f := fun _ ↦ 1) rfl (by
-    intro i hi
-    have hi0 : i = 0 := by omega
-    subst i
-    rfl)
-  simpa using h.symm
+  by rw [flatMap_rlist, h]
 
 private theorem sig0_rep (F : String → List ℕ) (ml cl zl : List (Rg C.D))
     (hm : F "r.mpk" = coefsL C ml) (hc : F "r.ct" = coefsL C cl)
@@ -103,7 +96,7 @@ private theorem sig0_rep (F : String → List ℕ) (ml cl zl : List (Rg C.D))
   case mpk => exact hm.trans (rlist_getD C.D ml hml)
   case ct => exact hc.trans (rlist_getD C.D cl hcl)
   case Zm => exact hz.trans (rlist_getD C.D zl hzl)
-  case one => exact ho.trans (rlist_one C.D)
+  case one => exact ho.trans (rlist_one C.D.N C.D.K (1 : Rg C.D))
   case e10 => exact h10.trans (rlist_getD C.D [1, 0] (n := 2) rfl)
   case e01 => exact h01.trans (rlist_getD C.D [0, 1] (n := 2) rfl)
   case g0 => exact hg.trans (rlist_getD C.D (gL C 0) (gL_len C))
@@ -132,7 +125,7 @@ theorem krep_init (hG : Good C st) (w : List Bool) (σ : Growing.Attribute C.κ 
     simp [fE, ownVal]
   · rw [length_mpkList, nMPK_eq]
     rfl
-  · rw [length_ctList, nCT_eq]
+  · rw [length_ctList, length_Cc]
     rfl
 
 /-! ### The fields of `HeadOut` on the ring elements -/

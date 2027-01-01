@@ -14,6 +14,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
+open SigabaNeo.Circuit.Run SigabaNeo.Circuit.RingOps
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Matrix
 open AdvancedCryptography.ExpLUT.Arch
 
@@ -95,12 +97,12 @@ theorem rounds_run {env : String → ℕ} (he : EnvA D κ env) {s0 s : Store}
         haG2.imp fun g h => hasR_of_eq h (hk3 _ (by decide)), _, hAr3, fun j hj q hq => ?_⟩
       by_cases hjx : j = 2 ^ t + jj
       · subst hjx
-        rw [patch_in _ _ (by nlinarith) (by nlinarith),
+        rw [upd_at (by nlinarith) (by nlinarith),
           show (2 ^ t + jj) * (4 * D.K) + q - (2 ^ t + jj) * (4 * D.K) = q by omega]
         simp only [roundsPK, if_neg (show ¬ 2 ^ t + jj < 2 ^ t by omega), Nat.add_sub_cancel_left,
           hf_eq mpk htb, aaut_eq mpk htb]
       · have hj' : j < 2 ^ t + jj := by omega
-        rw [patch_out _ _ (Or.inl (by nlinarith)), hg2 j hj' q hq]
+        rw [upd_out _ _ (Or.inl (by nlinarith)), hg2 j hj' q hq]
     · obtain ⟨hs1, hb1, hfr1, hcoef1, haG1, g, hAr1, hg1⟩ := h1
       refine ⟨hs1, hb1, hfr1, hcoef1, haG1, g, hAr1, fun j hj q hq => ?_⟩
       rw [Nat.add_zero] at hj

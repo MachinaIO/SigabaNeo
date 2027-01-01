@@ -1,10 +1,12 @@
-import PE.ExpLUT.MP12.Component
+import PE.ExpLUT.Component
+import SigabaNeoStd.Circuit.RingOps.Gaussian
 import SigabaNeoStd.Circuit.Direct.Library
 import SigabaNeoStd.Circuit.WordComponent
 import SigabaNeoStd.Lattices.PKE.Regev.Component
 
 namespace SigabaNeo.Tests.DirectNAND
 open SigabaNeo.Circuit SigabaNeo.Circuit.Direct SigabaNeo.Circuit.Direct.Block
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.PowerOfTwo
 open AdvancedCryptography.ExpLUT.Arch SigabaNeo.Lattices.PKE.Regev
 set_option maxHeartbeats 8000000
 

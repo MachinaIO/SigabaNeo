@@ -17,6 +17,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
 
+open SigabaNeo.Encode
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
@@ -28,25 +30,12 @@ variable (D : Dims)
 abbrev Tail := (Fin (setting D).E.W × Jh D × Col (setting D).τ) ⊕ Col (setting D).τ
 
 def tailPos : Tail D → ℕ
-  | .inl (i, k, c) => i * (J2 D * C2 D) + jI D k * C2 D + cIdx c
-  | .inr c => 2 ^ D.b * (J2 D * C2 D) + cIdx c
+  | .inl (i, k, c) => i * (J2 D * C2 D) + jIdx k * C2 D + colIdx c
+  | .inr c => 2 ^ D.b * (J2 D * C2 D) + colIdx c
 
 def pPos : PI D → ℕ
   | .inl (i, w) => i * D.mb + w
   | .inr q => 2 ^ D.b * D.mb + tailPos D q
-
-theorem cIdx_lt (c : Col (setting D).τ) : cIdx c < C2 D := by
-  have h1 : (c.1 : ℕ) < 2 := c.1.isLt
-  have h2 : (c.2 : ℕ) < D.K := c.2.isLt
-  unfold cIdx C2
-  change (c.1 : ℕ) * D.K + c.2 < 2 * D.K
-  nlinarith
-
-theorem jI_lt (k : Jh D) : jI D k < J2 D := by
-  have h1 : (k.1 : ℕ) < D.b := k.1.isLt
-  have h2 : (k.2 : ℕ) < 2 := k.2.isLt
-  unfold jI J2
-  omega
 
 theorem tailPos_lt (q : Tail D) : tailPos D q < tailLen D := by
   have e : tailLen D = 2 ^ D.b * (J2 D * C2 D) + C2 D := by
@@ -54,21 +43,17 @@ theorem tailPos_lt (q : Tail D) : tailPos D q < tailLen D := by
     rw [Nat.mul_assoc]
   rw [e]
   rcases q with ⟨i, k, c⟩ | c
-  · have h := lt_blk (show i.val < 2 ^ D.b from i.isLt) (lt_blk (jI_lt D k) (cIdx_lt D c))
-    have e2 : tailPos D (.inl (i, k, c)) = i * (J2 D * C2 D) + jI D k * C2 D + cIdx c := rfl
-    rw [e2]
-    generalize J2 D * C2 D = X at h ⊢
-    omega
-  · have h := cIdx_lt D c
-    have e2 : tailPos D (.inr c) = 2 ^ D.b * (J2 D * C2 D) + cIdx c := rfl
-    rw [e2]
-    generalize J2 D * C2 D = X
-    omega
+  · have hc : colIdx c < C2 D := colIdx_lt c
+    have hi : i.val < 2 ^ D.b := i.isLt
+    rw [tailPos, Nat.add_assoc]
+    exact (mul_add_lt_mul hi (mul_add_lt_mul (jIdx_lt k) hc)).trans_le (Nat.le_add_right _ _)
+  · have hc : colIdx c < C2 D := colIdx_lt c
+    exact Nat.add_lt_add_left hc _
 
 theorem pPos_lt (x : PI D) : pPos D x < nLp D := by
   rw [← nLp_add]
   rcases x with ⟨i, w⟩ | q
-  · have := lt_blk (show i.val < 2 ^ D.b from i.isLt) w.isLt
+  · have := mul_add_lt_mul (show i.val < 2 ^ D.b from i.isLt) w.isLt
     show i * D.mb + w < 2 ^ D.b * D.mb + tailLen D
     omega
   · have := tailPos_lt D q
@@ -85,19 +70,19 @@ theorem key_gad (k : Keyt D) {i c : ℕ} (hi : i < 2 ^ D.b) (hc : c < D.K) :
   exact getD_keyList_B k ⟨i, hi⟩ (.inr ⟨c, hc⟩)
 
 theorem key_tail (k : Keyt D) (q : Tail D) :
-    keyF D k (Key.kE D + tailPos D q) = k (.inr q) := by
+    keyF D k (Arch.kE D + tailPos D q) = k (.inr q) := by
   rcases q with ⟨i, j, c⟩ | c
   · rw [tailPos, ← Nat.add_assoc, ← Nat.add_assoc]
     exact getD_keyList_E _ i j c
-  · rw [tailPos, ← Nat.add_assoc]
-    exact getD_keyList_L _ c
+  · rw [tailPos, ← Nat.add_assoc, ← Nat.mul_assoc (2 ^ D.b) (J2 D)]
+    exact getD_keyList_L k c
 
 /-- Every position of the key buffer is a short coordinate of a first block, a gadget
 coordinate of a first block, or a coordinate of the tail. -/
 theorem key_cases {P : ℕ → Prop}
     (hs : ∀ i (_ : i < 2 ^ D.b) w, w < D.mb → P (i * BC D + w))
     (hg : ∀ i (_ : i < 2 ^ D.b) c, c < D.K → P (i * BC D + D.mb + c))
-    (ht : ∀ q : Tail D, P (Key.kE D + tailPos D q)) : ∀ r < KC D, P r := by
+    (ht : ∀ q : Tail D, P (Arch.kE D + tailPos D q)) : ∀ r < KC D, P r := by
   intro r hr
   obtain ⟨x, rfl⟩ : ∃ x : KColt D, r = (KGB.eK D x : ℕ) :=
     ⟨(KGB.eK D).symm ⟨r, hr⟩, by rw [Equiv.apply_symm_apply]⟩
@@ -108,10 +93,10 @@ theorem key_cases {P : ℕ → Prop}
     have h := hg i i.isLt c c.isLt
     rwa [Nat.add_assoc] at h
   · rw [KGB.eK_E]
-    have h : P (Key.kE D + (i * (J2 D * C2 D) + jI D j * C2 D + cIdx c)) := ht (.inl (i, j, c))
+    have h : P (Arch.kE D + (i * (J2 D * C2 D) + jIdx j * C2 D + colIdx c)) := ht (.inl (i, j, c))
     rwa [← Nat.add_assoc, ← Nat.add_assoc] at h
   · rw [KGB.eK_L]
-    have h : P (Key.kE D + (2 ^ D.b * (J2 D * C2 D) + cIdx c)) := ht (.inr c)
-    rwa [← Nat.add_assoc] at h
+    have h : P (Arch.kE D + (2 ^ D.b * (J2 D * C2 D) + colIdx c)) := ht (.inr c)
+    rwa [← Nat.add_assoc, ← Nat.mul_assoc (2 ^ D.b) (J2 D)] at h
 
 end AdvancedCryptography.ExpLUT.Red.Key.Trap

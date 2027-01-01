@@ -4,7 +4,7 @@ import PE.ExpLUT.MP12.KeyDistance
 # The attribute-hiding game of an implementation whose key law reads the secret
 
 `advantage_le` of `PE.ExpLUT.GameHybrid` for an implementation whose `keyGen` has a law
-`keyS (mpk, msk) C` of the whole secret (`KLaws` of `PE.ExpLUT.Game`), as a Gaussian sampler run
+`keyS (mpk, msk) C` of the whole secret (`KLaws` of `PE.Utils.Game.AttributeHiding`), as a Gaussian sampler run
 with the trapdoor, within `εK` of a law `keyW mpk C` of the public key on the support of the
 setup and the predicates that do not authorize the attribute.
 
@@ -24,7 +24,11 @@ setup and the predicates that do not authorize the attribute.
 
 set_option linter.unusedSectionVars false
 
+open SigabaNeo.Probability
+
 namespace AdvancedCryptography.ExpLUT.MP12
+
+open AdvancedCryptography.PE.Game
 
 open SigabaNeo SigabaNeo.DSL SigabaNeo.Lattices Cslib Cslib.Probability AdvancedCryptography.PE
 open scoped ENNReal

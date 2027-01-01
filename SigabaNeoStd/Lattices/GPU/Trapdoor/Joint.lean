@@ -14,8 +14,8 @@ open Cslib Cslib.Probability SigabaNeo.Lattices.Trapdoor.MP12
 open scoped ENNReal
 noncomputable section
 
-open SigabaNeo.Lattices.Trapdoor.MP12.Profile
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open SigabaNeo.Lattices.GPU.Trapdoor.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 abbrev Observation (w : ℕ) := Option (Public w × Option (Generated.Coordinates w))
 

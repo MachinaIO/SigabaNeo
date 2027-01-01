@@ -22,7 +22,7 @@ set_option maxHeartbeats 1800000
 open Recovery
 
 open Cslib SigabaNeo.Lattices.Trapdoor.MP12 Profile Transform
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 noncomputable section
 

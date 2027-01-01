@@ -1,5 +1,5 @@
 import PE.ExpLUT.RunKeyGenTop
-import PE.ExpLUT.RunDecWords
+import PE.ExpLUT.RunLayout
 
 /-!
 # The perturbation of `keyGen`: its place in the key and its law
@@ -17,6 +17,8 @@ set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
+open SigabaNeo.Circuit.RingOps
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Cslib.Probability Dim
 open SigabaNeo.Lattices.Trapdoor.MP12
 
@@ -26,7 +28,7 @@ variable (D : Dims)
 
 /-- The number of ring elements after the blocks `β_i`: the blocks `η_{i,k}` and the last
 columns. -/
-def nE2 : ℕ := 2 ^ D.b * (nJ2 D * nC2 D) + nC2 D
+def nE2 : ℕ := 2 ^ D.b * (J2 D * C2 D) + C2 D
 
 /-- The blocks `η_{i,k}`, then the last columns. -/
 def eI : (Fin (2 ^ D.b) × Jh D × Col D.K) ⊕ Col D.K ≃ Fin (nE2 D) :=
@@ -35,16 +37,16 @@ def eI : (Fin (2 ^ D.b) × Jh D × Col D.K) ⊕ Col D.K ≃ Fin (nE2 D) :=
       finProdFinEquiv) (colEquiv (D := D))).trans finSumFinEquiv
 
 theorem eI_inl (i : Fin (2 ^ D.b)) (j : Jh D) (c : Col D.K) :
-    (eI D (.inl (i, j, c)) : ℕ) = i * (nJ2 D * nC2 D) + jIdx j * nC2 D + colIdx c := by
-  show ((colEquiv (D := D) c : ℕ) + nC2 D * (jhEquiv (D := D) j : ℕ)) + nJ2 D * nC2 D * i = _
+    (eI D (.inl (i, j, c)) : ℕ) = i * (J2 D * C2 D) + jIdx j * C2 D + colIdx c := by
+  show ((colEquiv (D := D) c : ℕ) + C2 D * (jhEquiv (D := D) j : ℕ)) + J2 D * C2 D * i = _
   rw [colEquiv_val, jhEquiv_val]; ring
 
-theorem eI_inr (c : Col D.K) : (eI D (.inr c) : ℕ) = 2 ^ D.b * (nJ2 D * nC2 D) + colIdx c := by
-  show 2 ^ D.b * (nJ2 D * nC2 D) + (colEquiv (D := D) c : ℕ) = _
+theorem eI_inr (c : Col D.K) : (eI D (.inr c) : ℕ) = 2 ^ D.b * (J2 D * C2 D) + colIdx c := by
+  show 2 ^ D.b * (J2 D * C2 D) + (colEquiv (D := D) c : ℕ) = _
   rw [colEquiv_val]
 
-theorem nKey_eq : 2 ^ D.b * nBC D + nE2 D = nKey D := by
-  simp only [nE2, nKey, nBC, nJ2, nC2]; ring
+theorem nKey_eq : 2 ^ D.b * BC D + nE2 D = nKey D := by
+  simp only [nE2, nKey, BC, J2, C2]; ring
 
 /-- **The columns of the key in the order of the key word.** -/
 def eK : KColt D ≃ Fin (nKey D) :=
@@ -52,18 +54,18 @@ def eK : KColt D ≃ Fin (nKey D) :=
     (eI D)).trans finSumFinEquiv).trans (finCongr (nKey_eq D))
 
 theorem eK_B (i : Fin (2 ^ D.b)) (col : BCol (Wb D) D.K) :
-    (eK D (.inl (i, col)) : ℕ) = i * nBC D + bIdx col := by
-  show (bcolEquiv (D := D) col : ℕ) + nBC D * i = _
+    (eK D (.inl (i, col)) : ℕ) = i * BC D + bIdx col := by
+  show (bcolEquiv (D := D) col : ℕ) + BC D * i = _
   rw [bcolEquiv_val]; ring
 
 theorem eK_E (i : Fin (2 ^ D.b)) (j : Jh D) (col : Col D.K) :
     (eK D (.inr (.inl (i, j, col))) : ℕ) =
-      kE D + i * (nJ2 D * nC2 D) + jIdx j * nC2 D + colIdx col := by
-  show 2 ^ D.b * nBC D + (eI D (.inl (i, j, col)) : ℕ) = _
+      kE D + i * (J2 D * C2 D) + jIdx j * C2 D + colIdx col := by
+  show 2 ^ D.b * BC D + (eI D (.inl (i, j, col)) : ℕ) = _
   rw [eI_inl]; simp only [kE]; ring
 
 theorem eK_L (col : Col D.K) : (eK D (.inr (.inr col)) : ℕ) = kL D + colIdx col := by
-  show 2 ^ D.b * nBC D + (eI D (.inr col) : ℕ) = _
+  show 2 ^ D.b * BC D + (eI D (.inr col) : ℕ) = _
   rw [eI_inr]; simp only [kL, kE]; ring
 
 /-- **The key word at the position of a column.** -/
@@ -87,13 +89,13 @@ theorem key_ext {k k' : Keyt D} (h : ∀ r < nKey D, keyF D k r = keyF D k' r) :
 
 /-- **The perturbation** read from the tape of `keyMidB`. -/
 noncomputable def pB (X : ℕ) (cs : List Bool) : Keyt D :=
-  fun x => gxr D.N D.K X cs (eK D x)
+  fun x => gaussianRing D.N D.K X cs (eK D x)
 
 /-- **The key buffer after `keyMidB`.** -/
 theorem keyF_pB (X : ℕ) (cs : List Bool) {r : ℕ} (hr : r < nKey D) :
-    keyF D (pB D X cs) r = gxr D.N D.K X cs r := by
+    keyF D (pB D X cs) r = gaussianRing D.N D.K X cs r := by
   rw [keyF_lt D _ hr]
-  show gxr D.N D.K X cs (eK D ((eK D).symm ⟨r, hr⟩)) = _
+  show gaussianRing D.N D.K X cs (eK D ((eK D).symm ⟨r, hr⟩)) = _
   rw [Equiv.apply_symm_apply]
 
 /-! ### The law of the perturbation -/
@@ -107,13 +109,14 @@ theorem eC_val (x : KColt D) (c : Fin D.N) : (eC D (x, c) : ℕ) = c + D.N * eK 
 
 theorem pB_eq (X : ℕ) (cs : List Bool) :
     pB D X cs = famCoeffs.symm fun i =>
-      MP12.coeff D X (Samplers.block (Dyadic.tapeBits X) cs (eC D i)) := by
+      Dyadic.coeff D.q X (Samplers.block (Dyadic.tapeBits X) cs (eC D i)) := by
   rw [Equiv.eq_symm_apply]
   funext x
   obtain ⟨k, c⟩ := x
   rw [famCoeffs_apply]
-  show (gxr D.N D.K X cs (eK D k)).coeffs c = _
-  rw [gxr, smp, Negacyclic.coeffs_ofCoeffs, eC_val]
+  show (gaussianRing D.N D.K X cs (eK D k)).coeffs c = _
+  rw [gaussianRing, RingSampler.ringOf, Negacyclic.coeffs_ofCoeffs,
+    CoinBlocks.block_block _ _ _ _ _ c.isLt, eC_val]
   show gaussCoef D.K X _ = gaussCoef D.K X _
   congr 2
   exact (Nat.add_comm _ _).trans (congrArg _ (Nat.mul_comm _ _))
@@ -121,7 +124,7 @@ theorem pB_eq (X : ℕ) (cs : List Bool) :
 /-- **The perturbation has the law of the finite Gaussian perturbation.** -/
 theorem law_pB (X : ℕ) :
     (Samplers.coins (nKey D * D.N * Dyadic.tapeBits X)).map (pB D X) = MP12.perturb D X := by
-  rw [MP12.perturb_coins D X (eC D)]
+  rw [MP12.perturb, Dyadic.perturb_coins _ _ _ X (eC D)]
   exact congrArg (fun f => PMF.map f _) (funext fun cs => pB_eq D X cs)
 
 end KGB

@@ -1,3 +1,4 @@
+import SigabaNeoStd.Circuit.Run.Bounds
 import PE.ExpLUT.RunStepBody
 import PE.ExpLUT.Spec
 
@@ -12,6 +13,8 @@ set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
 
 open SigabaNeo SigabaNeo.Circuit
 
@@ -102,84 +105,6 @@ theorem noBufVar_k (S : ℕ) : NoBufVar (explutCircuit S) "k" := by
 theorem noBufVar_t (S : ℕ) : NoBufVar (explutCircuit S) "t" := by
   unfold NoBufVar; rw [buffers_explutCircuit]; decide
 
-theorem lookup_cons_ite {α : Type} (a k : String) (v : α) (l : List (String × α)) :
-    List.lookup a ((k, v) :: l) = if a = k then some v else List.lookup a l := by
-  simp [List.lookup]; split <;> simp_all
-
-theorem pow_hint {t B j : ℕ} (ht : t < B) (hj : j < 2 ^ t) : 2 ^ t + j < 2 ^ B := by
-  have h1 : 2 ^ (t + 1) ≤ 2 ^ B := Nat.pow_le_pow_right (by norm_num) ht
-  rw [Nat.pow_succ] at h1
-  omega
-
-/-- The powers `2 ^ x` in an expression. -/
-def powsIn : Lean.Expr → List Lean.Expr
-  | e@(.app f a) =>
-    if e.isAppOfArity ``HPow.hPow 6 then e :: powsIn a else powsIn f ++ powsIn a
-  | .mdata _ b => powsIn b
-  | _ => []
-
-open Lean Meta Elab Tactic in
-/-- For hypotheses `j < 2 ^ t` and `t < B`, add `2 ^ t + j < 2 ^ B`; for every other power
-`2 ^ x` of the goal that bounds no hypothesis, add `0 < 2 ^ x`. -/
-elab "sf_pow" : tactic => withMainContext do
-  let lctx ← getLCtx
-  let hyps := lctx.foldl (init := #[]) fun acc d => if d.isImplementationDetail then acc else acc.push d
-  let mut bounds : Array Lean.Expr := #[]
-  for hj in hyps do
-    let ty ← instantiateMVars hj.type
-    let some (_, _, _, p) := ty.app4? ``LT.lt | continue
-    bounds := bounds.push p
-    unless p.isAppOfArity ``HPow.hPow 6 do continue
-    let tExp := p.appArg!
-    for ht in hyps do
-      let ty2 ← instantiateMVars ht.type
-      let some (_, _, t', b') := ty2.app4? ``LT.lt | continue
-      if ← isDefEq t' tExp then
-        let pf ← mkAppM ``pow_hint #[ht.toExpr, hj.toExpr]
-        let pty ← inferType pf
-        bounds := bounds.push (← mkAppM ``HPow.hPow #[mkNatLit 2, b'])
-        liftMetaTactic fun g => do
-          let (_, g') ← (← g.assert `hpow pty pf).intro1
-          return [g']
-  let goal ← instantiateMVars (← getMainTarget)
-  for p in powsIn goal do
-    let mut covered := false
-    for b in bounds do
-      if ← isDefEq b p then covered := true
-    unless covered do
-      bounds := bounds.push p
-      let pf ← mkAppM ``Nat.two_pow_pos #[p.appArg!]
-      let pty ← inferType pf
-      liftMetaTactic fun g => do
-        let (_, g') ← (← g.assert `hpos pty pf).intro1
-        return [g']
-
-open Lean Meta Elab Tactic in
-/-- Replace the bound `b` of each hypothesis `a < b` by `a + r + 1` everywhere. -/
-elab "sf_subst" : tactic => do
-  for _ in [0:12] do
-    let found ← withMainContext do
-      let lctx ← getLCtx
-      let mut res : Option LocalDecl := none
-      for d in lctx do
-        if d.isImplementationDetail then continue
-        let ty ← instantiateMVars d.type
-        if let some (α, _, _, _) := ty.app4? ``LT.lt then
-          if α.isConstOf ``Nat then
-            res := some d
-            break
-      return res
-    let some d := found | return
-    withMainContext do
-      let h ← Term.exprToSyntax d.toExpr
-      evalTactic (← `(tactic| obtain ⟨_r, hr⟩ := Nat.exists_eq_add_of_lt $h))
-    withMainContext do
-      let lctx ← getLCtx
-      let some d' := lctx.find? d.fvarId | pure ()
-      liftMetaTactic fun g => do return [← g.clear d'.fvarId]
-    evalTactic (← `(tactic| try simp only [hr] at *))
-    evalTactic (← `(tactic| try clear hr))
-
 /-- The equations of the named sizes, down to `K`, `N`, `b`, `mb`, `κ` and the word lengths. -/
 macro "sf_env" : tactic => `(tactic| simp only [env_C2, env_M4, env_G4, env_AD, env_CD, env_BC,
   env_oH, env_oa, env_oA0, env_oAin, env_oAaut, env_od, env_P, env_ch, env_cca, env_ccb, env_cci,
@@ -189,15 +114,11 @@ macro "sf_env" : tactic => `(tactic| simp only [env_C2, env_M4, env_G4, env_AD, 
 /-- An inequality between sizes, inside loops. -/
 macro "sf_arith" : tactic => `(tactic| ((try sf_env) <;> (sf_pow; sf_subst; (try ring_nf at *) <;> omega)))
 
-/-- `Option.getD_some`, not as a definitional lemma: `simp` then rewrites with a proof instead of
-a definitional unfolding, which would unfold the sizes `envG S κ x` in the kernel. -/
-theorem getD_some_sf {α : Type} (a b : α) : (some a).getD b = a := Option.getD_some.trans (Eq.refl a)
-
 /-- Unfold `Safe` for nodes of `explutCircuit S` and prove the size inequalities. -/
 macro "sf_safe" : tactic => `(tactic| (
   simp only [SafeAll, Safe, List.map_cons, List.map_nil, Size.eval, outShape_RAdd, outShape_RSub, outShape_MatMulT, outShape_VecMat, outShape_Aut, outShape_GInvT, outShape_GDec, outShape_ScaleG, outShape_MonoMul, outShape_EncBit, outShape_LutCoefs, outShape_Decode, outShape_Mask, outShape_SampleGaussian, outShape_Pack, outShape_Unpack, outShape_Frame, outShape_Const, outShape_RotBlocks, outShape_Field, outShape_TableParse, true_and, and_true,
     noBufVar_i, noBufVar_j, noBufVar_k, noBufVar_t]
-  simp (config := {decide := true}) only [RAdd, RSub, MatMulT, VecMat, Aut, GInvT, GDec, ScaleG, MonoMul, EncBit, LutCoefs, Decode, Mask, SampleGaussian, Pack, Unpack, Frame, Const, RotBlocks, Field, TableParse,
+  simp (config := {decide := true}) only [RAdd, RSub, MatMulT, VecMat, Aut, GInvT, GDec, ScaleG, MonoMul, EncBit, LutCoefs, Decode, Mask, SampleGaussian, Pack, Unpack, Frame, Const, RotBlocks, Ops.Field, TableParse,
     List.length_cons, List.length_nil, List.zip_cons_cons, List.zip_nil_left, List.mem_cons,
     List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, InOK, OutOK, MoveOK, OneOK, bufOK_some,
     bufsf_sin, bufsf_sout, bufsf_ein, bufsf_eout, bufsf_kin, bufsf_kout, bufsf_din, bufsf_dout, bufsf_xlen, bufsf_klen, bufsf_dlen, bufsf_klo, bufsf_flen, bufsf_fok, bufsf_tok, bufsf_vok, bufsf_zbit, bufsf_mu, bufsf_wM, bufsf_wS, bufsf_wC, bufsf_wT, bufsf_wX, bufsf_wU, bufsf_xb, bufsf_tab, bufsf_mode, bufsf_mpk, bufsf_tr, bufsf_ct, bufsf_key, bufsf_one, bufsf_r1, bufsf_acc, bufsf_e10, bufsf_e01, bufsf_sv, bufsf_sw, bufsf_g0, bufsf_g1, bufsf_x1, bufsf_x2, bufsf_x3, bufsf_g2, bufsf_ck, bufsf_ccur, bufsf_Acur, bufsf_Ak, bufsf_Mid, bufsf_Gc, bufsf_Cm, bufsf_aG, bufsf_tA, bufsf_zero, bufsf_VA, bufsf_VM, bufsf_VC, bufsf_VG, bufsf_big, bufsf_big2, bufsf_Ar, bufsf_cr, bufsf_coef, bufsf_yk, bufsf_gk, bufsf_tg, bufsf_zk, bufsf_sB, bufsf_sT, Component.env, lookup_cons_ite, pt, Index.eval, List.sum_nil, List.sum_cons, Size.eval,

@@ -10,9 +10,9 @@ trusted handler `Program.handler`. Interpreting the oracle computation against a
 * `φA O` into `NA St = OptionT (StateT St PMF)`, which carries `Program.handler` to `HAof O`
   (`hom_handler_A`);
 * `φB` into `NB = OptionT PMF`, for programs without channels, which carries `Program.handler`
-  to `HBof` (`hom_handler_B`).
+  to `HB` (`hom_handler_B`).
 
-`HAof O` and `HBof` have the coins of `sim_node` (`HAof_coins`). `runWith_eq_of_hom` and
+`HAof O` and `HB` have the coins of `sim_node` (`HAof_coins`). `runWith_eq_of_hom` and
 `run_eq_of_hom` carry a whole program's run to these monads.
 
 -/
@@ -37,13 +37,8 @@ noncomputable def HAof {n : ℕ} {St : Type} (O : Fin n × List Bool → StateT 
       else failure
     | none => failure
 
-/-- The host's handler: fair coins, and no oracle. -/
-noncomputable def HBof : Handler NB where
-  coins k := OptionT.lift (ProbComp.eval (Program.coins k))
-  oracle _ _ _ := failure
-
 theorem HAof_coins {n : ℕ} {St : Type} (O : Fin n × List Bool → StateT St PMF (List Bool))
-    (k : ℕ) : (HAof O).coins k = liftB (HBof.coins k) := by
+    (k : ℕ) : (HAof O).coins k = liftB (HB.coins k) := by
   apply OptionT.ext; funext st
   show (ProbComp.eval (Program.coins k)).map (fun c => (some c, st)) =
     (OptionT.lift (ProbComp.eval (Program.coins k)) : NB _).run.map (·, st)
@@ -156,8 +151,8 @@ noncomputable def φB : FailHom (OptionT (ProbOracleComp (Program.Spec 0))) NB w
 theorem φB_run {α : Type} (x : OptionT (ProbOracleComp (Program.Spec 0)) α) :
     (φB.f x).run = (ProbOracleComp.runWith (fun q => q.1.elim0) x.run ()).map Prod.fst := rfl
 
-theorem hom_handler_B : Handler.hom φB Program.handler = HBof := by
-  simp only [Handler.hom, HBof]
+theorem hom_handler_B : Handler.hom φB Program.handler = HB := by
+  simp only [Handler.hom, HB]
   congr 1
   · funext k
     apply OptionT.ext
@@ -225,7 +220,7 @@ theorem runWith_eq_of_hom {n : ℕ} {σ : Type} (O : Fin n × List Bool → Stat
 /-- The run of a program without channels, through `φB`. -/
 theorem run_eq_of_hom (P : Program) {a : Algorithm} (ha : P.circuit.algorithm? P.alg = some a)
     (x : List Bool) :
-    P.run x = ((P.circuit.run P.κ HBof P.alg (progIns P.circuit P.κ a x)).run).map
+    P.run x = ((P.circuit.run P.κ HB P.alg (progIns P.circuit P.κ a x)).run).map
       (progOut P.circuit P.κ a) := by
   unfold Program.run Program.runWith Program.runOracle
   simp only [ha]

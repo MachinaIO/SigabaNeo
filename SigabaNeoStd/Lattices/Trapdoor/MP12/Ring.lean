@@ -11,6 +11,8 @@ positional equation for each coefficient.
 
 namespace SigabaNeo.Lattices.Trapdoor.MP12
 
+open SigabaNeo.Lattices.RingMatrix
+
 open scoped ENNReal
 noncomputable section
 

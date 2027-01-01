@@ -1,4 +1,6 @@
-import PE.ExpLUT.RunDecHeadLib
+import SigabaNeoStd.Encode.ListBlocks
+import PE.ExpLUT.RunInput
+import PE.ExpLUT.RunDecState
 
 /-!
 # The parsing of a well-formed input of `dec`
@@ -15,6 +17,9 @@ set_option linter.unusedSimpArgs false
 set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
+
+open SigabaNeo.Encode
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Run
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 open AdvancedCryptography.PE.BranchingProgram
@@ -129,28 +134,28 @@ theorem headSpec : HeadSpec := by
     have h := safe_decMid Sw (t + 1)
     rw [decMid_eq, List.cons_append, SafeAll] at h
     exact h.1
-  have hword := head_word _ _ (Din_lt Sw (t + 1)) x htake
+  have hword := fieldWord_of_take _ _ (Din_lt Sw (t + 1)) x htake
   rw [Node.runAll_append]
   simp only [decHead, Node.runAll_cons, Node.runAll_nil, LawfulFailure.pure_eq, bind_pure,
     bind_assoc]
   -- `Field` 1
-  obtain ⟨aS, haS, hzS⟩ := size_of_fits Sw (t + 1) hs0 (bufsf_wS Sw)
-  obtain ⟨aF, haF, hzF⟩ := size_of_fits Sw (t + 1) hs0 (bufsf_flen Sw)
-  obtain ⟨aO, haO, hzO⟩ := size_of_fits Sw (t + 1) hs0 (bufsf_fok Sw)
+  obtain ⟨aS, haS, hzS⟩ := fits_lookup _ (t + 1) hs0 (bufsf_wS Sw)
+  obtain ⟨aF, haF, hzF⟩ := fits_lookup _ (t + 1) hs0 (bufsf_flen Sw)
+  obtain ⟨aO, haO, hzO⟩ := fits_lookup _ (t + 1) hs0 (bufsf_fok Sw)
   refine good_bind NF (field_step Sw (t + 1) H NF hc h1 hs0 (by decide) hdin (by simp) hdlen rfl
     haS hzS haF hzF haO hzO) fun s1 ⟨hs1, hk1, hwS1, _, hfok1⟩ => ?_
-  rw [hword, hf1, head_fieldOut0_some _ hskl] at hwS1
-  rw [hword, hf1, head_okv_some] at hfok1
+  rw [hword, hf1, fieldOut_some _ hskl] at hwS1
+  rw [hword, hf1, okv_some] at hfok1
   -- `Pack` into `mpk`
-  obtain ⟨aM, haM, hzM⟩ := size_of_fits Sw (t + 1) hs1 (bufsf_mpk Sw)
+  obtain ⟨aM, haM, hzM⟩ := fits_lookup _ (t + 1) hs1 (bufsf_mpk Sw)
   have hnM : Size.eval (t + 1) (envG Sw (t + 1)) ((Size.var "P").mul (Size.var "N")) =
       ((mpkList mpk).flatMap (coefsOf (Dk (t + 1)))).length := by
     simp only [Size.eval]; exact head_len_mpk Sw (t + 1) mpk
   refine good_bind NF (head_pack_step Sw (t + 1) H NF hc h2 hs1 hK hnM (pre := []) (by simp)
-    (head_coefsOf_lt _ _) hwS1 (by rw [head_skWord_split, List.nil_append]) haM (hzM.trans hnM))
+    (lt_flatMap_coefsOf _ _) hwS1 (by rw [head_skWord_split, List.nil_append]) haM (hzM.trans hnM))
     fun s2 ⟨hs2, hk2, hmpk2⟩ => ?_
   -- `Pack` into `key`
-  obtain ⟨aK, haK, hzK⟩ := size_of_fits Sw (t + 1) hs2 (bufsf_key Sw)
+  obtain ⟨aK, haK, hzK⟩ := fits_lookup _ (t + 1) hs2 (bufsf_key Sw)
   have hnK : Size.eval (t + 1) (envG Sw (t + 1)) ((Size.var "KC").mul (Size.var "N")) =
       ((keyList k).flatMap (coefsOf (Dk (t + 1)))).length := by
     simp only [Size.eval]; exact head_len_key Sw (t + 1) k
@@ -158,7 +163,7 @@ theorem headSpec : HeadSpec := by
       (unchunk (Dk (t + 1)).K ((mpkList mpk).flatMap (coefsOf (Dk (t + 1))))).length := by
     simp only [Size.eval]; exact head_len_Lmpk Sw (t + 1) mpk
   refine good_bind NF (head_pack_step Sw (t + 1) H NF hc h3 hs2 hK hnK hoK (post := [])
-    (head_coefsOf_lt _ _) ((hk2 "wS" (by decide)).trans hwS1)
+    (lt_flatMap_coefsOf _ _) ((hk2 "wS" (by decide)).trans hwS1)
     (by rw [head_skWord_split, List.append_nil]) haK (hzK.trans hnK))
     fun s3 ⟨hs3, hk3, hkey3⟩ => ?_
   -- `Field` 2
@@ -167,17 +172,17 @@ theorem headSpec : HeadSpec := by
   have hdlen3 : s3.lookup "dlen" =
       some #[min x.length (envG Sw (t + 1) "Din" * 1) % 2 ^ envG Sw (t + 1) "Wl"] := by
     rw [hk3 _ (by decide), hk2 _ (by decide), hk1 _ (by decide), hdlen]
-  obtain ⟨aT, haT, hzT⟩ := size_of_fits Sw (t + 1) hs3 (bufsf_wT Sw)
-  obtain ⟨aF3, haF3, hzF3⟩ := size_of_fits Sw (t + 1) hs3 (bufsf_flen Sw)
-  obtain ⟨aO3, haO3, hzO3⟩ := size_of_fits Sw (t + 1) hs3 (bufsf_tok Sw)
+  obtain ⟨aT, haT, hzT⟩ := fits_lookup _ (t + 1) hs3 (bufsf_wT Sw)
+  obtain ⟨aF3, haF3, hzF3⟩ := fits_lookup _ (t + 1) hs3 (bufsf_flen Sw)
+  obtain ⟨aO3, haO3, hzO3⟩ := fits_lookup _ (t + 1) hs3 (bufsf_tok Sw)
   refine good_bind NF (field_step Sw (t + 1) H NF hc h4 hs3 (by decide) hdin3 (by simp) hdlen3 rfl
     haT hzT haF3 hzF3 haO3 hzO3) fun s4 ⟨hs4, hk4, hwT4, hflen4, htok4⟩ => ?_
   rw [hword, hf2] at hwT4 hflen4
-  rw [hword, hf2, head_okv_some] at htok4
+  rw [hword, hf2, okv_some] at htok4
   -- `TableParse`
-  obtain ⟨aV, haV, hzV⟩ := size_of_fits Sw (t + 1) hs4 (bufsf_vok Sw)
-  obtain ⟨aTb, haTb, hzTb⟩ := size_of_fits Sw (t + 1) hs4 (bufsf_tab Sw)
-  obtain ⟨aMo, haMo, hzMo⟩ := size_of_fits Sw (t + 1) hs4 (bufsf_mode Sw)
+  obtain ⟨aV, haV, hzV⟩ := fits_lookup _ (t + 1) hs4 (bufsf_vok Sw)
+  obtain ⟨aTb, haTb, hzTb⟩ := fits_lookup _ (t + 1) hs4 (bufsf_tab Sw)
+  obtain ⟨aMo, haMo, hzMo⟩ := fits_lookup _ (t + 1) hs4 (bufsf_mode Sw)
   refine good_bind NF (head_table_step Sw (t + 1) H NF hc h5 hs4 hwT4
     (by rw [List.size_toArray, length_fieldOut0]) hflen4
     (by rw [List.size_toArray, length_fieldOut1]) haV haTb haMo)
@@ -210,24 +215,24 @@ theorem headSpec : HeadSpec := by
   have hdlen7 : s7.lookup "dlen" =
       some #[min x.length (envG Sw (t + 1) "Din" * 1) % 2 ^ envG Sw (t + 1) "Wl"] := by
     rw [hk7 _ (by decide), hk6 _ (by decide), hk5 _ (by decide), hk4 _ (by decide), hdlen3]
-  obtain ⟨aC, haC, hzC⟩ := size_of_fits Sw (t + 1) hs7 (bufsf_wC Sw)
-  obtain ⟨aF7, haF7, hzF7⟩ := size_of_fits Sw (t + 1) hs7 (bufsf_flen Sw)
-  obtain ⟨aO7, haO7, hzO7⟩ := size_of_fits Sw (t + 1) hs7 (bufsf_tok Sw)
+  obtain ⟨aC, haC, hzC⟩ := fits_lookup _ (t + 1) hs7 (bufsf_wC Sw)
+  obtain ⟨aF7, haF7, hzF7⟩ := fits_lookup _ (t + 1) hs7 (bufsf_flen Sw)
+  obtain ⟨aO7, haO7, hzO7⟩ := fits_lookup _ (t + 1) hs7 (bufsf_tok Sw)
   refine good_bind NF (field_step Sw (t + 1) H NF hc h8 hs7 (by decide) hdin7 (by simp) hdlen7 rfl
     haC hzC haF7 hzF7 haO7 hzO7) fun s8 ⟨hs8, hk8, hwC8, _, htok8⟩ => ?_
-  rw [hword, hf3, head_fieldOut0_some _ hctl] at hwC8
-  rw [hword, hf3, head_okv_some] at htok8
+  rw [hword, hf3, fieldOut_some _ hctl] at hwC8
+  rw [hword, hf3, okv_some] at htok8
   have hvok8 := (hk8 "vok" (by decide)).trans hvok7
   refine good_bind NF (select_step Sw (t + 1) H NF hc h9 hs8 hvok8 htok8 hvok8 htok8)
     fun s9 ⟨hs9, hk9, hvok9⟩ => ?_
   simp only [ne_eq, one_ne_zero, not_false_eq_true, ↓reduceIte] at hvok9
   -- `Pack` into `ct`
-  obtain ⟨aC2, haC2, hzC2⟩ := size_of_fits Sw (t + 1) hs9 (bufsf_ct Sw)
+  obtain ⟨aC2, haC2, hzC2⟩ := fits_lookup _ (t + 1) hs9 (bufsf_ct Sw)
   have hnC : Size.eval (t + 1) (envG Sw (t + 1)) ((Size.var "Cc").mul (Size.var "N")) =
       ((ctList ct).flatMap (coefsOf (Dk (t + 1)))).length := by
     simp only [Size.eval]; exact head_len_ct Sw (t + 1) ct
   refine good_mono NF ?_ (head_pack_step Sw (t + 1) H NF hc hP hs9 hK hnC (pre := []) (post := [])
-    (by simp) (head_coefsOf_lt _ _) ((hk9 "wC" (by decide)).trans hwC8)
+    (by simp) (lt_flatMap_coefsOf _ _) ((hk9 "wC" (by decide)).trans hwC8)
     (by rw [List.nil_append, List.append_nil]; rfl) haC2 (hzC2.trans hnC))
   rintro s10 ⟨hs10, hk10, hct10⟩
   have hmpk10 : s10.lookup "mpk" = some ((mpkList mpk).flatMap (coefsOf (Dk (t + 1)))).toArray := by

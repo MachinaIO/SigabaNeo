@@ -20,7 +20,7 @@ open Maximum SigabaNeo.Lattices.Trapdoor.MP12.Stream
 
 
 open Cslib Gates SigabaNeo.Lattices.Trapdoor.MP12 Profile
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 noncomputable section
 variable {b w : ℕ} {key coins : Buffer} {heap : List Alloc} {v : ByteArray} {m : Mem}

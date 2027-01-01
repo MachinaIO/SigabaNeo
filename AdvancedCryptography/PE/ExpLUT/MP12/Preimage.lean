@@ -28,19 +28,6 @@ theorem level_ge : 224 ≤ level S κ := by
   have := sixteen_le_unit S κ
   omega
 
-theorem keyWidth_ge :
-    (2:ℝ)^((level S κ)*(level S κ) + level S κ) ≤ keyWidth S κ := by
-  have hl := level_ge S κ
-  unfold keyWidth
-  generalize level S κ = t at *
-  have ht : 0 < (t:ℝ) := by exact_mod_cast (show 0 < t by omega)
-  have hw : (2:ℝ)^(t*t+t) * t ≤ (Dyadic.W t:ℝ) := by
-    exact_mod_cast (show 2^(t*t+t)*t ≤ Dyadic.W t from
-      (pmul le_rfl Nat.lt_two_pow_self.le).trans (by unfold Dyadic.W Dyadic.B; rw [show t*t+t+t=t*t+2*t by omega]))
-  calc
-    _ = (2:ℝ)^(t*t+t) * t * (1/t) := by field_simp
-    _ ≤ Dyadic.width t := mul_le_mul hw (Dyadic.inv_le_sqrt (by omega)) (by positivity) (by positivity)
-
 theorem keyWidth_pos : 0 < keyWidth S κ :=
   lt_of_lt_of_le (by norm_num) (Dyadic.width_ge _ (level_ge S κ))
 

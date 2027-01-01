@@ -27,29 +27,48 @@ class Enum (α : Type) where
   /-- Every element. -/
   complete : ∀ a, a ∈ list
 
-instance (n : ℕ) : Enum (Fin n) where
+instance Enum.fin (n : ℕ) : Enum (Fin n) where
   list := List.finRange n
   nodup := List.nodup_finRange n
   complete := List.mem_finRange
 
-instance {α β : Type} [Enum α] [Enum β] : Enum (α × β) where
-  list := (Enum.list (α := α)).product (Enum.list (α := β))
-  nodup := (Enum.nodup).product Enum.nodup
-  complete := fun ⟨a, b⟩ => List.mem_product.mpr ⟨Enum.complete a, Enum.complete b⟩
+/-- Pairs, the first coordinate slowest. -/
+abbrev Enum.prod {α β : Type} (Ea : Enum α) (Eb : Enum β) : Enum (α × β) :=
+  ⟨Ea.list ×ˢ Eb.list, Ea.nodup.product Eb.nodup, fun x => List.mem_product.mpr ⟨Ea.complete _, Eb.complete _⟩⟩
 
-instance {α β : Type} [Enum α] [Enum β] : Enum (α ⊕ β) where
-  list := (Enum.list (α := α)).map Sum.inl ++ (Enum.list (α := β)).map Sum.inr
-  nodup := by
-    refine List.nodup_append.mpr ⟨(Enum.nodup).map Sum.inl_injective,
-      (Enum.nodup).map Sum.inr_injective, ?_⟩
-    intro a ha b hb hab
-    rw [List.mem_map] at ha hb
-    obtain ⟨a', -, rfl⟩ := ha
-    obtain ⟨b', -, rfl⟩ := hb
-    cases hab
-  complete := fun
-    | .inl a => List.mem_append_left _ (List.mem_map.mpr ⟨a, Enum.complete a, rfl⟩)
-    | .inr b => List.mem_append_right _ (List.mem_map.mpr ⟨b, Enum.complete b, rfl⟩)
+/-- A sum: the left summand first. -/
+abbrev Enum.sum {α β : Type} (Ea : Enum α) (Eb : Enum β) : Enum (α ⊕ β) :=
+  ⟨Ea.list.map Sum.inl ++ Eb.list.map Sum.inr,
+    List.Nodup.append (Ea.nodup.map Sum.inl_injective) (Eb.nodup.map Sum.inr_injective)
+      (by simp [List.disjoint_left]),
+    fun x => by rcases x with a | b <;> simp [Ea.complete, Eb.complete]⟩
+/-- An enumeration carried along an injective, surjective map. -/
+abbrev Enum.map {α β : Type} (E : Enum α) (e : α → β)
+    (inj : Function.Injective e) (surj : Function.Surjective e) : Enum β :=
+  ⟨E.list.map e, E.nodup.map inj, fun y => by
+    obtain ⟨x, rfl⟩ := surj y
+    exact List.mem_map_of_mem (E.complete x)⟩
+
+instance {α β : Type} [Enum α] [Enum β] : Enum (α × β) :=
+  Enum.prod inferInstance inferInstance
+
+instance {α β : Type} [Enum α] [Enum β] : Enum (α ⊕ β) :=
+  Enum.sum inferInstance inferInstance
+
+/-- A fixed list contains each element of its type exactly once. -/
+def IsEnumeration {ι : Type} (l : List ι) : Prop := l.Nodup ∧ ∀ i, i ∈ l
+
+theorem Enum.isEnumeration {ι : Type} (e : Enum ι) : IsEnumeration e.list :=
+  ⟨e.nodup, e.complete⟩
+
+theorem IsEnumeration.product {α β : Type} {l : List α} {r : List β}
+    (hl : IsEnumeration l) (hr : IsEnumeration r) : IsEnumeration (l.product r) :=
+  (Enum.prod ⟨l, hl.1, hl.2⟩ ⟨r, hr.1, hr.2⟩).isEnumeration
+
+theorem IsEnumeration.sum {α β : Type} {l : List α} {r : List β}
+    (hl : IsEnumeration l) (hr : IsEnumeration r) :
+    IsEnumeration (l.map Sum.inl ++ r.map Sum.inr) :=
+  (Enum.sum ⟨l, hl.1, hl.2⟩ ⟨r, hr.1, hr.2⟩).isEnumeration
 
 instance : Enum Unit where
   list := [()]

@@ -16,6 +16,7 @@ Lemma 9's iterate in exponents (generic, `stepBound_iterate_le_pow`), then at `d
 
 namespace AdvancedCryptography.ExpLUT.Bounds
 
+open SigabaNeo.Probability.PowerBounds
 open SigabaNeo.Lattices Dim
 
 section Generic

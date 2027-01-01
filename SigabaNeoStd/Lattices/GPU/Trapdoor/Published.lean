@@ -15,7 +15,7 @@ open scoped ENNReal
 noncomputable section
 
 open Profile Hardware Transform
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 namespace Layout
 
 set_option synthInstance.maxSize 2048

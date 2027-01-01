@@ -1,3 +1,4 @@
+import SigabaNeoStd.Lattices.Homomorphic.GadgetVec
 import PE.ExpLUT.Scheme
 import PE.ExpLUT.Noise
 
@@ -56,13 +57,13 @@ def pubZ (M : HelperMap S J) (mpk : MPK S Wb J Pos) (F : BP Pos) (z : ZIdx S.τ 
   keyMat M mpk F *ᵥ assemble 0 z
 
 /-- The gadget `I_W ⊗ g` on the gadget coordinates. -/
-def gadZ (z : ZIdx S.τ S.E.W → R) : Fin S.E.W → R := fun i => ∑ c, S.D.g c * z (i, c)
+def gadZ (z : ZIdx S.τ S.E.W → R) : Fin S.E.W → R := S.D.composeVec z
 
 /-- The binary decomposition `(I_W ⊗ g)⁻¹`. -/
-def gadDec (y : Fin S.E.W → R) : ZIdx S.τ S.E.W → R := fun ic => S.D.d (y ic.1) ic.2
+def gadDec (y : Fin S.E.W → R) : ZIdx S.τ S.E.W → R := S.D.decomposeVec y
 
 theorem gadZ_gadDec (y : Fin S.E.W → R) : gadZ (gadDec y) = y :=
-  funext fun i => S.D.recompose (y i)
+  S.D.compose_decompose y
 
 /-- `M_F (x, z) = pubShort x + pubZ z`. -/
 theorem keyMat_mulVec_assemble (M : HelperMap S J) (mpk : MPK S Wb J Pos) (F : BP Pos)
@@ -95,7 +96,7 @@ theorem realTrap_good (M : HelperMap S J) (mpk : MPK S Wb J Pos) (F : BP Pos)
     (T : Matrix Wb (Fin S.τ) R) (hT : TrapOK mpk T) : GoodTrap M mpk F (realTrap T) := by
   intro z
   funext i'
-  simp only [pubShort, pubZ, gadZ, AddMonoidHom.coe_mk, ZeroHom.coe_mk, Pi.add_apply,
+  simp only [pubShort, pubZ, gadZ, SigabaNeo.Lattices.GadgetDigits.composeVec, AddMonoidHom.coe_mk, ZeroHom.coe_mk, Pi.add_apply,
     Matrix.mulVec, dotProduct, Fintype.sum_sum_type, Fintype.sum_prod_type, assemble, realTrap,
     keyMat, Matrix.of_apply, Pi.zero_apply, mul_zero, Finset.sum_const_zero, add_zero, ite_mul,
     zero_mul]

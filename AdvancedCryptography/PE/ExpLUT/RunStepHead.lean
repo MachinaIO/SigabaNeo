@@ -1,6 +1,6 @@
 import PE.ExpLUT.RunStepEnv
-import PE.ExpLUT.RunStepParse
-import PE.ExpLUT.RunStepTop
+import SigabaNeoStd.Circuit.Ops.Framing
+import SigabaNeoStd.Circuit.Run.Program
 
 /-!
 # The parsing steps of `dec` and `keyGen`
@@ -17,25 +17,9 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit
-
-@[simp] theorem size_eval_lit (κ : ℕ) (env : String → ℕ) (n : ℕ) :
-    Size.eval κ env (no_index (OfNat.ofNat n : Size)) = n := rfl
-
-/-- The outputs of `Field` for the field found (or not). -/
-def fieldOut (o : Option (List Bool)) (M Wl : ℕ) : List (List ℕ) :=
-  match o with
-  | some f => [fit M (bitsToNats f), [f.length % 2 ^ Wl], [1]]
-  | none => [zeros M, [0], [0]]
-
-/-- The bit of an option. -/
-def okv {α : Type} (o : Option α) : ℕ := if o.isSome then 1 else 0
-
-theorem field_meaning (L Wl n j M xf : ℕ) (w l : List ℕ) (cs : List Bool) :
-    Field.meaning [L, Wl, n, j, M, xf] [w, l] cs =
-      fieldOut (field? n j M xf ((natsToBits (fit L w)).take (l.headD 0))) M Wl := by
-  simp only [Field, par, port, elem, fieldOut, List.getD_cons_succ, List.getD_cons_zero]
-  split <;> rename_i h <;> rw [h]
 
 /-- The bit `ok` of `TableParse`. -/
 def tpOk (S b T : ℕ) (w : List Bool) : ℕ := ((tableParse S b T w).headD []).headD 0
@@ -58,31 +42,10 @@ theorem tpOk_succ {S b t : ℕ} (hS : 0 < S) (w : List Bool) :
   simp only [hS, dite_true]
   rfl
 
-/-- A full write at index `0`. -/
-theorem lookup_full {s s' : Store} {b : String} {y : List ℕ}
-    (hq : ∃ a, s.lookup b = some a ∧ s'.lookup b = some (wr a 0 y)) {a : Array ℕ}
-    (ha : s.lookup b = some a) (hsz : a.size = y.length) : s'.lookup b = some y.toArray := by
-  obtain ⟨a', ha', h'⟩ := hq
-  rw [ha] at ha'
-  cases ha'
-  rw [h', wr_all _ _ hsz.symm]
-
-theorem rdRef_full {s : Store} {env : String → ℕ} {κ : ℕ} {b : String} {a : Array ℕ}
-    (ha : s.lookup b = some a) {c : ℕ} (hc : a.size = c) :
-    rdRef κ s env { buf := b } c = a.toList := by
-  simp [rdRef, ha, Index.eval, ← hc]
-
 section Steps
 
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
 variable (S κ : ℕ) (H : Handler m) (NF : NoFail m) (hc : ∀ n, NF.P (H.coins n))
-
-/-- The size of a buffer in a fitting store. -/
-theorem size_of_fits {s : Store} (hs : Fits (explutCircuit S) κ (envG S κ) s) {b : String}
-    {B : Buffer} (hB : (explutCircuit S).buffer? b = some B) :
-    ∃ a, s.lookup b = some a ∧ a.size = B.length.eval κ (envG S κ) := by
-  obtain ⟨a, ha, hsz, -⟩ := hs b B hB
-  exact ⟨a, ha, hsz⟩
 
 include hc in
 /-- **A `Field` call** into three buffers of `M`, `1` and `1` elements. -/
@@ -118,7 +81,7 @@ theorem field_step {Ln Mn : String} {n j xf : ℕ} {bin bl b1 b2 b3 : String} {s
   have hxs : (Field.inputs.zip [({ buf := bin } : Ref), { buf := bl }]).map (fun q => rdRef κ s
       (envG S κ) q.2 (q.1.count.eval 0 (Field.env [envG S κ Ln, envG S κ "Wl", n, j, envG S κ Mn, xf])))
       = [w.toList, l.toList] := by
-    simp only [Field, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, pt,
+    simp only [Ops.Field, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, pt,
       Size.eval, Component.env, lookup_cons_ite]
     simp (config := {decide := true}) only [ite_true, ite_false, Option.getD_some,
       rdRef_full hw hwz, rdRef_full hl hlz]

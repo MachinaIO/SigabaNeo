@@ -1,4 +1,4 @@
-import PE.ExpLUT.ReductionCostBounds
+import SigabaNeoStd.Circuit.Polynomial.Bounds
 import PE.ExpLUT.ReductionCostCheck
 import SigabaNeoStd.Circuit.OracleXf.Cost
 
@@ -12,6 +12,8 @@ the adversary's namespace need bounds. The environment is arbitrary before the o
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Cost
+
+open SigabaNeo.Circuit.Polynomial
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Circuit.OracleXf.Cost
 open SigabaNeo.Program
@@ -32,7 +34,7 @@ structure Site where
   xpos : 1 ≤ X
   xy : X ≤ Y
   hq : q.length ≤ Y
-  globals : Good global X Y C.oenv
+  globals : SigabaNeo.Circuit.Polynomial.Good global X Y C.oenv
   shapes : Shapes H Y
 
 namespace Site
@@ -43,7 +45,7 @@ variable (w : Site)
 
 def E : String → ℕ := substEnv w.k (osub w.C) (penv w.q w.env)
 
-def valid (cls : Classes) : Axes Site := ⟨X, Y, fun v ↦ Good cls v.X v.Y v.E⟩
+def valid (cls : Classes) : Axes Site := ⟨X, Y, fun v ↦ SigabaNeo.Circuit.Polynomial.Good cls v.X v.Y v.E⟩
 
 def sz (e : Size) : Size := (e.subst (osub w.C)).pfx w.q
 

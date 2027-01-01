@@ -10,7 +10,7 @@ has words at most `M` long and that the charged time is at most `R`, so `exactTi
 namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
-open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
+open SigabaNeo.ComponentMachines.Words SigabaNeo.ComponentMachines.TableLoops
 open scoped Prog
 open AdvancedCryptography.PE.BranchingProgram
 
@@ -165,7 +165,7 @@ theorem TB.snoc {M : ℕ} (d : Fin k) (x : Bool) {s : Tape.Store k} (h : maxLen 
 /-- Doubling a word of ones. -/
 theorem TB.dblL {M : ℕ} (d e : Fin k) (hed : e ≠ d) (s : Tape.Store k) (n : ℕ)
     (hd : s d = List.replicate n true) (he : s e = []) (hs0 : maxLen s ≤ M) (hn : 2 * n ≤ M) :
-    TB M (ExpLUTTable.dbl d e) s (2 * M + 5 + (2 + n * (4 * M + 9))) := by
+    TB M (TableLoops.dbl d e) s (2 * M + 5 + (2 + n * (4 * M + 9))) := by
   have hnM : n ≤ M := by omega
   refine TB.seq (TB.prim _ hs0) ?_
   have hG : run (Prog.prim (.copy e d)) s =
@@ -197,10 +197,10 @@ theorem TB.dblL {M : ℕ} (d e : Fin k) (hed : e ≠ d) (s : Tape.Store k) (n : 
 theorem TB.forNDbl {M : ℕ} (c t d e : Fin k) (hcd : c ≠ d) (hed : e ≠ d) (hce : c ≠ e)
     (s : Tape.Store k) (hc : s c = []) (he : s e = []) (n : ℕ) (hd : s d = List.replicate n true)
     (hs0 : maxLen s ≤ M) (hn : 2 ^ (s t).length * n ≤ M) :
-    TB M (forN c t (ExpLUTTable.dbl d e)) s (2 * M + 5 + (2 + (s t).length * (2 * M + 4 +
+    TB M (forN c t (TableLoops.dbl d e)) s (2 * M + 5 + (2 + (s t).length * (2 * M + 4 +
       (2 * M + 5 + (2 + 2 ^ (s t).length * n * (4 * M + 9)))))) := by
   have ht : (s t).length ≤ M := (length_le_maxLen s t).trans hs0
-  refine TB.forNG c t (ExpLUTTable.dbl d e) (fun j => Function.update s d (List.replicate (2 ^ j * n) true))
+  refine TB.forNG c t (TableLoops.dbl d e) (fun j => Function.update s d (List.replicate (2 ^ j * n) true))
     (fun a w => by
       rw [run_dbl d e hed _ (by simp [hce.symm, Function.update_of_ne hed, he]) (2 ^ a * n)
         (by simp [hcd.symm])]

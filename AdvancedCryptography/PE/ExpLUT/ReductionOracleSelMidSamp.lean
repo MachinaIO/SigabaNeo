@@ -1,3 +1,4 @@
+import SigabaNeoStd.Circuit.RingOps.Sampling
 import PE.ExpLUT.ReductionOracleSelMidStep
 
 /-!
@@ -15,6 +16,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
 
 /-! ### The samplers on ring elements -/
@@ -30,15 +33,15 @@ def flR (D : Dims) (B : ℕ) (cs : List Bool) : ℕ → Rg D :=
 /-- The bits of `SampleBit` as ring elements. -/
 def bitR (D : Dims) (cs : List Bool) : ℕ → Rg D := fun r => bitVal (Samplers.bit cs r)
 
-theorem meaning_SampleU (D : Dims) (n : ℕ) (cs : List Bool) :
+private theorem sampleU_eq (D : Dims) (n : ℕ) (cs : List Bool) :
     SampleU.meaning [n, D.N, D.K] [] cs = [rlist D.N D.K n (uR D cs)] :=
-  congrArg (fun l => [l]) (sampleCoefs_eq D n D.K (uCoef D.K) cs)
+  meaning_SampleU D.N D.K n cs
 
-theorem meaning_SampleFlood (D : Dims) (n B : ℕ) (cs : List Bool) :
+private theorem sampleFlood_eq (D : Dims) (n B : ℕ) (cs : List Bool) :
     SampleFlood.meaning [n, D.N, D.K, B] [] cs = [rlist D.N D.K n (flR D B cs)] :=
-  congrArg (fun l => [l]) (sampleCoefs_eq D n B (floodCoef D.K B) cs)
+  meaning_SampleFlood D.N D.K n B cs
 
-theorem meaning_SampleBit (D : Dims) (n : ℕ) (cs : List Bool) :
+private theorem sampleBit_eq (D : Dims) (n : ℕ) (cs : List Bool) :
     SampleBit.meaning [n, D.N, D.K] [] cs = [rlist D.N D.K n (bitR D cs)] := rfl
 
 variable {C : Consts}
@@ -110,7 +113,7 @@ macro "pse" : tactic => `(tactic| simp only [List.map_cons, List.map_nil, Size.e
   oe_K, oe_J2, oe_C2, oe_b, oe_CD, oe_kk, oe_fl, oe_nP, oe_mb, oe_M4, oe_G4, oe_W])
 
 macro "ixe" : tactic => `(tactic| (simp only [Index.eval, Size.eval, List.map_cons, List.map_nil,
-  List.sum_cons, List.sum_nil, bindVar, ite_true, eq_self_iff_true, if_true, oe_N, oe_BC, oe_od, oe_cca, oe_ccb, oe_cci,
+  List.sum_cons, List.sum_nil, bindVar, ite_true, eq_self_iff_true, ite_true, oe_N, oe_BC, oe_od, oe_cca, oe_ccb, oe_cci,
   oe_cc0, oe_ccm, oe_oH, oe_C2, oe_M4, oe_ch, oe_oR0, oe_oA0, oe_oa, oe_oIn, oe_oAin, oe_CD,
   oe_AD, oe_oAu, oe_oAaut]) <;> ring)
 
@@ -149,35 +152,35 @@ theorem samp_phase (env : String → ℕ) (p0 : (String → List ℕ) × (SB →
   have e1 : ([oc C "BC", oc C "N", oc C "K"] : List Size).map (·.eval kA env) =
       [BC C.D, C.D.N, C.D.K] := by pse
   rw [samp_step A kA a s (oo := BC C.D) (n := BC C.D) h rfl rfl rfl
-    (fun cs => by rw [e1]; exact meaning_SampleU C.D (BC C.D) cs) (by ixe) (by bnd)]
+    (fun cs => by rw [e1]; exact sampleU_eq C.D (BC C.D) cs) (by ixe) (by bnd)]
   rw [e1, randU]
   refine congrArg _ (funext fun c1 => ?_)
   have h1 := srep_wr1 h .mpk2 (BC C.D) (BC C.D) (uR C.D c1)
   have e2 : ([.mul (oc C "J2") (oc C "C2"), oc C "N", oc C "K"] : List Size).map (·.eval kA env) =
       [J2 C.D * C2 C.D, C.D.N, C.D.K] := by pse
   rw [samp_step A kA a s (oo := 0) (n := J2 C.D * C2 C.D) h1 rfl rfl rfl
-    (fun cs => by rw [e2]; exact meaning_SampleU C.D (J2 C.D * C2 C.D) cs) (by ixe) (by bnd)]
+    (fun cs => by rw [e2]; exact sampleU_eq C.D (J2 C.D * C2 C.D) cs) (by ixe) (by bnd)]
   rw [e2, randU]
   refine congrArg _ (funext fun c2 => ?_)
   have h2 := srep_wr1 h1 .hh2 0 (J2 C.D * C2 C.D) (uR C.D c2)
   have e3 : ([.const 1, oc C "N", oc C "K"] : List Size).map (·.eval kA env) =
       [1, C.D.N, C.D.K] := by pse
   rw [samp_step A kA a s (oo := od C.D C.κ + 1) (n := 1) h2 rfl rfl rfl
-    (fun cs => by rw [e3]; exact meaning_SampleU C.D 1 cs) (by ixe) (by bnd)]
+    (fun cs => by rw [e3]; exact sampleU_eq C.D 1 cs) (by ixe) (by bnd)]
   rw [e3, randU]
   refine congrArg _ (funext fun c3 => ?_)
   have h3 := srep_wr1 h2 .mpk2 (od C.D C.κ + 1) 1 (uR C.D c3)
   have e4 : ([.mul (oc C "b") (oc C "CD"), oc C "N", oc C "K", oc C "fl"] : List Size).map
       (·.eval kA env) = [C.D.b * CD C.D, C.D.N, C.D.K, floodBits C.S C.κ] := by pse
   rw [samp_step A kA a s (oo := cca C.D) (n := C.D.b * CD C.D) h3 rfl rfl rfl
-    (fun cs => by rw [e4]; exact meaning_SampleFlood C.D _ (floodBits C.S C.κ) cs) (by ixe) (by bnd)]
+    (fun cs => by rw [e4]; exact sampleFlood_eq C.D _ (floodBits C.S C.κ) cs) (by ixe) (by bnd)]
   rw [e4, randF]
   refine congrArg _ (funext fun c4 => ?_)
   have h4 := srep_wr1 h3 .ct2 (cca C.D) (C.D.b * CD C.D) (flR C.D (floodBits C.S C.κ) c4)
   have e5 : ([.mul (oc C "kk") (oc C "C2"), oc C "N", oc C "K", oc C "fl"] : List Size).map
       (·.eval kA env) = [C.κ * C2 C.D, C.D.N, C.D.K, floodBits C.S C.κ] := by pse
   rw [samp_step A kA a s (oo := ccb C.D) (n := C.κ * C2 C.D) h4 rfl rfl rfl
-    (fun cs => by rw [e5]; exact meaning_SampleFlood C.D (C.κ * C2 C.D) (floodBits C.S C.κ) cs)
+    (fun cs => by rw [e5]; exact sampleFlood_eq C.D (C.κ * C2 C.D) (floodBits C.S C.κ) cs)
     (by ixe) (by bnd)]
   rw [e5, randF]
   refine congrArg _ (funext fun c5 => ?_)
@@ -185,7 +188,7 @@ theorem samp_phase (env : String → ℕ) (p0 : (String → List ℕ) × (SB →
   have e6 : ([.mul (oc C "kk") (oc C "CD"), oc C "N", oc C "K", oc C "fl"] : List Size).map
       (·.eval kA env) = [C.κ * CD C.D, C.D.N, C.D.K, floodBits C.S C.κ] := by pse
   rw [samp_step A kA a s (oo := cci C.D C.κ) (n := C.κ * CD C.D) h5 rfl rfl rfl
-    (fun cs => by rw [e6]; exact meaning_SampleFlood C.D (C.κ * CD C.D) (floodBits C.S C.κ) cs)
+    (fun cs => by rw [e6]; exact sampleFlood_eq C.D (C.κ * CD C.D) (floodBits C.S C.κ) cs)
     (by ixe) (by bnd)]
   rw [e6, randF]
   refine congrArg _ (funext fun c6 => ?_)
@@ -193,7 +196,7 @@ theorem samp_phase (env : String → ℕ) (p0 : (String → List ℕ) × (SB →
   have e7 : ([oc C "C2", oc C "N", oc C "K", oc C "fl"] : List Size).map
       (·.eval kA env) = [C2 C.D, C.D.N, C.D.K, floodBits C.S C.κ] := by pse
   rw [samp_step A kA a s (oo := cc0 C.D C.κ) (n := C2 C.D) h6 rfl rfl rfl
-    (fun cs => by rw [e7]; exact meaning_SampleFlood C.D (C2 C.D) (floodBits C.S C.κ) cs)
+    (fun cs => by rw [e7]; exact sampleFlood_eq C.D (C2 C.D) (floodBits C.S C.κ) cs)
     (by ixe) (by bnd)]
   rw [e7, randF]
   refine congrArg _ (funext fun c7 => ?_)
@@ -201,7 +204,7 @@ theorem samp_phase (env : String → ℕ) (p0 : (String → List ℕ) × (SB →
   have e8 : ([.mul (oc C "nP") (oc C "mb"), oc C "N", oc C "K"] : List Size).map
       (·.eval kA env) = [nP C.D C.κ * C.D.mb, C.D.N, C.D.K] := by pse
   rw [samp_step A kA a s (oo := 0) (n := nP C.D C.κ * C.D.mb) h7 rfl rfl rfl
-    (fun cs => by rw [e8]; exact meaning_SampleBit C.D (nP C.D C.κ * C.D.mb) cs)
+    (fun cs => by rw [e8]; exact sampleBit_eq C.D (nP C.D C.κ * C.D.mb) cs)
     (by ixe) (by bnd)]
   rw [e8, randB]
   rfl

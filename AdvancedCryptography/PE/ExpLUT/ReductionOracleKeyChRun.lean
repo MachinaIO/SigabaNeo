@@ -3,7 +3,7 @@ import PE.ExpLUT.ReductionOracleKeyChHead
 /-!
 # The key channel: the run of `key`
 
-`nfNB`: the computations of `NB` without failure; a computation `Good nfNB Q` has only outcomes
+`nfNB`: the computations of `NB` without failure; a computation `Run.Good nfNB Q` has only outcomes
 `some v` with `Q v` (`good_support`). `key_body`: the run of `ownNode C "key"` from contents `F`
 with the query word `w` never fails and ends with contents `G` that agree with `F` off the buffers
 the body writes, fit the buffers, and hold in `al` the constant `Kn` or `zw` by the validity bit.
@@ -17,6 +17,8 @@ set_option maxRecDepth 100000
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Run
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch
 
@@ -45,7 +47,7 @@ def nfNB : NoFail NB where
 
 theorem nfNB_coins (n : ℕ) : nfNB.P (HB.coins n) := ⟨_, rfl⟩
 
-theorem good_support {α : Type} {Q : α → Prop} {x : NB α} (h : Arch.Good nfNB Q x) :
+theorem good_support {α : Type} {Q : α → Prop} {x : NB α} (h : Run.Good nfNB Q x) :
     ∀ o ∈ x.run.support, ∃ v, o = some v ∧ Q v := by
   obtain ⟨y, ⟨z, rfl⟩, rfl⟩ := h
   intro o ho
@@ -69,7 +71,7 @@ theorem keyMid_not_written : ∀ c ∈ ["r.vok", "r.Kn", "r.zw"], c ∉ writesAl
 theorem run_key (env : String → ℕ) (F : String → List ℕ) (hF : KFits C F) (w : List Bool)
     (hw : w.length ≤ C.L) (hL : C.L < 2 ^ C.W) (hq : F "r.q" = fit C.L (bitsToNats w))
     (hql : F "r.ql" = [w.length % 2 ^ C.W]) (sv : ℕ) (hsel : F "r.sel" = [sv]) :
-    Arch.Good nfNB (fun s' => ∃ G, s' = Eg C G ++ s.prefixed ap ∧ KFits C G ∧
+    Run.Good nfNB (fun s' => ∃ G, s' = Eg C G ++ s.prefixed ap ∧ KFits C G ∧
         (∀ c, c ∉ kW C → G c = F c) ∧
         G "r.al" = if vokV (tpOk (C.oenv "S") (C.oenv "b") (C.oenv "kk") w)
           (decide (bpStates (C.oenv "S") (C.oenv "b")

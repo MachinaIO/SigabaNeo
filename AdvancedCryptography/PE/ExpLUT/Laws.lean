@@ -1,5 +1,5 @@
+import SigabaNeoStd.Probability.Product
 import PE.ExpLUT.CorrectBound
-import CslibFrontier.Probability.Product
 import Mathlib.Probability.ProbabilityMassFunction.Constructions
 import Cslib.Probability.PMF
 
@@ -17,6 +17,8 @@ matrices uniform.
   supports of `χ` and `χfl` are within `B_χ` and `B_fl` (`coinBounds_of_mem_support`).
 -/
 
+open SigabaNeo.Probability
+
 namespace AdvancedCryptography.ExpLUT
 
 open SigabaNeo.Lattices Matrix
@@ -24,24 +26,6 @@ open scoped ENNReal
 
 variable {R : Type} [CommRing R] [Fintype R] {S : Setting R} {Wb J Pos : Type} [Fintype Wb]
   [DecidableEq Wb] [Fintype J] [DecidableEq J] [Fintype Pos] [DecidableEq Pos]
-
-/-- Independent entries from `χ`. -/
-noncomputable def iidLaw (χ : PMF R) (ι : Type) [Fintype ι] : PMF (ι → R) :=
-  Cslib.Probability.PMF.pi fun _ : ι => χ
-
-omit [CommRing R] in
-theorem mem_support_iidLaw {χ : PMF R} {ι : Type} [Fintype ι] {v : ι → R}
-    (hv : v ∈ (iidLaw χ ι).support) (i : ι) : v i ∈ χ.support :=
-  (Cslib.Probability.PMF.mem_support_pi_iff _ v).mp hv i
-
-/-- Independent families of rows from `χ`. -/
-noncomputable def iidFam (χ : PMF R) (κ ι : Type) [Fintype κ] [Fintype ι] : PMF (κ → ι → R) :=
-  Cslib.Probability.PMF.pi fun _ : κ => iidLaw χ ι
-
-omit [CommRing R] in
-theorem mem_support_iidFam {χ : PMF R} {κ ι : Type} [Fintype κ] [Fintype ι] {v : κ → ι → R}
-    (hv : v ∈ (iidFam χ κ ι).support) (k : κ) (i : ι) : v k i ∈ χ.support :=
-  mem_support_iidLaw ((Cslib.Probability.PMF.mem_support_pi_iff _ v).mp hv k) i
 
 variable (S Wb J Pos)
 

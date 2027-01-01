@@ -1,4 +1,4 @@
-import SigabaNeoStd.Lattices.Trapdoor.MP12.RowProfile
+import SigabaNeoStd.Lattices.Trapdoor.MP12.SamplePre
 
 /-!
 # Composing finite perturbation and gadget stages
@@ -16,11 +16,8 @@ noncomputable section
 open Cslib Cslib.Probability Matrix
 open scoped Matrix
 
-variable {N m w q b η ta tt : ℕ} {s g : ℝ}
-
-section Generic
-
-variable {a k : ℕ} (A : Matrix (Fin a) (Fin m) (ZMod q)) (X : Integral m k)
+variable {m q a k : ℕ} {s g : ℝ}
+  (A : Matrix (Fin a) (Fin m) (ZMod q)) (X : Integral m k)
   (u : Fin a → ZMod q)
 
 /-- Apply the online correction once. No gadget coins are needed after a failure. -/
@@ -64,19 +61,6 @@ theorem online_close {p : PMF (Option (ZV m))}
   rintro (_ | v) _
   · exact (CloseTo.refl _).mono bot_le
   · exact (hc _).map _
-
-end Generic
-
-namespace Profile.Generated
-
-abbrev Coordinates (w : ℕ) := ZV (flatRows (Fin 136 ⊕ Fin w) 1024)
-
-variable {a : Public w} {t : Secret w} (h : Generated b a t)
-
-def drawDigits (v : Fin (flatRows Unit 1024) → ZMod 2013265921) :=
-  sampleG (widths h.base h.cover) (digitOrder 1024 (Equiv.punitProd (Fin w))) v
-
-end Profile.Generated
 
 end
 end SigabaNeo.Lattices.Trapdoor.MP12

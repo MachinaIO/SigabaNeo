@@ -15,6 +15,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red
 
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Cslib.Probability Dim Samplers Arch Bounds
 open AdvancedCryptography.PE AdvancedCryptography.PE.BranchingProgram
 

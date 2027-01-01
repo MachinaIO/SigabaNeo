@@ -13,6 +13,8 @@ set_option linter.deprecated false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
+open SigabaNeo.Circuit.PowerOfTwo
+
 open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
 open SigabaNeo.Circuit

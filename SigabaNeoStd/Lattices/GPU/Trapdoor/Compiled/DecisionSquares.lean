@@ -12,7 +12,7 @@ low 64 bits and the radix-dependent scale.
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.DecisionFirst
 
 open Cslib SigabaNeo.Lattices.Trapdoor.MP12 Profile
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile _root_.Matrix
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile _root_.Matrix
 open Transform
 
 noncomputable section

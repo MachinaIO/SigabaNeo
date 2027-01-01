@@ -12,8 +12,10 @@ all words, among them `q` (`L` bits), `ql` (`W` bits) and `1^(8k)`, so the time 
 
 namespace AdvancedCryptography.ExpLUT.Red
 
+open SigabaNeo.Circuit.Ops
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
-open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTRed
+open SigabaNeo.ComponentMachines.Words SigabaNeo.ComponentMachines.Shift
 open AdvancedCryptography.ExpLUT.Arch
 
 namespace DecodeAttrTM

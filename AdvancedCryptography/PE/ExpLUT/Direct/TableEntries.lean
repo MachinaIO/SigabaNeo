@@ -2,6 +2,8 @@ import PE.ExpLUT.Direct.TableCanonical
 
 /-! Projection of the canonical table onto arbitrary-width entry ports. -/
 namespace AdvancedCryptography.ExpLUT.Arch.NAND
+
+open SigabaNeo.Circuit.Direct.Kernels
 open Cslib SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.Direct
 open SigabaNeo.Lattices SigabaNeo.Lattices.Algo
 open Block Mersenne Compiler

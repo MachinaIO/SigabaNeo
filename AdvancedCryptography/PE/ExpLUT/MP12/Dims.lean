@@ -12,6 +12,7 @@ of the correction using binary gadget digits.
 
 namespace AdvancedCryptography.ExpLUT.MP12
 
+open SigabaNeo.Probability.PowerBounds
 open Cslib SigabaNeo.Lattices SigabaNeo.Lattices.Trapdoor.MP12 Matrix Dim Bounds Samplers
 
 variable (S κ : ℕ)

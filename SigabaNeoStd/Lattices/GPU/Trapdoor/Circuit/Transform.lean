@@ -13,6 +13,7 @@ are public. The ports use the same 32-bit slots as the CUDA buffers.
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Gates
 
+open SigabaNeo.Lattices.NTT
 open Cslib PtxSym Transform
 open SigabaNeo.Fixed.Unsigned (Word U64 Context)
 
@@ -136,7 +137,7 @@ theorem transform_eq {v : Fin 1024 → U64 C} {f : Negacyclic (ZMod p) 1024}
   intro i hi
   have hj : i < 1024 := hi
   rw [tile, packed, packed, packed32, packed32, SigabaNeo.Fixed.Unsigned.blockAt_pack _ _ hi,
-    SigabaNeo.Fixed.Unsigned.blockAt_pack _ _ hj, t.transform_eq, Transform.forward,
+    SigabaNeo.Fixed.Unsigned.blockAt_pack _ _ hj, t.transform_eq, NTT.forward,
     Fin.val_ofNat, Nat.mod_eq_of_lt hj]
   rfl
 

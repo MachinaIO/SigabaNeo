@@ -1,5 +1,6 @@
+import SigabaNeoStd.Encode.ListBlocks
 import PE.ExpLUT.ReductionComponent
-import PE.ExpLUT.Impl.Parse.SpecRing
+import SigabaNeoStd.Machines.ComponentMachine.RingParser.SpecRing
 
 /-!
 # The meaning of `ParseInst` through the pure model of its machine
@@ -19,7 +20,8 @@ For dimensions `D` (arbitrary, kept abstract), with `R = m̄ + K + 1 + K · 2b +
 
 namespace AdvancedCryptography.ExpLUT.Red.ParseInstTM
 
-open SigabaNeo SigabaNeo.Lattices SigabaNeo.ComponentMachines.ExpLUTParse Dim Arch Bridge
+open SigabaNeo.Encode
+open SigabaNeo SigabaNeo.Lattices SigabaNeo.ComponentMachines.RingParser Dim Arch Bridge
 
 variable (D : Dims)
 
@@ -148,73 +150,22 @@ theorem idx_key (k : Jh D) (i : Fin D.K) :
 
 /-! ### The layout of the ports -/
 
-section Generic
-
-variable {α : Type}
-
-/-- `rowAt`, for lists of any type. -/
-def rowAtG (N : ℕ) (l : List α) (r : ℕ) : List α := (l.drop (r * N)).take N
-
-/-- `hOrder`, for lists of any type. -/
-def hOrderG (mb K b N : ℕ) (l : List α) : List α :=
-  (List.range (2 * b)).flatMap fun j =>
-    [mb + K + 1 + K * (2 * b), mb + K + 1].flatMap fun base =>
-      (List.range K).flatMap fun i => rowAtG N l (base + i * (2 * b) + j)
-
-/-- `portRegs`, for lists of any type. -/
-def portRegsG (mb K b N : ℕ) (a v : List α) : List (List α) :=
-  [a.take ((mb + K) * N), v.take ((mb + K) * N), rowAtG N a (mb + K), rowAtG N v (mb + K),
-    hOrderG mb K b N a, hOrderG mb K b N v]
-
-theorem portRegs_map (mb K b N : ℕ) (a v : List (List Bool)) (f : List Bool → α) :
-    (portRegs mb K b N a v).map (List.map f) = portRegsG mb K b N (a.map f) (v.map f) := by
-  simp [portRegs, portRegsG, hOrder, hOrderG, rowAt, rowAtG, List.map_take, List.map_drop,
-    List.map_flatMap]
-
-theorem take_mul_eq (L : List α) (N : ℕ) (n : ℕ) :
-    L.take (n * N) = (List.range n).flatMap fun r => rowAtG N L r := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [Nat.succ_mul, List.take_add, ih, List.range_succ, List.flatMap_append]
-    simp [rowAtG]
-
-theorem rowAtG_flatMap {β : Type} (l : List β) (f : β → List α) (N : ℕ)
-    (hf : ∀ a ∈ l, (f a).length = N) (r : ℕ) (hr : r < l.length) :
-    rowAtG N (l.flatMap f) r = f l[r] := by
-  induction l generalizing r with
-  | nil => simp at hr
-  | cons a l ih =>
-    have ha := hf a (by simp)
-    rw [rowAtG, List.flatMap_cons]
-    cases r with
-    | zero =>
-      simp only [Nat.zero_mul, List.drop_zero, List.getElem_cons_zero]
-      rw [List.take_append_of_le_length (by omega), List.take_of_length_le (by omega)]
-    | succ r =>
-      rw [show (r + 1) * N = (f a).length + r * N by rw [ha]; ring, List.drop_append,
-        List.getElem_cons_succ, List.drop_eq_nil_of_le (by omega), List.nil_append,
-        Nat.add_sub_cancel_left]
-      exact ih (fun b hb => hf b (by simp [hb])) r (by simp at hr; omega)
-
-end Generic
-
 /-- The coefficients of the rows of a family of ring elements, row-major. -/
 noncomputable def cl (u : Fin (circP D).rows → Rg D) : List ℕ := (List.ofFn u).flatMap (coefsOf D)
 
 theorem length_cl (u : Fin (circP D).rows → Rg D) : (cl D u).length = (circP D).rows * D.N := by
-  rw [cl, length_flatMap_unif _ _ D.N (fun a _ => length_coefsOf D a)]; simp
+  rw [cl, length_flatMap_uniform _ (length_coefsOf D)]; simp
 
-theorem rowAtG_cl (u : Fin (circP D).rows → Rg D) (x : Coord D) :
-    rowAtG D.N (cl D u) (idx D x) = coefsOf D (u ((ρ D).symm x)) := by
-  rw [cl, rowAtG_flatMap _ _ D.N (fun a _ => length_coefsOf D a) _ (by simpa using idx_lt D x)]
+theorem rowAt_cl (u : Fin (circP D).rows → Rg D) (x : Coord D) :
+    rowAt D.N (cl D u) (idx D x) = coefsOf D (u ((ρ D).symm x)) := by
+  rw [cl, rowAt_flatMap _ _ D.N (fun a _ => length_coefsOf D a) _ (by simpa using idx_lt D x)]
   simp [idx]
 
 theorem flatMap_coefs (u : Fin (circP D).rows → Rg D) (xs : List (Coord D)) :
     xs.flatMap (fun x => coefsOf D (u ((ρ D).symm x))) =
-      (xs.map (idx D)).flatMap (rowAtG D.N (cl D u)) := by
+      (xs.map (idx D)).flatMap (rowAt D.N (cl D u)) := by
   rw [List.flatMap_map]
-  simp only [rowAtG_cl]
+  simp only [rowAt_cl]
 
 theorem bcols_idx : (bcols D).map (fun c => idx D (.inl c)) = List.range (D.mb + D.K) := by
   rw [List.range_add, bcols, bcolsOf, List.map_append, List.map_map, List.map_map]
@@ -266,13 +217,13 @@ theorem coefs_B (u : Fin (circP D).rows → Rg D) :
   exact bcols_idx D
 
 theorem coefs_d (u : Fin (circP D).rows → Rg D) :
-    coefsOf D (u ((ρ D).symm (.inr (.inl ())))) = rowAtG D.N (cl D u) (D.mb + D.K) := by
-  rw [← idx_d D, rowAtG_cl]
+    coefsOf D (u ((ρ D).symm (.inr (.inl ())))) = rowAt D.N (cl D u) (D.mb + D.K) := by
+  rw [← idx_d D, rowAt_cl]
 
 theorem coefs_H (u : Fin (circP D).rows → Rg D) :
     (jhs D).flatMap (fun k => (cols (setting D).τ).flatMap fun c =>
         coefsOf D (u ((ρ D).symm (.inr (.inr (k, c)))))) =
-      hOrderG D.mb D.K D.b D.N (cl D u) := by
+      hOrder D.mb D.K D.b D.N (cl D u) := by
   have h := flatMap_coefs D u
     ((jhs D).flatMap fun k => (cols (setting D).τ).map fun c => .inr (.inr (k, c)))
   rw [List.map_flatMap] at h
@@ -280,14 +231,14 @@ theorem coefs_H (u : Fin (circP D).rows → Rg D) :
   rw [hcols_idx] at h
   rw [List.flatMap_assoc] at h
   simp only [List.flatMap_map] at h
-  rw [h, hOrderG]
+  rw [h, hOrder]
   simp [List.flatMap_assoc, List.flatMap_map]
 
 /-- **The coefficients of an instance given on the rows**, in the layout of the ports. -/
 theorem instCoefs_ofCoord (u1 u2 : Fin (circP D).rows → Rg D) :
     instCoefs D (ofCoord D (u1 ∘ (ρ D).symm) (u2 ∘ (ρ D).symm)) =
-      portRegsG D.mb D.K D.b D.N (cl D u1) (cl D u2) := by
-  rw [instCoefs, portRegsG, ← coefs_B, ← coefs_B, ← coefs_d, ← coefs_d, ← coefs_H, ← coefs_H]
+      portRegs D.mb D.K D.b D.N (cl D u1) (cl D u2) := by
+  rw [instCoefs, portRegs, ← coefs_B, ← coefs_B, ← coefs_d, ← coefs_d, ← coefs_H, ← coefs_H]
   rfl
 
 /-! ### The main theorem -/
@@ -300,9 +251,8 @@ theorem getElem_cl (u : Fin (circP D).rows → Rg D) (p : ℕ) (hp : p < (cl D u
   rw [← List.getD_eq_getElem (d := 0)]
   conv_lhs => rw [← Nat.div_add_mod' p D.N]
   show ((List.ofFn u).flatMap (coefsOf D)).getD _ 0 = _
-  rw [getD_flatMap_unif _ _ D.N (fun a _ => length_coefsOf D a) _ _
-    (by simpa using div_lt_of_lt_mul' hp') (Nat.mod_lt _ D.N_pos) 0,
-    List.getD_eq_getElem (List.ofFn u) 0 (by simpa using div_lt_of_lt_mul' hp'), List.getElem_ofFn]
+  rw [getD_flatMap_uniform _ (length_coefsOf D) 0
+    (by simpa using div_lt_of_lt_mul' hp') (Nat.mod_lt _ D.N_pos), List.getElem_ofFn]
   exact getD_coefsOf D _ ⟨p % D.N, Nat.mod_lt _ D.N_pos⟩
 
 /-- The coefficients of the rows of the pair of registers `L`. -/

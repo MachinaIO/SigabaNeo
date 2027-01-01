@@ -1,9 +1,9 @@
-import PE.ExpLUT.Impl.Parse.Map
+import SigabaNeoStd.Machines.ComponentMachine.RingParser.Map
 import PE.ExpLUT.Impl.Parse.DimsProg
-import PE.ExpLUT.Impl.Parse.Cells
-import PE.ExpLUT.Impl.Parse.Pass1
-import PE.ExpLUT.Impl.Parse.Pass2
-import PE.ExpLUT.Impl.Parse.Out
+import SigabaNeoStd.Machines.ComponentMachine.RingParser.Cells
+import SigabaNeoStd.Machines.ComponentMachine.RingParser.Pass1
+import SigabaNeoStd.Machines.ComponentMachine.RingParser.Pass2
+import SigabaNeoStd.Machines.ComponentMachine.RingParser.Out
 
 /-!
 # The whole parsing machine
@@ -29,6 +29,8 @@ output phase (`OutTM.blk`), and the final moves of the ports onto tapes `0–5`.
 -/
 
 namespace SigabaNeo.ComponentMachines.ExpLUTParse
+
+open SigabaNeo.ComponentMachines.RingParser
 
 open SigabaNeo.Tape SigabaNeo.Tape.Prog
 

@@ -1,4 +1,4 @@
-import PE.ExpLUT.ReductionCostPoly
+import SigabaNeoStd.Circuit.Polynomial.Degree
 import PE.ExpLUT.ReductionAssembleClosed
 
 /-!
@@ -13,6 +13,8 @@ charge its head movement before the inner loop's variable has been assigned.
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Cost
+
+open SigabaNeo.Circuit.Polynomial
 
 open SigabaNeo (Size)
 open SigabaNeo.Circuit

@@ -24,6 +24,11 @@ noncomputable def law (t : ℕ) : PMF (Option (Fin q)) :=
 
 noncomputable def failure : ℝ≥0∞ := ↑(N % q) / (N : ℝ≥0∞)
 
+theorem failure_eq (M n : ℕ) [NeZero n] [NeZero M] :
+    failure M n = ENNReal.ofReal (((M % n : ℕ) : ℝ) / (M : ℝ)) := by
+  have hM : (0 : ℝ) < M := by exact_mod_cast NeZero.pos M
+  rw [failure, ENNReal.ofReal_div_of_pos hM, ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
+
 noncomputable def hit : ℝ≥0∞ := ↑(N / q) / (N : ℝ≥0∞)
 
 private def blocks : ((Fin (N / q) × Fin q) ⊕ Fin (N % q)) ≃ Fin N :=

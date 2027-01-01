@@ -1,3 +1,4 @@
+import SigabaNeoStd.Crypto.QuadLoss
 import PE.ExpLUT.HidingLaws
 import PE.ExpLUT.HidingCoins
 import PE.ExpLUT.ReductionGoals
@@ -35,20 +36,9 @@ def Split (g : Bool → SigabaNeo.DSL.Prog Unit) (input : Bits) (E : Ext) (c : F
   ∀ A : Program 3, DistAdmissible g input A E → A.costWith c ≤ 2 ^ κ → ∃ B : Program,
     B.cost ≤ F * A.costWith c ∧ advantage g input A E ^ 2 ≤ 2 * stat ^ 2 + 2 * Q.gain B
 
-theorem bound_le_pow {ε : ℝ} (hε : 0 < ε) (κ : ℕ) :
-    (growth(2 ^ κ)).bound (-ε) κ ≤ (2 : ℝ) ^ κ := by
-  norm_num [Size.bound, Size.scale]
-  rw [← Real.rpow_natCast]
-  apply Real.rpow_le_rpow_of_exponent_le (by norm_num)
-  simpa using mul_le_mul_of_nonneg_right (show 1 + -ε ≤ 1 by linarith)
-    (Nat.cast_nonneg (α := ℝ) κ)
-
 private theorem prob_range {α : Type} (D : PMF α) (f : α → Bool) :
     prob D f ∈ Set.Icc (0 : ℝ) 1 :=
-  ⟨ENNReal.toReal_nonneg, by
-    unfold prob
-    simpa using ENNReal.toReal_mono ENNReal.one_ne_top
-      (Cslib.Probability.PMF.toOuterMeasure_le_one D {x | f x})⟩
+  ⟨ENNReal.toReal_nonneg, prob_le_one D f⟩
 
 theorem advantage_sq_le_one {ops : ℕ} (g : Bool → SigabaNeo.DSL.Prog Unit) (input : Bits)
     (A : Program ops) (E : Ext) : advantage g input A E ^ 2 ≤ 1 := by
@@ -117,23 +107,6 @@ theorem acceptProb_eq (encInst : CircInst S Wb J → Bits) {B : Program}
   exact congrArg (fun d : PMF Bits => (d [true]).toReal) (congrArg (PMF.bind D) (funext hB))
 
 end Index
-
-theorem loss_small {s : ℝ≥0∞} {κ : ℕ} (hκ : 2 ≤ κ) (h : s ≤ ((2 : ℝ≥0∞) ^ κ)⁻¹) :
-    4 * (2 : ℝ) ^ κ * s.toReal ^ 2 ≤ 1 := by
-  have hne : ((2 : ℝ≥0∞) ^ κ)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr (by simp)
-  have hr : s.toReal ≤ ((2 : ℝ) ^ κ)⁻¹ := by
-    have := ENNReal.toReal_mono hne h
-    simpa [ENNReal.toReal_inv] using this
-  have h0 : 0 ≤ s.toReal := ENNReal.toReal_nonneg
-  have hp : (0 : ℝ) < 2 ^ κ := by positivity
-  have h4 : (4 : ℝ) ≤ 2 ^ κ := by
-    calc (4 : ℝ) = 2 ^ 2 := by norm_num
-      _ ≤ 2 ^ κ := pow_le_pow_right₀ (by norm_num) hκ
-  have hsq : s.toReal ^ 2 ≤ ((2 : ℝ) ^ κ)⁻¹ ^ 2 := pow_le_pow_left₀ h0 hr 2
-  calc 4 * (2 : ℝ) ^ κ * s.toReal ^ 2 ≤ 4 * 2 ^ κ * ((2 : ℝ) ^ κ)⁻¹ ^ 2 := by gcongr
-    _ = 4 * ((2 : ℝ) ^ κ)⁻¹ := by field_simp
-    _ ≤ 1 := by
-      rw [← div_eq_mul_inv, div_le_one hp]; exact h4
 
 open SigabaNeo.Lattices.Regimes (CircularRingLWERegime)
 open AdvancedCryptography.PE.BranchingProgram.Growing in

@@ -10,7 +10,7 @@ loop never launches do not exist, so every hypothesis here speaks only about rea
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Retry
-open SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 variable {α β : Type} {n : ℕ}
 

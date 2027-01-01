@@ -18,6 +18,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Sim
 
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
@@ -43,7 +47,7 @@ theorem seqAutoPair (ht : env "t" = t) (hj : env "j" = j) (hμ : σ .mu2 0 = μ)
     (fun _ ↦ rfl) (by intro; simp only [Size.eval, expT, ht]) (by intro; simIx) le_rfl le_rfl)
     (Seq.nil ?_)
   refine ⟨(Frame.refl.put (by decide)).put (by decide), ?_⟩
-  simp only [write_eq, upd0 (show 0 < 1 by decide), zero_add, hμ]
+  simp only [write_eq, upd_all _ _ _ (show 0 < 1 by decide), zero_add, hμ]
 
 theorem aut_formula (e : ℕ) (H : Mat D) (Ad : DMat D) (A : Mat D) (h : Column D → Rg D)
     (μ : Rg D) (Rhf RC : RMat D) (i : RowId D) (Z : ZMat D) (R : RMat D) :
@@ -80,7 +84,7 @@ theorem seqAut (ht : env "t" = t) (hj : env "j" = j) (htb : t < C.D.b) (hj' : j 
     omega
   have ho : oAu C.D C.κ + t * CD C.D + CD C.D ≤ nP C.D C.κ := by
     rw [Nat.add_assoc]
-    exact Nat.add_le_add_left (le_blk htb) _
+    exact Nat.add_le_add_left (mul_add_le_mul htb) _
   have hq : ∀ k c w, (betaBase C).eval k (bindVar (bindVar env "c" c) "w" w) =
       ((2 ^ t + j) * nR C.D + (setting C.D).rowT t * C.D.mb * C2 C.D) * C.D.N := by
     intro k c w
@@ -101,7 +105,7 @@ theorem seqAut (ht : env "t" = t) (hj : env "j" = j) (htb : t < C.D.b) (hj' : j 
   refine Seq.cons (runAddDigits (src := "oAu") (v := "t") (i := (setting C.D).rowT t)
     (Z := (program zr).Raut ⟨t, htb⟩)
     (A := autMat (setting C.D) ((setting C.D).idx (2 ^ t)) A)
-    (by decide) (by rw [oe_oAu, ht]) ho (le_blk hnext) hq ?_ ?_) ?_
+    (by decide) (by rw [oe_oAu, ht]) ho (mul_add_le_mul hnext) hq ?_ ?_) ?_
   · rw [hf₁ .Zm (by decide)]
     exact read_Raut hz ⟨t, htb⟩
   · rw [hf₁ .VA (by decide)]

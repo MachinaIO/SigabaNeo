@@ -21,6 +21,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red
 
+open SigabaNeo.Circuit.Ops
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Dim Arch
 open SigabaNeo.Circuit.Ports (byName setAt put_byName put_append zeroStore zeroStore_lookup
   setAt_full zip_map_self)
@@ -118,7 +120,7 @@ theorem run_fill_pre (b : String) (L W : ℕ) (ao : Array ℕ) (bA : Buffer)
     (by rw [show (fr (ap ++ b)).buf = ap ++ b from rfl, buffer?_rcircuit_pre, hbA]; rfl)
     (by rw [e0]; simpa [ecs] using hszo)
     (by simp only [e0, ecs, List.drop_zero]; exact hwo)
-  rw [HB_eq, oPW_eq, this]
+  rw [this]
   simp only [e0, ecs, List.drop_zero, show (fr (ap ++ b)).buf = ap ++ b from rfl, put_own_pre]
 
 theorem run_len_pre (b : String) (W : ℕ) (ao : Array ℕ) (bA : Buffer)
@@ -144,7 +146,7 @@ theorem run_len_pre (b : String) (W : ℕ) (ao : Array ℕ) (bA : Buffer)
     (by rw [show (fr (ap ++ b)).buf = ap ++ b from rfl, buffer?_rcircuit_pre, hbA]; rfl)
     (by rw [e0]; simpa [ecs] using hszo)
     (by simp only [e0, ecs, List.drop_zero]; exact hwo)
-  rw [HB_eq, oLR_eq, this]
+  rw [this]
   simp only [e0, ecs, List.drop_zero, show (fr (ap ++ b)).buf = ap ++ b from rfl, put_own_pre]
 
 end Pre

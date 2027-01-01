@@ -13,6 +13,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo (Size)
 open SigabaNeo.Circuit Arch Dim
 

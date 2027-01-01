@@ -217,10 +217,6 @@ theorem writeRef_rg {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m
   obtain ⟨bf, h1, h2⟩ := buffer?_rcircuit_own C A kA a hb
   exact writeRef_Eg C _ κ F s env r ys bf hb h1 hbd (by rw [h2]; exact hw)
 
-theorem HB_coins_zero : (HB.coins 0 : NB (List Bool)) = pure [] := by
-  apply OptionT.ext
-  simp [HB, coins_zero, ProbComp.eval_pure, OptionT.lift]
-
 end SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red.OracleProof

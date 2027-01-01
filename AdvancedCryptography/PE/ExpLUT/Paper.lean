@@ -12,6 +12,8 @@ uses of the helpers and of the bottom rows in encryption share their respective 
 The two algorithms accepting a nonempty table have the positive parameter domain.
 -/
 
+open SigabaNeo.Probability
+
 namespace AdvancedCryptography.ExpLUT.Arch.Paper
 
 open SigabaNeo SigabaNeo.Paper Cslib Cslib.Probability Dim Matrix

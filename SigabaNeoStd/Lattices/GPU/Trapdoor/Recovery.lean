@@ -21,6 +21,8 @@ they stay inside the signed type, so no wrap occurs.
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Recovery
 
+open SigabaNeo.Lattices.RingMatrix (flatVec)
+
 open SigabaNeo.Lattices.Trapdoor.MP12 Matrix Cslib
 
 /-- `q` in `mp12.cuh`. -/
@@ -265,7 +267,7 @@ theorem finish_generated (h : Profile.Generated b a t) {z : ZV (flatRows (Fin w)
       (flatFin (rowX t) *ᵥ z) i :=
   finish_eq b h.digits (correction_le h hz i)
 
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile Transform
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile Transform
 
 /-- The upper correction is evaluated by the two NTT tables, with the
 auxiliary limb consumed only in the two-prime branch.
@@ -296,7 +298,7 @@ theorem outputCorrection_eq (h : Profile.Generated b a t) {z : ZV (flatRows (Fin
 
 /-! ## The preimage law -/
 
-open SigabaNeo.Lattices.Trapdoor.MP12.Profile in
+open SigabaNeo.Lattices.GPU.Trapdoor.Profile in
 /-- Every output of the preimage law is a proposal plus the recovered correction.
 The proposal, the correction and their sum are signed 64-bit integers. -/
 theorem samplePre_finish (h : Generated b a t) (u : Target) {x : Generated.Coordinates w}

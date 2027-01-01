@@ -1,5 +1,5 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Mass
-import SigabaNeoStd.Lattices.Trapdoor.MP12.RowProfile
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Profile.Row
 
 /-!
 # Bucket sizes of the scalar samplers in the CUDA profile

@@ -11,6 +11,8 @@ and for every coefficient in each block, are disjoint. One word is 64 unbiased b
 
 namespace SigabaNeo.Lattices.Trapdoor.MP12
 
+open SigabaNeo.Lattices.NTT (Split)
+
 open Cslib Cslib.Probability Algo.Rejection
 open scoped ENNReal Cslib.Probability.PMF
 
@@ -114,5 +116,16 @@ theorem public_closeTo_uniform [NeZero N] (r : Split N q) (m ta tt : ℕ)
   have hb := (closeTo_gen r m h g).map some
   rw [PMF.map_comp (p := gen m η g)] at ha hb
   exact ha.trans hb
+
+omit [Fact q.Prime] in
+theorem drawError_eq (N m w η ta tt : ℕ) [NeZero q] :
+    drawError N m w q η ta tt = ENNReal.ofReal
+      (((m * N : ℕ) : ℝ) * (((2 ^ 64 % q : ℕ) : ℝ) / ((2 ^ 64 : ℕ) : ℝ)) ^ ta +
+        ((w * (m * N) : ℕ) : ℝ) *
+          (((2 ^ 64 % (2 * η + 1) : ℕ) : ℝ) / ((2 ^ 64 : ℕ) : ℝ)) ^ tt) := by
+  rw [drawError, failure_eq, failure_eq, ENNReal.ofReal_add (by positivity) (by positivity),
+    ENNReal.ofReal_mul (by positivity), ENNReal.ofReal_mul (by positivity),
+    ENNReal.ofReal_pow (by positivity), ENNReal.ofReal_pow (by positivity),
+    ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
 
 end SigabaNeo.Lattices.Trapdoor.MP12

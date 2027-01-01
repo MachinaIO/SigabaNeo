@@ -1,4 +1,5 @@
 import SigabaNeoStd.Circuit.Ops
+import SigabaNeoStd.Encode.Component
 import SigabaNeo.Trusted.Primitive
 import Std.Data.String.ToNat
 
@@ -86,11 +87,7 @@ theorem ofBits_lt (bs : List Bool) : ofBits bs < 2 ^ bs.length := by
     have : b.toNat ≤ 1 := Bool.toNat_le b
     nlinarith
 
-theorem bitsBE_succ (w x : ℕ) : Component.bitsBE (w + 1) x = x.testBit w :: Component.bitsBE w x := by
-  simp [Component.bitsBE, List.range_succ]
-
-@[simp] theorem length_bitsBE (w x : ℕ) : (Component.bitsBE w x).length = w := by
-  simp [Component.bitsBE]
+export SigabaNeo.Circuit.Component (bitsBE_succ length_bitsBE)
 
 theorem ofBits_bitsBE (w x : ℕ) : ofBits (Component.bitsBE w x) = x % 2 ^ w := by
   induction w with

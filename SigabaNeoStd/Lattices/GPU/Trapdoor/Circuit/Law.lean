@@ -14,8 +14,8 @@ namespace SigabaNeo.Lattices.GPU.Trapdoor
 
 open Cslib Cslib.Probability Hardware Gates
 open SigabaNeo.Fixed (Env Subcircuit)
-open SigabaNeo.Lattices.Trapdoor.MP12 SigabaNeo.Lattices.Trapdoor.MP12.Profile
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open SigabaNeo.Lattices.Trapdoor.MP12 SigabaNeo.Lattices.GPU.Trapdoor.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 
 variable {b w : ℕ} {pub : Public w} {t : Secret w} (h : Generated b pub t) (u : Target)
 

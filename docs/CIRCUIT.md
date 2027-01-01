@@ -301,6 +301,30 @@ output bits. This optional expansion plays no part in scoring.
 
 ## Modules
 
+The shared [word operations](../SigabaNeoStd/Circuit/Ops/) include framing,
+block access and field extraction. A Component can have several implementations.
+For example, `Pack.tm` and `Pack.payloadTM` implement the same `Pack`.
+The [payload machines](../SigabaNeoStd/Circuit/Ops/Payload/) for `Pack`, `Unpack`
+and `Frame` skip unused parameter tapes. Choose the implementation whose proved
+time bound the circuit uses.
+
+The [ring operations](../SigabaNeoStd/Circuit/RingOps/) work over
+`ℤ/(2^K − 1)[X]/(X^N + 1)`. The [power-of-two operations](../SigabaNeoStd/Circuit/PowerOfTwo/)
+work modulo `2^w`. Each directory contains the Component meanings, their tape
+implementations and direct kernel proofs. [Tape programs](../SigabaNeoStd/Machines/ComponentMachine/)
+and [execution lemmas](../SigabaNeoStd/Circuit/Run/) can be imported separately.
+The [polynomial bounds](../SigabaNeoStd/Circuit/Polynomial/) track the degree
+of exact size expressions in a chosen class of variables.
+ExpLUT supplies the table format and parameter schedule. Regev supplies the
+message mask and decryption rule.
+
+Regev and ExpLUT use the same [host handler](../SigabaNeoStd/Circuit/Run/Handler.lean)
+for fair coins and the same [interpretation of oracle calls](../SigabaNeoStd/Circuit/OracleXf/SimInterp.lean).
+The [simulation relation](../SigabaNeoStd/Circuit/OracleXf/Sim.lean) relates
+the two runs through a state encoding. The [bounded version](../SigabaNeoStd/Circuit/OracleXf/Bounded.lean)
+also tracks how much the state can grow. Regev uses this bound for its table
+of queries.
+
 | module | content |
 | --- | --- |
 | [Block](../SigabaNeo/Trusted/Circuit/Block.lean) | NAND blocks and their schedules |

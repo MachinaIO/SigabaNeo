@@ -1,7 +1,7 @@
 import PE.ExpLUT.ReductionOracleKeyChMid
 import PE.ExpLUT.ReductionOracleKeyChBP
 import PE.ExpLUT.ReductionOracleSelChanFits
-import PE.ExpLUT.RunStepParse
+import SigabaNeoStd.Circuit.Ops.Framing
 import PE.ExpLUT.RunStepHead
 
 /-!
@@ -23,13 +23,11 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store)
-
-theorem HB_coins_zero_k : (HB.coins 0 : NB (List Bool)) = pure [] := by
-  apply OptionT.ext
-  simp [HB, SigabaNeo.Circuit.Ops.coins_zero, ProbComp.eval_pure, OptionT.lift]
 
 /-- **A safe call on own buffers, with its values.** -/
 theorem call_own_eq {op : Op} {ps : List Size} {ins outs : List Ref} {env : String → ℕ}
@@ -139,7 +137,7 @@ theorem call_det {op : Op} {ps : List Size} {ins outs : List Ref} {env : String 
       pure (Eg C (updAll kA env F (outs.zip ys)) ++ s.prefixed ap) ∧
     KFits C (updAll kA env F (outs.zip ys)) := by
   obtain ⟨e, f⟩ := call_own_eq C A kA a s hsafe hF
-  rw [e, hr, HB_coins_zero_k, pure_bind, hy]
+  rw [e, hr, HB_coins_zero, pure_bind, hy]
   exact ⟨rfl, hy ▸ f []⟩
 
 theorem kf_len {F : String → List ℕ} (hF : KFits C F) {nm nm' : String} {l : ℕ} {w' : Size}
@@ -194,12 +192,12 @@ theorem run_keyHead (env : String → ℕ) (F : String → List ℕ) (hF : KFits
   have hword : List.take ((List.take 1 (F "r.ql")).headD 0)
       (natsToBits (fit (C.oenv "L") (List.take (C.oenv "L") (F "r.q")))) = w := by
     rw [hq, hql, oenv_L, List.take_of_length_le (l := fit C.L (bitsToNats w)) (by simp)]
-    exact tableWordRead C.L C.W w hw hL
+    exact paddedWordRead C.L C.W w hw hL
   obtain ⟨e1, f1⟩ := call_det C A kA a s h1 hF [[tpOk (C.oenv "S") (C.oenv "b") (C.oenv "kk") w], T, M]
     (by simp [Component.randAt, Arch.TableParse, Size.eval])
     (by
       simp (config := {decide := true}) only [Arch.TableParse, Size.eval, rdIns, List.map_cons,
-        List.map_nil, List.zip_cons_cons, List.zip_nil_left, Component.env, Arch.pt, Index.eval,
+        List.map_nil, List.zip_cons_cons, List.zip_nil_left, Component.env, pt, Index.eval,
         List.sum_nil, add_zero, List.drop_zero, List.lookup_cons, par, port, elem,
         List.getD_cons_zero, List.getD_cons_succ, Option.getD_some, List.lookup_nil,
         String.reduceBEq]
@@ -227,7 +225,7 @@ theorem run_keyHead (env : String → ℕ) (F : String → List ℕ) (hF : KFits
     (by simp [Component.randAt, BPRun, Size.eval])
     (by
       simp (config := {decide := true}) only [BPRun, Size.eval, rdIns, List.map_cons,
-        List.map_nil, List.zip_cons_cons, List.zip_nil_left, Component.env, Arch.pt, Index.eval,
+        List.map_nil, List.zip_cons_cons, List.zip_nil_left, Component.env, pt, Index.eval,
         List.sum_nil, add_zero, List.drop_zero, List.lookup_cons, par, port, elem,
         List.getD_cons_zero, List.getD_cons_succ, Option.getD_some, List.lookup_nil,
         String.reduceBEq]

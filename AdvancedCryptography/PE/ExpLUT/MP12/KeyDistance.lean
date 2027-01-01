@@ -22,6 +22,8 @@ set_option linter.unusedSectionVars false
 
 namespace AdvancedCryptography.ExpLUT.MP12
 
+open AdvancedCryptography.PE.Game
+
 open SigabaNeo SigabaNeo.DSL SigabaNeo.Lattices Cslib Cslib.Probability AdvancedCryptography.PE
 open scoped ENNReal
 
@@ -58,21 +60,6 @@ theorem gameV_close_key {α : Type}
   · simpa using (CloseTo.refl (PMF.pure ([] : List Bool))).mono (bot_le (a := εK))
 
 variable (P : FunctionClass U.Attr Bool)
-
-/-- Key laws within `εK` on the predicates that do not authorize `x` give answers within `εK` to
-the query words that are not authorized for `x`. The two laws may read different objects (a public
-key, a secret, the coins of a reduction). -/
-theorem keyOf_close {Pk Pk' : Type} {keyW : Pk → P.Desc → PMF Bits}
-    {keyW' : Pk' → P.Desc → PMF Bits} {mpk : Pk} {mpk' : Pk'} {x : U.Attr}
-    {εK : ℝ≥0∞} (h : ∀ C, P.eval C x = false → CloseTo (keyW mpk C) (keyW' mpk' C) εK) (w : Bits)
-    (hw : authOf U P w x = false) : CloseTo (keyOf U P keyW mpk w) (keyOf U P keyW' mpk' w) εK := by
-  unfold keyOf
-  unfold authOf at hw
-  split
-  · rename_i C hC
-    rw [hC] at hw
-    exact h C hw
-  · exact (CloseTo.refl _).mono bot_le
 
 variable (pw : Bits)
 

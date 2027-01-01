@@ -1,4 +1,4 @@
-import SigabaNeoStd.Lattices.Trapdoor.MP12.KeyProfile
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Profile.Key
 
 /-!
 # Word arithmetic of the fixed CUDA transform

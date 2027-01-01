@@ -1,4 +1,4 @@
-import SigabaNeoStd.Lattices.Trapdoor.MP12.Lift
+import SigabaNeoStd.Lattices.Trapdoor.MP12.Basic
 import SigabaNeoStd.Lattices.Trapdoor.MP12.SamplePre
 
 /-!
@@ -16,6 +16,8 @@ and the same entry bound therefore admit the same public width `s`.
 -/
 
 namespace SigabaNeo.Lattices.Trapdoor.MP12
+
+open SigabaNeo.Lattices.RingMatrix
 
 open Cslib Matrix
 

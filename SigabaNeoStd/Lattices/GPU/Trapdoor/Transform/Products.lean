@@ -12,8 +12,11 @@ with the reversed coefficient view of the left operand.
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Transform
 
+open SigabaNeo.Lattices.RingMatrix (reduce)
+
+open SigabaNeo.Lattices.NTT
 open Cslib Matrix SigabaNeo.Lattices.Trapdoor.MP12
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
 noncomputable section
 
 namespace Table

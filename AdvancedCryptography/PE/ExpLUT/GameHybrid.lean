@@ -1,4 +1,4 @@
-import PE.ExpLUT.Game
+import PE.Utils.Game.AttributeHiding
 import PE.ExpLUT.GameChain
 import PE.Utils.Game.Challenge
 import PE.Utils.Game.Mask
@@ -6,7 +6,7 @@ import PE.Utils.Game.Mask
 /-!
 # The attribute-hiding game of an ExpLUT implementation, hybrid by hybrid
 
-For an implementation whose algorithms have the laws `Laws` (`PE.ExpLUT.Game`) with the ExpLUT
+For an implementation whose algorithms have the laws `Laws` (`PE.Utils.Game.AttributeHiding`) with the ExpLUT
 encryption law (`encLaw` of the scheme with the coin laws `χs`, `χ`, `χfl`), a setup law `setupW`
 within `εS` of the scheme's `setupLaw` with binary trapdoors, and a simulator law within `εU` of the
 uniform ciphertext `ctU`, the game against an adversary admissible in both worlds is, at each index
@@ -33,7 +33,11 @@ between a real and a uniform instance.
 
 set_option linter.unusedSectionVars false
 
+open SigabaNeo.Probability
+
 namespace AdvancedCryptography.ExpLUT
+
+open AdvancedCryptography.PE.Game
 
 open SigabaNeo SigabaNeo.DSL SigabaNeo.Lattices Cslib Cslib.Probability AdvancedCryptography.PE
 open scoped ENNReal
@@ -199,11 +203,6 @@ theorem ideal_close {εS εU : ℝ≥0∞} (hS : CloseTo setupW setup0 εS)
   exact h1.trans h2
 
 /-! ### The advantage -/
-
-theorem abs_prob_sub_le {α : Type} {μ ν : PMF α} {ε : ℝ≥0∞} (h : CloseTo μ ν ε) (hε : ε ≠ ⊤)
-    (f : α → Bool) : |prob μ f - prob ν f| ≤ ε.toReal := by
-  unfold prob
-  exact CloseTo.abs_toReal_sub_le ENNReal.toReal_nonneg (by rwa [ENNReal.ofReal_toReal hε]) _
 
 /-- The statistical part of the loss. -/
 noncomputable def statLoss (εS εU εfl : ℝ≥0∞) : ℝ≥0∞ :=

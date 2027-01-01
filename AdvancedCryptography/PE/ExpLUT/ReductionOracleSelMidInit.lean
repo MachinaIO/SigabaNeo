@@ -1,3 +1,4 @@
+import SigabaNeoStd.Encode.ListBlocks
 import PE.ExpLUT.ReductionOracleSelMidViewM
 import PE.ExpLUT.ReductionSetupRun
 
@@ -15,6 +16,9 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Encode
+open SigabaNeo.Circuit.RingOps
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
 
 variable {C : Consts}
@@ -28,17 +32,7 @@ theorem srep_sigI {F : String → List ℕ}
   obtain ⟨f, hf⟩ := h b
   unfold sigI
   rw [hf]
-  exact rlist_congr fun r hr => (EncRun.relems_rlist C.D f hr).symm
-
-theorem map_range_getD' {α : Type} (l : List α) (d : α) :
-    (List.range l.length).map (fun r => l.getD r d) = l := by
-  apply List.ext_getElem (by simp)
-  intro i h1 h2
-  simp [List.getElem?_eq_getElem h2]
-
-theorem flatMap_rlist (D : Dims) (l : List (Rg D)) :
-    l.flatMap (coefsOf D) = rlist D.N D.K l.length (fun r => l.getD r 0) := by
-  rw [rlist_eq, map_range_getD']
+  exact rlist_congr fun r hr => (relems_rlist C.D.K_pos f hr).symm
 
 theorem ex_rlist {F : String → List ℕ} {b : SB} {l : List (Rg C.D)}
     (hF : F b.name = l.flatMap (coefsOf C.D)) (hl : l.length = b.len C.D C.κ) :
@@ -54,7 +48,7 @@ theorem sigI_val {F : String → List ℕ} {b : SB} {l : List (Rg C.D)}
     (hF : F b.name = l.flatMap (coefsOf C.D)) {r : ℕ} (hr : r < l.length) :
     sigI F b r = l.getD r 0 := by
   unfold sigI
-  rw [hF, flatMap_rlist, EncRun.relems_rlist C.D _ hr]
+  rw [hF, flatMap_rlist, relems_rlist C.D.K_pos _ hr]
 
 /-! ### The lists of the instance and the constants -/
 
@@ -91,11 +85,10 @@ theorem length_hl (f : Jh C.D → Col (setting C.D).τ → Rg C.D) :
   have hj : (jhs C.D).length = 2 * C.D.b := by
     simp only [jhs, List.length_flatMap, List.length_map, fins, List.length_finRange]
     simp; ring
-  rw [hj]; simp only [nC2, J2, C2]
+  rw [hj]
 
 theorem getD_hl (f : Jh C.D → Col (setting C.D).τ → Rg C.D) (j : Jh C.D) (col : Col C.D.K) :
     ((jhs C.D).flatMap fun k => rowL (f k)).getD (jIdx j * C2 C.D + colIdx col) 0 = f j col := by
-  rw [show C2 C.D = nC2 C.D from rfl]
   exact (getD_flatMap_jhs (fun x => length_rowL' (D := C.D) (f x)) 0 j (Arch.colIdx_lt col)).trans
     (getD_rowL _ col)
 
@@ -112,8 +105,8 @@ theorem getD_gRow (ρ : Fin 2) (col : Col C.D.K) :
     ((List.range (2 * C.D.K)).map fun q =>
       if q / C.D.K = ρ then gad C.D.N C.D.K (q % C.D.K) else (0 : Rg C.D)).getD (colIdx col) 0 =
       (setting C.D).G ρ col := by
-  have hc := colIdx_lt' C.D col
-  rw [List.getD_eq_getElem _ _ (by simpa using hc), List.getElem_map, List.getElem_range, colIdx_div', colIdx_mod', G_eq]
+  have hc := colIdx_lt col
+  rw [List.getD_eq_getElem _ _ (by simpa using hc), List.getElem_map, List.getElem_range, colIdx_div, colIdx_mod, G_eq]
   by_cases h : (col.1 : ℕ) = ρ
   · rw [if_pos h, if_pos (Fin.ext h).symm]
   · rw [if_neg h, if_neg (fun e => h (congrArg Fin.val e).symm)]
@@ -127,23 +120,23 @@ theorem gRow_gL (ρ : ℕ) : gRow C ρ = (gL C ρ).flatMap (coefsOf C.D) := rfl
 theorem length_gL (ρ : ℕ) : (gL C ρ).length = 2 * C.D.K := by simp [gL]
 
 theorem getD_gL (ρ : Fin 2) (col : Col C.D.K) : (gL C ρ).getD (colIdx col) 0 = (setting C.D).G ρ col := by
-  have hc := colIdx_lt' C.D col
+  have hc := colIdx_lt col
   unfold gL
   rw [List.getD_eq_getElem _ _ (by simpa using hc), List.getElem_map, List.getElem_range,
-    colIdx_div', colIdx_mod', G_eq]
+    colIdx_div, colIdx_mod, G_eq]
   by_cases h : (col.1 : ℕ) = ρ
   · rw [if_pos h, if_pos (Fin.ext h).symm]
   · rw [if_neg h, if_neg (fun e => h (congrArg Fin.val e).symm)]
 
 theorem sigI_g0 {F : String → List ℕ} {b : SB} (hF : F b.name = gRow C 0) (col : Col C.D.K) :
     sigI F b (colIdx col) = (setting C.D).G 0 col := by
-  have hc := colIdx_lt' C.D col
+  have hc := colIdx_lt col
   rw [sigI_val (hF.trans (gRow_gL 0)) (by rw [length_gL]; exact hc)]
   exact getD_gL 0 col
 
 theorem sigI_g1 {F : String → List ℕ} {b : SB} (hF : F b.name = gRow C 1) (col : Col C.D.K) :
     sigI F b (colIdx col) = (setting C.D).G 1 col := by
-  have hc := colIdx_lt' C.D col
+  have hc := colIdx_lt col
   rw [sigI_val (hF.trans (gRow_gL 1)) (by rw [length_gL]; exact hc)]
   exact getD_gL 1 col
 

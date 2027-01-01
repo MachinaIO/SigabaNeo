@@ -14,6 +14,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
+open SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Matrix
 open AdvancedCryptography.ExpLUT.Arch
 
@@ -25,17 +27,13 @@ variable {D : Dims} {κ : ℕ} (mpk : MPKt D κ) (L : List ℕ)
 
 /-- The buffers `keyMidA` reads and does not change (after its first nodes). -/
 def Base (s : Store) : Prop :=
-  HasR D.N D.K s "mpk" (oAaut' D κ + D.b * (16 * D.K ^ 3) + 2) (mpkF D mpk) ∧
+  HasR D.N D.K s "mpk" (oAaut D κ + D.b * (16 * D.K ^ 3) + 2) (mpkF D mpk) ∧
   s.lookup "tab" = some L.toArray ∧ s.lookup "mode" = some (modeL κ).toArray ∧
   HasR D.N D.K s "e10" 2 e10F ∧ HasR D.N D.K s "e01" 2 e01F ∧
   HasR D.N D.K s "zero" (4 * D.K + 2 ^ D.b) 0 ∧ HasR D.N D.K s "g0" (2 * D.K) (g0F D)
 
 /-- The store agrees with `s0` outside the buffers `keyMidA` writes. -/
 def Fr (s0 s : Store) : Prop := ∀ b, b ∉ writesA → s.lookup b = s0.lookup b
-
-theorem hasR_of_eq {N K : ℕ} {s s' : Store} {b : String} {n : ℕ} {f : ℕ → RR N K}
-    (h : HasR N K s b n f) (e : s'.lookup b = s.lookup b) : HasR N K s' b n f := by
-  unfold HasR at *; rw [e, h]
 
 theorem base_keep {s s' : Store} {z : String} (hb : Base mpk L s)
     (hz : z ∉ ["mpk", "tab", "mode", "e10", "e01", "zero", "g0"])
@@ -57,18 +55,18 @@ end Stores
 theorem sz_full {S κ : ℕ} {env : String → ℕ} {s : Store} (hs : Fits (explutCircuit S) κ env s)
     {nm : String} {len w : Size} (hb : (explutCircuit S).buffer? nm = some ⟨nm, len, w⟩) {k N : ℕ}
     (hl : len.eval κ env = k * N) : ∃ a, s.lookup nm = some a ∧ a.size = k * N := by
-  obtain ⟨a, ha, hz⟩ := size_of_fits hs hb
+  obtain ⟨a, ha, hz⟩ := fits_lookup _ _ hs hb
   exact ⟨a, ha, hz.trans hl⟩
 
 /-- The scaled gadget does not depend on the old content of the buffer. -/
 theorem patch2_indep {α : Type*} {K : ℕ} (g g' f1 f2 : ℕ → α) {q : ℕ} (hq : q < 4 * K) :
-    patch (patch g 0 (2 * K) f1) (2 * K) (2 * K) f2 q =
-      patch (patch g' 0 (2 * K) f1) (2 * K) (2 * K) f2 q := by
-  unfold patch
+    upd (upd g 0 (2 * K) f1) (2 * K) (2 * K) f2 q =
+      upd (upd g' 0 (2 * K) f1) (2 * K) (2 * K) f2 q := by
+  unfold upd
   split_ifs <;> first | rfl | omega
 
 theorem smulG_entry' {D : Dims} (g : ℕ → Rg D) (α : Rg D) {q : ℕ} (hq : q < 4 * D.K) :
-    patch (patch g 0 (2 * D.K) (sgF α e10F)) (2 * D.K) (2 * D.K) (sgF α e01F) q =
+    upd (upd g 0 (2 * D.K) (sgF α e10F)) (2 * D.K) (2 * D.K) (sgF α e01F) q =
       matF D (α • (setting D).G) q := by
   rw [patch2_indep g (fun _ => 0) _ _ hq]
   obtain ⟨a, x, rfl⟩ := exists_entry hq

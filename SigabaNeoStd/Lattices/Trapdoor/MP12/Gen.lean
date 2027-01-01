@@ -10,6 +10,8 @@ key generation uses a spectral test or conditions on a factorization succeeding.
 
 namespace SigabaNeo.Lattices.Trapdoor.MP12
 
+open SigabaNeo.Lattices.NTT (Split)
+
 open Cslib Cslib.Probability
 open scoped ENNReal Cslib.Probability.PMF
 
@@ -135,5 +137,36 @@ theorem closeTo_gen (r : Split N q) (m : ℕ) {η : ℕ} (h : 2 * η < q)
   rw [PMF.map_comp]
   exact congrArg (fun f ↦ (PMF.uniformOfFintype _).map f) (funext fun x ↦
     (publish_hash r η g a x).symm)
+
+omit [Fact q.Prime] [NeZero d] in
+/-- An explicit form of the regularity error when `N (q-1) / d^m` is small. -/
+theorem genError_le (hq : 1 ≤ q) (hd : 0 < d) {c : ℝ} (hc : 0 ≤ c) (hc1 : c ≤ 1)
+    (h : 2 * N * ((q : ℝ) - 1) ≤ c ^ 2 * (d : ℝ) ^ m) :
+    genError N m w q d ≤ w * (c / 2) := by
+  unfold genError
+  have hD : (0 : ℝ) < (d : ℝ) ^ m := by positivity
+  have hq' : (0 : ℝ) ≤ (q : ℝ) - 1 := sub_nonneg.mpr (by exact_mod_cast hq)
+  set x := ((q : ℝ) - 1) / (d : ℝ) ^ m with hx
+  have hx0 : 0 ≤ x := div_nonneg hq' hD.le
+  have hy : 2 * (N * x) ≤ c ^ 2 := by
+    rw [hx, ← mul_div_assoc, ← mul_div_assoc, div_le_iff₀ hD]
+    linarith
+  have hc2 : c ^ 2 ≤ 1 := pow_le_one₀ hc hc1
+  have hP : (1 + x) ^ N - 1 ≤ c ^ 2 := by
+    rcases Nat.eq_zero_or_pos N with rfl | hN
+    · simpa using sq_nonneg c
+    have hx1 : x ≤ 1 := by
+      have : (1 : ℝ) ≤ N := by exact_mod_cast hN
+      nlinarith
+    have hb : 1 + (N : ℝ) * (-x) ≤ (1 + -x) ^ N := one_add_mul_le_pow (by linarith) N
+    have hP0 : (0 : ℝ) ≤ (1 + x) ^ N := by positivity
+    have hm : (1 + x) ^ N * (1 + -x) ^ N ≤ 1 := by
+      rw [← mul_pow]
+      exact pow_le_one₀ (by nlinarith) (by nlinarith)
+    have h1 : (1 + x) ^ N * (1 - N * x) ≤ 1 :=
+      (mul_le_mul_of_nonneg_left (by linarith) hP0).trans hm
+    nlinarith
+  gcongr
+  exact Real.sqrt_le_iff.mpr ⟨hc, hP⟩
 
 end SigabaNeo.Lattices.Trapdoor.MP12

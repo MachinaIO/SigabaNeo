@@ -12,8 +12,10 @@ the outputs. Every round sweeps all words, so the time is `Θ(Mc²)` for
 
 namespace AdvancedCryptography.ExpLUT.Red
 
+open SigabaNeo.Circuit.Ops
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
-open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTRed SigabaNeo.ComponentMachines.ExpLUTArith
+open SigabaNeo.ComponentMachines.Words SigabaNeo.ComponentMachines.Shift SigabaNeo.ComponentMachines.RingArithmetic
 open AdvancedCryptography.ExpLUT.Arch
 
 namespace BPRunTM
@@ -28,7 +30,7 @@ theorem canon_eq (S b T k : ℕ) :
     inputStore_eq]
 
 theorem bitsVal_pw (a1 : List Bool) (b : ℕ) : bitsVal (pw a1 b) = bitsVal a1 * 2 ^ b := by
-  rw [pw, bitsVal_append', ExpLUTWords.bitsVal_replicate_false]
+  rw [pw, bitsVal_append, Words.bitsVal_replicate_false]
   simp
 
 theorem pads_ge (s : Tape.Store 31) (h24 : s 24 = []) :

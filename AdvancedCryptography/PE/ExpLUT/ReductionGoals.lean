@@ -1,3 +1,4 @@
+import SigabaNeoStd.Circuit.OracleXf.SimInterp
 import PE.ExpLUT.ReductionCircuit
 import PE.ExpLUT.GameHybrid
 
@@ -27,6 +28,10 @@ and cost proofs. The resulting factor is eventually bounded by `2^(28 κ)`.
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red
+
+open AdvancedCryptography.PE.Game
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Dim Arch Cslib Filter
 open AdvancedCryptography.PE AdvancedCryptography.PE.BranchingProgram
@@ -131,32 +136,13 @@ end Target
 
 /-! ### Handlers and the encoding of the state -/
 
-/-- The monad of the reduction's run: failure and coins. -/
-abbrev NB := OptionT PMF
+export SigabaNeo.Circuit.Run (NB HB HB_coins_zero)
 
 /-- The state of the simulated experiment. -/
 abbrev St (κ : ℕ) := Generic.GState (Growing.univ κ) (Growing.Attribute κ × List Bool)
 
 /-- The monad of the adversary's run against the simulated experiment. -/
-abbrev NA (κ : ℕ) := OptionT (StateT (St κ) PMF)
-
-/-- The reduction's handler: fair coins, and no oracle. -/
-def HB : Handler NB where
-  coins n := OptionT.lift (ProbComp.eval (Program.coins n))
-  oracle _ _ _ := failure
-
-/-- The adversary's handler against the stateful oracle `O`: fair coins, and the query of channel
-`i < 3` answered by `O`, as `Program.handler` under `ProbOracleComp.runWith O`. -/
-def HA {κ : ℕ} (O : Fin 3 × List Bool → StateT (St κ) PMF (List Bool)) : Handler (NA κ) where
-  coins n := OptionT.mk fun st => (ProbComp.eval (Program.coins n)).map fun c => (some c, st)
-  oracle o ins outs :=
-    match o.toNat? with
-    | some i =>
-      if h : i < 3 then do
-        let a ← (OptionT.lift (O (⟨i, h⟩, Program.wordOf ins)) : NA κ (List Bool))
-        pure (Program.wordIn outs a)
-      else failure
-    | none => failure
+abbrev NA (κ : ℕ) := OracleXf.NA (St κ)
 
 section Encoding
 
@@ -298,7 +284,7 @@ def OracleGoal (S : ℕ) (hS : 0 < S) (keyR : ∀ κ, KeyR S κ hS) : Prop :=
     (Node.run (rcircuit C A kA a) kA HB
         (handle C (opre A) o (ins.map fun (r, c) => (r.prefixed ap, c, wexp A r.buf))
           (outs.map fun (r, c) => (r.prefixed ap, c, wexp A r.buf))) env (encS C inst il st s)).run =
-      ((Node.run A kA (HA (oracleR (specK S C.κ hS (keyR C.κ) (hC ▸ inst)))) (.oracle o ins outs)
+      ((Node.run A kA (HAof (oracleR (specK S C.κ hS (keyR C.κ) (hC ▸ inst)))) (.oracle o ins outs)
           env s).run.run st).map fun q => q.1.map (encS C inst il q.2)
 
 /-- **Part 2, the setup** (proved in `PE.ExpLUT.ReductionSetup`): from the reduction's initial

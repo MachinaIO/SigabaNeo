@@ -12,7 +12,7 @@ namespace SigabaNeo.Lattices.GPU.Trapdoor.Gates
 
 open Cslib Transform SigabaNeo.Lattices.Trapdoor.MP12 Profile
 open SigabaNeo.Fixed.Unsigned (Word Context blockAt)
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile _root_.Matrix
+open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile _root_.Matrix
 
 abbrev DigitVector (w : ℕ) := ZV (flatRows (Fin w) 1024)
 variable {C : Context} {p n w b : ℕ} {r : C.Input} {t : Secret w} {z : DigitVector w}
