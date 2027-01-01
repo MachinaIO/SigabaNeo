@@ -111,7 +111,7 @@ theorem Shape.Input.execute (h : σ.Input base w key draw work k heap f a) (ok :
   let F : Mem := fun l => if W l then report base w draw work k x f a l else A l
   have hold (l) (e : W l) : F l = report base w draw work k x f a l := ite_eq_left e
   have intact : Intact σ base w key draw work k heap A := scratch_eq f 10 P.init
-  have go : Dispatch P work f W A F := by
+  have go : Dispatch σ P work f W A F := by
     intro s hs
     obtain ⟨b,p,hb⟩ := h.inspect (X := x) (N := A) intact hs
     rw [ite_eq_left ok] at hb
@@ -140,7 +140,7 @@ theorem Shape.Input.skipped (h : σ.Input base w key draw work k heap f a) (skip
   intro P
   let A := start σ base w key draw work k heap f
   have intact : Intact σ base w key draw work k heap A := scratch_eq f 10 P.init
-  have go : Dispatch P work f blank A A := by
+  have go : Dispatch σ P work f blank A A := by
     intro s hs
     obtain ⟨b,p,hb⟩ := h.inspect (X := f.acc 11) (N := A) intact hs
     rw [ite_eq_right skip] at hb

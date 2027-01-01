@@ -70,10 +70,10 @@ theorem Shape.Input.boundWord (h : σ.Input base w key draw work k heap f a)
     (h.previous.bound i hi)).transport (fun _ => id) hm
 
 theorem Shape.Input.inspect (h : σ.Input base w key draw work k heap f a)
-    (hm : Intact σ base w key draw work k heap M) (hs : Abs s 525 (arrived work X)) :
+    (hm : Intact σ base w key draw work k heap M) (hs : Abs s (σ.pc 525) (arrived work X)) :
     let P := σ.machine base w key draw work k heap
     ∃ z, Lane P headLane stable M N s z blank ∧
-      Abs z (if a.status = 5 then 531 else σ.pc 4110) (arrived work X) := by
+      Abs z (if a.status = 5 then σ.pc 531 else σ.pc 4110) (arrived work X) := by
   shapes σ <;>
   · intro P
     have dev := σ.layout base w key draw work k heap
@@ -89,17 +89,17 @@ theorem Shape.Input.inspect (h : σ.Input base w key draw work k heap f a)
     have st := h.status hm
     obtain ⟨u,r,hu⟩ := straight (R := stable) (M := M) (N := N)
       hs (dev.code headLane) (dev.window headLane) 5 [u draw.addr,u a.status]
-      ((496,if a.status = 5 then 0 else 1)::arrived work X) rfl
+      ((σ.reg 496,if a.status = 5 then 0 else 1)::arrived work X) rfl
       ⟨arg,Immediate.add (k := 4*drawStatus w) fit rfl
         ⟨st,congrArg some flag,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩⟩
     by_cases eq : a.status = 5
     · rw [ite_eq_left eq] at hu ⊢
-      obtain ⟨z,q,hz⟩ := fall (R := stable) (M := M) (N := N) (p := 496) (dest := σ.pc 4110)
-        hu (dev.code headLane) rfl rfl
+      obtain ⟨z,q,hz⟩ := fall (R := stable) (M := M) (N := N) (p := σ.reg 496)
+        (dest := σ.pc 4110) hu (dev.code headLane) rfl rfl
       exact ⟨z,r.before q,hz.tail rfl⟩
     · rw [ite_eq_right eq] at hu ⊢
-      obtain ⟨z,q,hz⟩ := taken (R := stable) (M := M) (N := N) (p := 496) (dest := σ.pc 4110)
-          (v := 1)
+      obtain ⟨z,q,hz⟩ := taken (R := stable) (M := M) (N := N) (p := σ.reg 496)
+          (dest := σ.pc 4110) (v := 1)
         hu (dev.code headLane) rfl rfl (by decide)
       exact ⟨z,r.before q,hz.tail rfl⟩
 

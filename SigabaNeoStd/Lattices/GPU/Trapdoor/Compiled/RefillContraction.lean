@@ -55,15 +55,15 @@ theorem wide_fits (base X : ℕ) :
 
 /-- Registers of the split shape once all eight pairs are shifted again, newest first. -/
 def joined (base : ℕ) (work : Buffer) (X y : ℕ) : SymRegs :=
-  (577,Pair.cut (Pair.pair X 8) (Decision.shift base))::
-  (575,Pair.cut (Pair.pair X 7) (Decision.shift base))::(573,Pair.half X 8)::
-  (572,Pair.cut (Pair.pair X 6) (Decision.shift base))::(570,Pair.half X 7)::
-  (569,Pair.cut (Pair.pair X 5) (Decision.shift base))::(567,Pair.half X 6)::
-  (566,Pair.cut (Pair.pair X 4) (Decision.shift base))::(564,Pair.half X 5)::
-  (563,Pair.cut (Pair.glue X 3) (Decision.shift base))::(560,Pair.half X 4)::
-  (559,low32 (Pair.cut (Pair.pair X 9) (Decision.shift base)))::
-  (558,Pair.cut (Pair.pair X 9) (Decision.shift base))::
-  (557,Pair.pair X 9)::(556,Pair.half X 9)::readTail .split base work X y
+  (578,Pair.cut (Pair.pair X 8) (Decision.shift base))::
+  (576,Pair.cut (Pair.pair X 7) (Decision.shift base))::(574,Pair.half X 8)::
+  (573,Pair.cut (Pair.pair X 6) (Decision.shift base))::(571,Pair.half X 7)::
+  (570,Pair.cut (Pair.pair X 5) (Decision.shift base))::(568,Pair.half X 6)::
+  (567,Pair.cut (Pair.pair X 4) (Decision.shift base))::(565,Pair.half X 5)::
+  (564,Pair.cut (Pair.glue X 3) (Decision.shift base))::(561,Pair.half X 4)::
+  (560,low32 (Pair.cut (Pair.pair X 9) (Decision.shift base)))::
+  (559,Pair.cut (Pair.pair X 9) (Decision.shift base))::
+  (558,Pair.pair X 9)::(557,Pair.half X 9)::readTail .split base work X y
 
 local macro "live" : tactic =>
   `(tactic| repeat (first | exact trivial | refine ⟨rfl,?_⟩))
@@ -110,7 +110,7 @@ theorem Shape.Input.contract (h : σ.Input base w key draw work k heap f a)
     have hc := dev.code headLane
     have hw := dev.window headLane
     have fit := shift_fits base
-    obtain ⟨b₀,p,hu⟩ := branch (R := stable) (M := M) (N := N) hs hc (dest := 621) (g := none)
+    obtain ⟨b₀,p,hu⟩ := branch (R := stable) (M := M) (N := N) hs hc (dest := 622) (g := none)
       rfl rfl
     obtain ⟨b₁,q₁,h₁⟩ := straight (R := stable) (M := M) (N := N) hu hc hw 4 []
       ((joined base work X f.tail).drop 12) rfl
@@ -137,7 +137,7 @@ theorem Shape.Input.contract (h : σ.Input base w key draw work k heap f a)
       (joined base work X f.tail) rfl ⟨congrArg some (zero _),by live⟩
     have q := q₁.before (q₂.before (q₃.before (q₄.before (q₅.before (q₆.before
       (q₇.before q₈))))))
-    obtain ⟨c,r,hd⟩ := branch (R := stable) (M := M) (N := N) hb' hc (dest := 651) (g := none)
+    obtain ⟨c,r,hd⟩ := branch (R := stable) (M := M) (N := N) hb' hc (dest := 652) (g := none)
       rfl rfl
     obtain ⟨d,g,he⟩ := straight (R := stable) (M := M) (N := N) hd hc hw 4
       [u key.addr,u a.row] (tailStart .split a.row f.tail (joined base work X f.tail)) rfl

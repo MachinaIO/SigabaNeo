@@ -43,20 +43,20 @@ theorem lowerSite_code (σ : Shape) (base w : ℕ) :
 def upperCall (σ : Shape) : Call :=
   ⟨upperSite σ,σ.pc 1123,
     (fun i => if i = 6 then σ.reg 932 else if i = 7 then σ.reg 782 else σ.reg 743+6*i),
-    none,(some 57)⟩
+    none,(some (σ.reg 57))⟩
 
 /-- The call for the lower endpoint, whose words are registers 801 down to 796, 802 and 795. -/
 def lowerCall (σ : Shape) : Call :=
   ⟨lowerSite σ,σ.pc 2597,
     (fun i => if i = 6 then σ.reg 802 else if i = 7 then σ.reg 795 else σ.reg 801-i),
-    none,(some 57)⟩
+    none,(some (σ.reg 57))⟩
 
 theorem upperCall_listing (σ : Shape) (base w : ℕ) :
     (upperCall σ).Listing (σ.kernel base w).body := by
   cases σ <;>
   · refine ⟨by decide +kernel,trivial,?_,?_,⟨rfl,rfl⟩,
       upperSite_code _ base w,?_,rfl,⟨rfl,rfl⟩,rfl⟩
-    · first | exact (by decide : 57 < 933) | exact (by decide : 57 < 1001)
+    · first | exact (by decide : 57 < 933) | exact (by decide : 58 < 1002)
     · intro i hi
       interval_cases i <;> rfl
     · intro i hi
@@ -67,7 +67,7 @@ theorem lowerCall_listing (σ : Shape) (base w : ℕ) :
   cases σ <;>
   · refine ⟨by decide +kernel,trivial,?_,?_,⟨rfl,rfl⟩,
       lowerSite_code _ base w,?_,rfl,⟨rfl,rfl⟩,rfl⟩
-    · first | exact (by decide : 57 < 2294) | exact (by decide : 57 < 2362)
+    · first | exact (by decide : 57 < 2294) | exact (by decide : 58 < 2363)
     · intro i hi
       interval_cases i <;> rfl
     · intro i hi

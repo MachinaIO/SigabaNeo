@@ -1,5 +1,6 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Partial
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Fixed
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.RefillKernel
 
 /-!
 # The persistent registers across the two warp trees of decision_refill
@@ -66,9 +67,9 @@ theorem reg_words {a : Stage} (ha : a.saved = []) (ρ : Saved) (w : Fin 8)
     simp [Stage.input,Stage.pack,Warp.words,bank,hh,ha,liveAt,list,lower,upper,Function.comp_def]
 
 /-- The input and output stages of the 32-lane and eight-lane reductions. -/
-def partials := pair 52 33 34
-def subtotal := pair 154 148 152
-def totals := pair 170 162 163
-def result := pair 232 159 160
+def partials (σ : Shape) := pair (σ.pc 52) (σ.reg 33) (σ.reg 34)
+def subtotal (σ : Shape) := pair (σ.pc 154) (σ.reg 148) (σ.reg 152)
+def totals (σ : Shape) := pair (σ.pc 170) (σ.reg 162) (σ.reg 163)
+def result (σ : Shape) := pair (σ.pc 232) (σ.reg 159) (σ.reg 160)
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Refill

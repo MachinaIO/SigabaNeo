@@ -28,9 +28,9 @@ structure Rest where
   next : UInt64
   top : UInt64
 
-/-- The 64-bit registers of the split shape. Register 501 and register 557
+/-- The 64-bit registers of the split shape. Register 502 and register 558
 hold the unshifted pairs of the lowest and of the highest word. Registers
-502, 563, 566, 569, 572, 575 and 577 hold the shifted pairs of words zero
+503, 564, 567, 570, 573, 576 and 578 hold the shifted pairs of words zero
 to six. Registers 20 down to 13 keep the accumulator. -/
 structure Wide where
   low : UInt64
@@ -59,11 +59,11 @@ def incoming (σ : Shape) (x d : ℕ) (r : Rest) (c : Wide) : SymRegs :=
     [(4,1572864),(5,1572896),(6,r.first),(7,r.second),(8,r.third),(12,r.top),
       (13,c.kept 7),(14,c.kept 6),(15,c.kept 5),(16,c.kept 4),(17,c.kept 3),(18,c.kept 2),
       (19,c.kept 1),(20,c.kept 0),(21,r.next),(22,r.bottom),
-      (501,c.low),(502,c.word 0),(557,c.top),(563,c.word 1),(566,c.word 2),(569,c.word 3),
-      (572,c.word 4),(575,c.word 5),(577,c.word 6),
-      (665,u (Fixed.word d 0)),(668,u (Fixed.word d 1)),(671,u (Fixed.word d 2)),
-      (674,u (Fixed.word d 3)),(677,u (Fixed.word d 4)),(680,u (Fixed.word d 5)),
-      (683,u (Fixed.word d 6)),(688,u (Fixed.word d 7))]
+      (502,c.low),(503,c.word 0),(558,c.top),(564,c.word 1),(567,c.word 2),(570,c.word 3),
+      (573,c.word 4),(576,c.word 5),(578,c.word 6),
+      (666,u (Fixed.word d 0)),(669,u (Fixed.word d 1)),(672,u (Fixed.word d 2)),
+      (675,u (Fixed.word d 3)),(678,u (Fixed.word d 4)),(681,u (Fixed.word d 5)),
+      (684,u (Fixed.word d 6)),(689,u (Fixed.word d 7))]
 
 /-- Registers on arrival at instruction 933. Register 778 keeps the whole accumulator of
 word 6 and registers 740, 746, 752, 758, 764, 770 and 776 the zero-extended words of

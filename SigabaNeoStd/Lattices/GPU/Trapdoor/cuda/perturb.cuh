@@ -164,15 +164,16 @@ __global__ void decision_kernel(const Key *key, Proposal *draw, Work *work,
     Sum total{};
     if (!First && !threadIdx.x)
         for (int i = 0; i < 11; ++i) total.x[i] = work->sum[i];
-    constexpr unsigned count = First ? 2*components-1 : planes;
+    const unsigned count = First ? opaque<2*components-1>() : planes;
     for (unsigned j = 0; j < count; ++j) {
         i128 term = 0;
-        if (threadIdx.x < tiles) {
+        if (threadIdx.x < opaque<tiles>()) {
             auto a = work->partial[j][threadIdx.x];
             term = i128((u128(a[1]) << 64) | a[0]);
         }
         auto sum = sum_block(term, j != 0);
-        if (!threadIdx.x) add_term(total, sum, First ? 208-scale+j*scale : j*24);
+        if (!threadIdx.x)
+            add_term(total, sum, First ? int(opaque<208-scale>() + j*opaque<scale>()) : int(j*24));
     }
     if (!threadIdx.x && draw->status == (First ? ok : refine))
         decide(draw, work, key, coins, total, First ? 0 : round);

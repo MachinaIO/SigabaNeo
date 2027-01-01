@@ -92,6 +92,20 @@ constexpr size_t perturb_words = white_words + 3;
 constexpr size_t online_words = N * gadget_words;
 constexpr unsigned max_proposals = 128, max_refinements = 224;
 
+// A profile constant that the optimizer cannot fold. Every base other than
+// two then compiles to one instruction sequence in which only the immediate
+// of this move depends on the profile. Base two keeps the folded constant.
+template <uint32_t X>
+__device__ __forceinline__ uint32_t opaque() {
+    if constexpr (base == 2) {
+        return X;
+    } else {
+        uint32_t y;
+        asm("mov.u32 %0, %1;" : "=r"(y) : "n"(X));
+        return y;
+    }
+}
+
 enum Status : uint32_t {
     ok, exhausted, invalid_target, invalid_bound, retry, refine
 };

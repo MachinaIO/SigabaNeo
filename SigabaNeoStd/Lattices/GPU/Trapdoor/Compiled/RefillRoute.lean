@@ -122,7 +122,7 @@ theorem Shape.Input.filter (h : σ.Input base w key draw work k heap f a)
 
 theorem Shape.Input.route (h : σ.Input base w key draw work k heap f a)
     (hm : Intact σ base w key draw work k heap M) (hU : upper base X f a < 2^232)
-    (hs : Abs s 531 (arrived work X)) :
+    (hs : Abs s (σ.pc 531) (arrived work X)) :
     let P := σ.machine base w key draw work k heap
     ∃ z, Lane P headLane externalByte M (Arrays.image (lower base X) 256 a.coin.val 0 0 N)
       s z basics ∧ Abs z (if quick base X f a = none then (σ.pc 1122) else (σ.pc 4066))

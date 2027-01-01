@@ -49,14 +49,14 @@ theorem lowerInput (hs : Abs s (σ.pc 2597) (readyLower σ L v)) :
     apply hs.2.2
     interval_cases i <;> rfl
 
-theorem returnRegs {z : Thread} {ρ : SymRegs} {i j n : ℕ} (hs : Abs s i ρ)
+theorem returnRegs {z : Thread} {ρ : SymRegs} {i j n c : ℕ} (hs : Abs s i ρ)
     (safe : z.fault = false) (pc : z.pc = j)
-    (hρ : ρ.all (fun b => decide (b.1 < n ∧ b.1 ≠ 57)) = true)
-    (kept : ∀ {r : ℕ}, r < n → r ≠ 57 → z.regs r = s.regs r) :
+    (hρ : ρ.all (fun b => decide (b.1 < n ∧ b.1 ≠ c)) = true)
+    (kept : ∀ {r : ℕ}, r < n → r ≠ c → z.regs r = s.regs r) :
     Abs z j ρ := by
   refine ⟨safe,pc,fun r w e => ?_⟩
   obtain ⟨b,hb,rfl⟩ := look_mem e
-  have h : b.1 < n ∧ b.1 ≠ 57 := of_decide_eq_true ((List.all_eq_true.mp hρ) b hb)
+  have h : b.1 < n ∧ b.1 ≠ c := of_decide_eq_true ((List.all_eq_true.mp hρ) b hb)
   exact (kept h.1 h.2).trans (hs.2.2 _ w e)
 
 theorem region_free (i : ℕ) (l : Loc) (e : region i l) : ¬stable l := by
@@ -89,7 +89,8 @@ theorem runUpper (hs : Abs s (σ.pc 1122) (route σ base k X f a))
       (width := w) (key := key) (draw := draw) (work := work) (k := k) (heap := heap) (M := M)
     have regs : Abs b (σ.pc 1123) (lowerInputs σ (lower base X) (checkpoint σ base X (span f a))) :=
       hb.sub (Live.sub ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩)
-    have hz := returnRegs (n := σ.reg 933) regs hu.safe hu.line rfl (Arrays.lowKept out hu)
+    have hz := returnRegs (n := σ.reg 933) (c := σ.reg 57) regs hu.safe hu.line rfl
+      (Arrays.lowKept out hu)
     exact Single.seq (Block.Spec.inputs q stable_ext) (rest u hz)
       (fun l _ e => (Arrays.outside _ _ _ l e).symm) keep
 
@@ -111,7 +112,8 @@ theorem runLower (hs : Abs s (σ.pc 2597) (readyLower σ L v))
       (width := w) (key := key) (draw := draw) (work := work) (k := k) (heap := heap) (M := M)
     have regs : Abs s (σ.pc 2597) ((σ.reg 846,0)::addresses σ v) :=
       hs.sub (Live.sub ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩)
-    have hz := returnRegs (n := σ.reg 2294) regs hb.safe hb.line rfl (Arrays.highKept out hb)
+    have hz := returnRegs (n := σ.reg 2294) (c := σ.reg 57) regs hb.safe hb.line rfl
+      (Arrays.highKept out hb)
     exact Single.seq (Block.Spec.inputs q stable_ext) (rest b hz)
       (fun l _ e => (Arrays.outside _ _ _ l e).symm) keep
 

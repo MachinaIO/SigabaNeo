@@ -19,20 +19,20 @@ variable {σ : Shape} {base width : ℕ} {n : ℕ} {P : Machine (CTA n)} {c : Fi
 
 /-- The store predicate is reached directly on plane zero. For later
 planes the pre-store barrier waits for every read of the old snapshot. -/
-def Before (P : Machine (CTA n)) (c : Fin n) (R : WriteSet) (f : Files n)
+def Before (σ : Shape) (P : Machine (CTA n)) (c : Fin n) (R : WriteSet) (f : Files n)
     (M : Mem) (a : UInt64) (j x : ℕ) (v : ℕ → ℤ) :=
   ∀ w : Fin 8, ∃ g : Files n, Block.Spec P (warpOf c w) 1 R blank ⟨f,M⟩ ⟨g,M⟩ ∧
     ∀ t, warpOf c w t → ∃ b, Lane P t blank M M (g t) b blank ∧
-      Abs b 157 (waitingWords a j x v t.2.val)
+      Abs b (σ.pc 157) (waitingWords σ a j x v t.2.val)
 
-theorem Source.reuse (h : Source P c R f M a j x v)
+theorem Source.reuse (h : Source σ P c R f M a j x v)
     (dev : Device P (σ.kernel base width).body) (hj : j < 11) (ne : j ≠ 0) :
     ∃ g : Files n, Block.Spec P (blockOf c) 2 R blank ⟨f,M⟩ ⟨g,M⟩ ∧
-      Before P c blank g M a j x v := by
-  cases σ <;>
+      Before σ P c blank g M a j x v := by
+  shapes σ <;>
   · classical
     have run (w : Fin 8) : ∃ g : Files n, Block.Spec P (warpOf c w) 1 R blank ⟨f,M⟩ ⟨g,M⟩ ∧
-        ∀ t, warpOf c w t → Abs (g t) 156 (waitingWords a j x v t.2.val) := by
+        ∀ t, warpOf c w t → Abs (g t) (σ.pc 156) (waitingWords σ a j x v t.2.val) := by
       obtain ⟨u,pre,go⟩ := h.reduce dev hj w
       rw [beforeStore,ite_eq_right ne] at go
       let : Nonempty Thread := ⟨{}⟩
@@ -48,7 +48,7 @@ theorem Source.reuse (h : Source P c R f M a j x v)
       exact ⟨g,pre.overwrite (last.inputs (fun _ e => e.elim)) (fun _ _ _ => rfl),done⟩
     choose g exec ok using run
     let y : State (CTA n) := ⟨fun t => g (warpId t.2) t,M⟩
-    have done : At c y 156 (fun t => waitingWords a j x v t.2.val) :=
+    have done : At c y (σ.pc 156) (fun t => waitingWords σ a j x v t.2.val) :=
       fun t ht => ok _ t ⟨ht,rfl⟩
     have ready := done.cta dev.code rfl
     have all : Block.Spec P (blockOf c) 2 R blank ⟨f,M⟩ y := by
@@ -64,18 +64,18 @@ theorem Source.reuse (h : Source P c R f M a j x v)
     exact ⟨_,Segment.refl P (warpOf c w) (advance y),
       fun t ht => ⟨_,Lane.nil _,done.resume t ht.1⟩⟩
 
-theorem Before.publish (h : Before P c R f M a j x v)
+theorem Before.publish (h : Before σ P c R f M a j x v)
     (dev : Device P (σ.kernel base width).body) (free : ∀ l, area c l → ¬ R l)
     (snap : Snapshot c v N) :
     ∃ g : Files n, Block.Spec P (blockOf c) 2 R (area c) ⟨f,M⟩ ⟨g,N⟩ ∧
-      ∀ t, blockOf c t → Abs (g t) 162 (waiting a j x t.2.val) := by
-  cases σ <;>
+      ∀ t, blockOf c t → Abs (g t) (σ.pc 162) (waiting σ a j x t.2.val) := by
+  shapes σ <;>
   · classical
     have run (w : Fin 8) : ∃ g : Files n, Block.Spec P (warpOf c w) 1 R (slot c w) ⟨f,M⟩ ⟨g,N⟩ ∧
-        ∀ t, warpOf c w t → Abs (g t) 161 (waiting a j x t.2.val) := by
+        ∀ t, warpOf c w t → Abs (g t) (σ.pc 161) (waiting σ a j x t.2.val) := by
       obtain ⟨u,pre,go⟩ := h w
       have store : ∀ t, warpOf c w t → ∃ b, Lane P t blank M N (u t) b (share c t.2.val) ∧
-          Abs b 161 (waiting a j x t.2.val) := by
+          Abs b (σ.pc 161) (waiting σ a j x t.2.val) := by
         intro t ht
         obtain ⟨s,r,hs⟩ := go t ht
         obtain ⟨b,wr,hb⟩ := write (M := M) (dev.code t) (dev.window t) (dev.localTable ht.1)
@@ -98,7 +98,8 @@ theorem Before.publish (h : Before P c R f M a j x v)
           (fun _ e => e.elim)
     choose g exec ok using run
     let y : State (CTA n) := ⟨fun t => g (warpId t.2) t,N⟩
-    have done : At c y 161 (fun t => waiting a j x t.2.val) := fun t ht => ok _ t ⟨ht,rfl⟩
+    have done : At c y (σ.pc 161) (fun t => waiting σ a j x t.2.val) :=
+      fun t ht => ok _ t ⟨ht,rfl⟩
     have ready := done.cta dev.code rfl
     have all : Block.Spec P (blockOf c) 2 R (area c) ⟨f,M⟩ y := by
       refine blockWarps dev.geom (fun _ => R) (fun i => slot c i) (fun _ _ => id)
@@ -111,11 +112,11 @@ theorem Before.publish (h : Before P c R f M a j x v)
         exact congrArg (fun i => g i t) (Fin.ext ht.2.symm)
     exact ⟨(advance y).thread,all.blockSync dev.geom ready,done.resume⟩
 
-theorem Source.publish (h : Source P c R f M a j x v)
+theorem Source.publish (h : Source σ P c R f M a j x v)
     (dev : Device P (σ.kernel base width).body) (hj : j < 11)
     (free : j = 0 → ∀ l, area c l → ¬ R l) (snap : Snapshot c v N) :
     ∃ g : Files n, Block.Spec P (blockOf c) 2 R (area c) ⟨f,M⟩ ⟨g,N⟩ ∧
-      ∀ t, blockOf c t → Abs (g t) 162 (waiting a j x t.2.val) := by
+      ∀ t, blockOf c t → Abs (g t) (σ.pc 162) (waiting σ a j x t.2.val) := by
   by_cases hz : j = 0
   · subst j
     exact Before.publish (h.reduce dev hj) dev (free rfl) snap

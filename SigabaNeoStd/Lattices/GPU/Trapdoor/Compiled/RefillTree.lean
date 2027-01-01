@@ -15,20 +15,26 @@ set_option maxHeartbeats 3300000
 open PtxSym.Block.Warp
 
 theorem first (σ : Shape) (base n : ℕ) (a : UInt64) (j x : ℕ) (w : Fin 8) :
-    Tree (σ.kernel base n).body (bank (frame a j x) w) subtotal
-      [partials,
-       pair 75 56 61 (constants 40 41 43),
-       pair 95 80 84 (constants 40 41 43),
-       pair 115 103 107 (constants 40 41 43),
-       pair 134 125 129 (constants 40 41 43)] := by
+    Tree (σ.kernel base n).body (bank (frame a j x) w) (subtotal σ)
+      [partials σ,
+       pair (σ.pc 75) (σ.reg 56) (σ.reg 61)
+         (constants (σ.reg 40) (σ.reg 41) (σ.reg 43)),
+       pair (σ.pc 95) (σ.reg 80) (σ.reg 84)
+         (constants (σ.reg 40) (σ.reg 41) (σ.reg 43)),
+       pair (σ.pc 115) (σ.reg 103) (σ.reg 107)
+         (constants (σ.reg 40) (σ.reg 41) (σ.reg 43)),
+       pair (σ.pc 134) (σ.reg 125) (σ.reg 129)
+         (constants (σ.reg 40) (σ.reg 41) (σ.reg 43))] := by
   cases σ <;>
     exact ⟨ptx_tree_round,ptx_tree_round,ptx_tree_round,ptx_tree_round,ptx_tree_round,trivial⟩
 
 theorem second (σ : Shape) (base n : ℕ) (a : UInt64) (j x : ℕ) :
-    Tree (σ.kernel base n).body (bank (frame a j x) 0) result
-      [totals,
-       pair 193 182 186 (constants 166 167 169),
-       pair 212 204 208 (constants 166 167 169)] := by
+    Tree (σ.kernel base n).body (bank (frame a j x) 0) (result σ)
+      [totals σ,
+       pair (σ.pc 193) (σ.reg 182) (σ.reg 186)
+         (constants (σ.reg 166) (σ.reg 167) (σ.reg 169)),
+       pair (σ.pc 212) (σ.reg 204) (σ.reg 208)
+         (constants (σ.reg 166) (σ.reg 167) (σ.reg 169))] := by
   cases σ <;> exact ⟨ptx_tree_round,ptx_tree_round,ptx_tree_round,trivial⟩
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Refill

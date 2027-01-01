@@ -95,7 +95,7 @@ def tailStart (σ : Shape) (R x : ℕ) (ρ : SymRegs) : SymRegs :=
   (σ.reg 512,u R)::(σ.reg 500,u (Fixed.word x 0))::(σ.reg 501,u (Fixed.word x 1))::(σ.reg 502,u
       (Fixed.word x 2))::
     (σ.reg 503,u (Fixed.word x 3))::(σ.reg 504,u (Fixed.word x 4))::(σ.reg 505,u (Fixed.word x 5))::
-    (σ.reg 506,u (Fixed.word x 6))::(498,u (Fixed.word x 7))::ρ
+    (σ.reg 506,u (Fixed.word x 6))::(σ.reg 498,u (Fixed.word x 7))::ρ
 
 /-- The nine product words and the 64-bit carry above word seven on arrival at 663. -/
 def tailProduct (σ : Shape) (p : ℕ) (ρ : SymRegs) : SymRegs :=

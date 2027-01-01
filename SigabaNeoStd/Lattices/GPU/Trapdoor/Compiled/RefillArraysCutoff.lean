@@ -47,11 +47,11 @@ private theorem lowStoresBinary (hR : ∀ l, region lowWord l → ¬R l)
       exact hN i hi
 
 private theorem lowStoresSplit (hR : ∀ l, region lowWord l → ¬R l)
-    (safe : s.fault = false) (line : s.pc = 2640) (array : s.regs 7 = some lowAddr)
-    (vals : ∀ i < 6, s.regs (2344+i) = some (Fixed.word y i)) (hN : Holds lowWord y N) :
+    (safe : s.fault = false) (line : s.pc = 2641) (array : s.regs 7 = some lowAddr)
+    (vals : ∀ i < 6, s.regs (2345+i) = some (Fixed.word y i)) (hN : Holds lowWord y N) :
     ∃ z, Lane (Shape.split.machine radix width key draw work k heap) headLane R M N s z
         (region lowWord) ∧
-      Stored s z (2646) :=
+      Stored s z (2647) :=
   stores (v := Fixed.word y) Shape.split radix width key draw work k heap
       (lowListing Shape.split radix width) (by decide) hR safe line array
     vals fun i hi => by
@@ -82,11 +82,11 @@ private theorem highStoresBinary (hR : ∀ l, region highWord l → ¬R l)
       exact hN i hi
 
 private theorem highStoresSplit (hR : ∀ l, region highWord l → ¬R l)
-    (safe : s.fault = false) (line : s.pc = 4114) (array : s.regs 8 = some highAddr)
-    (vals : ∀ i < 6, s.regs (3705+i) = some (Fixed.word y i)) (hN : Holds highWord y N) :
+    (safe : s.fault = false) (line : s.pc = 4115) (array : s.regs 8 = some highAddr)
+    (vals : ∀ i < 6, s.regs (3706+i) = some (Fixed.word y i)) (hN : Holds highWord y N) :
     ∃ z, Lane (Shape.split.machine radix width key draw work k heap) headLane R M N s z
         (region highWord) ∧
-      Stored s z (4120) :=
+      Stored s z (4121) :=
   stores (v := Fixed.word y) Shape.split radix width key draw work k heap
       (highListing Shape.split radix width) (by decide) hR safe line array
     vals fun i hi => by
@@ -120,11 +120,11 @@ private theorem lowReturnSplit (hR : ∀ l, region lowWord l → ¬R l)
     (array : s.regs 7 = some lowAddr) (hN : Holds lowWord (Fixed.cutoff r bucket) N) :
     ∃ a, Lane (Shape.split.machine radix width key draw work k heap) headLane R M N z a
         (region lowWord) ∧
-      Stored z a (2646) := by
+      Stored z a (2647) := by
   obtain ⟨safe,line,frame,words⟩ := out
   exact lowStores hR safe line ((frame 7 (by decide) (by decide)).trans array)
-    (fun i hi => (congrArg z.regs (show 2344+i = (upperCall Shape.split).outReg i from
-      Nat.add_assoc 1001 1343 i)).trans (words i hi)) hN
+    (fun i hi => (congrArg z.regs (show 2345+i = (upperCall Shape.split).outReg i from
+      Nat.add_assoc 1002 1343 i)).trans (words i hi)) hN
 
 theorem lowReturn (hR : ∀ l, region lowWord l → ¬R l)
     (out : (upperCall σ).Output s r bucket z)
@@ -153,11 +153,11 @@ private theorem highReturnSplit (hR : ∀ l, region highWord l → ¬R l)
     (array : s.regs 8 = some highAddr) (hN : Holds highWord (Fixed.cutoff r bucket) N) :
     ∃ a, Lane (Shape.split.machine radix width key draw work k heap) headLane R M N z a
         (region highWord) ∧
-      Stored z a (4120) := by
+      Stored z a (4121) := by
   obtain ⟨safe,line,frame,words⟩ := out
   exact highStores hR safe line ((frame 8 (by decide) (by decide)).trans array)
-    (fun i hi => (congrArg z.regs (show 3705+i = (lowerCall Shape.split).outReg i from
-      Nat.add_assoc 2362 1343 i)).trans (words i hi)) hN
+    (fun i hi => (congrArg z.regs (show 3706+i = (lowerCall Shape.split).outReg i from
+      Nat.add_assoc 2363 1343 i)).trans (words i hi)) hN
 
 theorem highReturn (hR : ∀ l, region highWord l → ¬R l)
     (out : (lowerCall σ).Output s r bucket z)
@@ -176,13 +176,13 @@ private theorem lowKeptBinary (out : (upperCall Shape.binary).Output s r bucket 
   exact out.2.2.1 j hj fun e => ne (Option.some.inj e).symm
 
 private theorem lowKeptSplit (out : (upperCall Shape.split).Output s r bucket z) {a : Thread}
-    (h : Stored z a (2646)) {j : ℕ} (hj : j < 1001) (ne : j ≠ 57) : a.regs j = s.regs j := by
+    (h : Stored z a (2647)) {j : ℕ} (hj : j < 1002) (ne : j ≠ 58) : a.regs j = s.regs j := by
   rw [h.regs]
   exact out.2.2.1 j hj fun e => ne (Option.some.inj e).symm
 
 theorem lowKept (out : (upperCall σ).Output s r bucket z) {a : Thread}
-    (h : Stored z a (σ.pc 2578)) {j : ℕ} (hj : j < σ.reg 933) (ne : j ≠ 57) : a.regs j = s.regs j :=
-        by
+    (h : Stored z a (σ.pc 2578)) {j : ℕ} (hj : j < σ.reg 933) (ne : j ≠ σ.reg 57) :
+    a.regs j = s.regs j := by
   cases σ
   · apply lowKeptBinary <;> assumption
   · apply lowKeptSplit <;> assumption
@@ -193,13 +193,13 @@ private theorem highKeptBinary (out : (lowerCall Shape.binary).Output s r bucket
   exact out.2.2.1 j hj fun e => ne (Option.some.inj e).symm
 
 private theorem highKeptSplit (out : (lowerCall Shape.split).Output s r bucket z) {a : Thread}
-    (h : Stored z a (4120)) {j : ℕ} (hj : j < 2362) (ne : j ≠ 57) : a.regs j = s.regs j := by
+    (h : Stored z a (4121)) {j : ℕ} (hj : j < 2363) (ne : j ≠ 58) : a.regs j = s.regs j := by
   rw [h.regs]
   exact out.2.2.1 j hj fun e => ne (Option.some.inj e).symm
 
 theorem highKept (out : (lowerCall σ).Output s r bucket z) {a : Thread}
-    (h : Stored z a (σ.pc 4052)) {j : ℕ} (hj : j < σ.reg 2294) (ne : j ≠ 57) : a.regs j = s.regs j
-        := by
+    (h : Stored z a (σ.pc 4052)) {j : ℕ} (hj : j < σ.reg 2294) (ne : j ≠ σ.reg 57) :
+    a.regs j = s.regs j := by
   cases σ
   · apply highKeptBinary <;> assumption
   · apply highKeptSplit <;> assumption

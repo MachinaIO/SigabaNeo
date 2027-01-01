@@ -40,8 +40,8 @@ def extended (x : ℕ) (ρ : SymRegs) : SymRegs :=
 
 /-- The split shape shifts the lowest and the highest pair again. -/
 def shifted (base x : ℕ) (c : Wide) (ρ : SymRegs) : SymRegs :=
-  (878,shrw 64 c.top (u (Decision.shift base)))::(877,low32 (u (Fixed.word x 0)))::
-  (876,shrw 64 c.low (u (Decision.shift base)))::ρ
+  (879,shrw 64 c.top (u (Decision.shift base)))::(878,low32 (u (Fixed.word x 0)))::
+  (877,shrw 64 c.low (u (Decision.shift base)))::ρ
 
 /-- Registers on arrival at instruction 999. -/
 def bounded (σ : Shape) (x d : ℕ) (r : Rest) (c : Wide) : SymRegs :=
@@ -179,9 +179,9 @@ private theorem chainBinary (hx : 256 ≤ x) (hs : Abs s 963 (summed .binary x d
 /-- The borrow chain of the split shape. Its lowest word is the masked shifted pair
 and its highest word the low half of one. -/
 private theorem chainSplit (hf : c.Fits (Decision.shift base) x) (hx : 256 ≤ x)
-    (hs : Abs s 1036 (summed .split x d r c)) :
+    (hs : Abs s 1037 (summed .split x d r c)) :
     ∃ z, Lane (Shape.split.machine base w key draw work k heap) headLane blank M
-        (Stack.image (x-256) 256 m) s z Stack.low ∧ Abs z 1069 (bounded .split x d r c) := by
+        (Stack.image (x-256) 256 m) s z Stack.low ∧ Abs z 1070 (bounded .split x d r c) := by
   let P := Shape.split.machine base w key draw work k heap
   let N := Stack.image (x-256) 256 m
   let ρ := shifted base x c (summed .split x d r c)
@@ -212,37 +212,37 @@ private theorem chainSplit (hf : c.Fits (Decision.shift base) x) (hx : 256 ≤ x
         ⟨Stack.store (m := m) (y := 256) Shape.split base w key draw work k heap
           (show 0 < 16 by decide) first,
         congrArg some (congrArg low32 e₀),congrArg some e₀,rfl,congrArg some z₀,by live⟩))
-  obtain ⟨t₁,k₁,g₁⟩ := fill (R := blank) (M := M) (N := N) (dst := 880) (src := 879)
+  obtain ⟨t₁,k₁,g₁⟩ := fill (R := blank) (M := M) (N := N) (dst := 881) (src := 880)
     h₀ hc rfl rfl
   obtain ⟨s₁,l₁,h₁⟩ := Block.block (R := blank) (M := M) (N := N)
     g₁ hc hw 3 [] [Stack.field 1] ((borrows .split x ρ).drop 15) rfl (fun _ _ e => e.elim)
     ⟨put 1 (by decide),by live⟩
-  obtain ⟨t₂,k₂,g₂⟩ := fill (R := blank) (M := M) (N := N) (dst := 882) (src := 881)
+  obtain ⟨t₂,k₂,g₂⟩ := fill (R := blank) (M := M) (N := N) (dst := 883) (src := 882)
     h₁ hc rfl rfl
   obtain ⟨s₂,l₂,h₂⟩ := Block.block (R := blank) (M := M) (N := N)
     g₂ hc hw 3 [] [Stack.field 2] ((borrows .split x ρ).drop 12) rfl (fun _ _ e => e.elim)
     ⟨put 2 (by decide),by live⟩
-  obtain ⟨t₃,k₃,g₃⟩ := fill (R := blank) (M := M) (N := N) (dst := 884) (src := 883)
+  obtain ⟨t₃,k₃,g₃⟩ := fill (R := blank) (M := M) (N := N) (dst := 885) (src := 884)
     h₂ hc rfl rfl
   obtain ⟨s₃,l₃,h₃⟩ := Block.block (R := blank) (M := M) (N := N)
     g₃ hc hw 3 [] [Stack.field 3] ((borrows .split x ρ).drop 9) rfl (fun _ _ e => e.elim)
     ⟨put 3 (by decide),by live⟩
-  obtain ⟨t₄,k₄,g₄⟩ := fill (R := blank) (M := M) (N := N) (dst := 886) (src := 885)
+  obtain ⟨t₄,k₄,g₄⟩ := fill (R := blank) (M := M) (N := N) (dst := 887) (src := 886)
     h₃ hc rfl rfl
   obtain ⟨s₄,l₄,h₄⟩ := Block.block (R := blank) (M := M) (N := N)
     g₄ hc hw 3 [] [Stack.field 4] ((borrows .split x ρ).drop 6) rfl (fun _ _ e => e.elim)
     ⟨put 4 (by decide),by live⟩
-  obtain ⟨t₅,k₅,g₅⟩ := fill (R := blank) (M := M) (N := N) (dst := 888) (src := 887)
+  obtain ⟨t₅,k₅,g₅⟩ := fill (R := blank) (M := M) (N := N) (dst := 889) (src := 888)
     h₄ hc rfl rfl
   obtain ⟨s₅,l₅,h₅⟩ := Block.block (R := blank) (M := M) (N := N)
     g₅ hc hw 3 [] [Stack.field 5] ((borrows .split x ρ).drop 3) rfl (fun _ _ e => e.elim)
     ⟨put 5 (by decide),by live⟩
-  obtain ⟨t₆,k₆,g₆⟩ := fill (R := blank) (M := M) (N := N) (dst := 890) (src := 889)
+  obtain ⟨t₆,k₆,g₆⟩ := fill (R := blank) (M := M) (N := N) (dst := 891) (src := 890)
     h₅ hc rfl rfl
   obtain ⟨s₆,l₆,h₆⟩ := Block.block (R := blank) (M := M) (N := N)
     g₆ hc hw 3 [] [Stack.field 6] (borrows .split x ρ) rfl (fun _ _ e => e.elim)
     ⟨put 6 (by decide),by live⟩
-  obtain ⟨t₇,k₇,g₇⟩ := fill (R := blank) (M := M) (N := N) (dst := 892) (src := 891)
+  obtain ⟨t₇,k₇,g₇⟩ := fill (R := blank) (M := M) (N := N) (dst := 893) (src := 892)
     h₆ hc rfl rfl
   have top : low32 (shrw 64 c.top (u (Decision.shift base)) + ext (lowAcc x 6)) =
       u (Fixed.word (x-256) 7) := by

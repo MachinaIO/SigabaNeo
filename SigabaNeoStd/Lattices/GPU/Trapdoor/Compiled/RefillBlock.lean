@@ -28,14 +28,14 @@ variable {U : WriteSet} {F : Mem}
 
 /-- The leader runs the status check and any remaining comparisons. A call
 may clobber the carry, so the final registers depend on the path taken. -/
-def Dispatch (P : Machine Id) (work : Buffer) (f : Data) (U : WriteSet) (M F : Mem) :=
-  ∀ s, Abs s 525 (list (frame (u work.addr) 11 (f.acc 11)) 0) →
+def Dispatch (σ : Shape) (P : Machine Id) (work : Buffer) (f : Data) (U : WriteSet) (M F : Mem) :=
+  ∀ s, Abs s (σ.pc 525) (list (frame (u work.addr) 11 (f.acc 11)) 0) →
     Choice.Single P headLane externalByte M F s (finished P headLane) U
 
 theorem Shape.Input.finalLane (h : σ.Input base w key draw work k heap f a)
-    (post : Dispatch (σ.machine base w key draw work k heap) work f U M F) (t : Id)
+    (post : Dispatch σ (σ.machine base w key draw work k heap) work f U M F) (t : Id)
     {b : ℤ} (hb : t.2.val = 0 → b = Reduction.block (f.parts 10))
-    (hs : Abs s 232 (liveAt result b (frame (u work.addr) 10 (f.acc 10)) t.2.val)) :
+    (hs : Abs s (σ.pc 232) (liveAt (result σ) b (frame (u work.addr) 10 (f.acc 10)) t.2.val)) :
     let P := σ.machine base w key draw work k heap
     Choice.Single P t (Sum.leader externalByte t) M F s (finished P t) (Sum.leader U t) := by
   shapes σ <;>
@@ -47,13 +47,13 @@ theorem Shape.Input.finalLane (h : σ.Input base w key draw work k heap f a)
       subst t
       obtain ⟨z,path,hz⟩ := h.advance (R := externalByte) (M := M) (N := M)
         (t := headLane) (j := 10) (by decide) hb hs
-      change Abs z 524 (list (frame (u work.addr) 11 (f.acc 11)) 0) at hz
+      change Abs z (σ.pc 524) (list (frame (u work.addr) 11 (f.acc 11)) 0) at hz
       obtain ⟨b,r,ha⟩ := fall (R := externalByte) (M := M) (N := M)
         (p := 10) (dest := σ.pc 4110) hz (dev.code headLane) rfl rfl
       exact Choice.Single.before (path.before r) (post b ha)
     · obtain ⟨z,path,hz⟩ := h.advance (R := Sum.leader externalByte t) (M := M) (N := F)
         (t := t) (j := 10) (by decide) hb hs
-      change Abs z 524 (list (frame (u work.addr) 11 (f.acc 11)) t.2.val) at hz
+      change Abs z (σ.pc 524) (list (frame (u work.addr) 11 (f.acc 11)) t.2.val) at hz
       have test : look (list (frame (u work.addr) 11 (f.acc 11)) t.2.val) 10 = some 1 := by
         change some (if t.2.val = 0 then (0:UInt64) else 1) = _
         rw [ite_eq_right ht]
@@ -65,9 +65,10 @@ theorem Shape.Input.finalLane (h : σ.Input base w key draw work k heap f a)
 
 /-- The last exchange of a warp, followed by the independent lanes. -/
 theorem Shape.Input.retire (h : σ.Input base w key draw work k heap f a) {g : Files (1*1*1)}
-    (post : Dispatch (σ.machine base w key draw work k heap) work f U M F)
+    (post : Dispatch σ (σ.machine base w key draw work k heap) work f U M F)
     (snap : Snapshot 0 (f.parts 10) M)
-    (hs : ∀ t, blockOf zero t → Abs (g t) 162 (waiting (u work.addr) 10 (f.acc 10) t.2.val))
+    (hs : ∀ t, blockOf zero t →
+      Abs (g t) (σ.pc 162) (waiting σ (u work.addr) 10 (f.acc 10) t.2.val))
     (q : Fin 8) :
     let P := σ.machine base w key draw work k heap
     Choice.Run P (warpOf zero q) 1 (fun l => area 0 l ∨ assigned (Sum.leader externalByte) zero q l)
@@ -97,9 +98,10 @@ theorem Shape.Input.retire (h : σ.Input base w key draw work k heap f a) {g : F
   exact all
 
 theorem Shape.Input.finish (h : σ.Input base w key draw work k heap f a) {g : Files (1*1*1)}
-    (post : Dispatch (σ.machine base w key draw work k heap) work f U M F)
+    (post : Dispatch σ (σ.machine base w key draw work k heap) work f U M F)
     (snap : Snapshot 0 (f.parts 10) M)
-    (hs : ∀ t, blockOf zero t → Abs (g t) 162 (waiting (u work.addr) 10 (f.acc 10) t.2.val))
+    (hs : ∀ t, blockOf zero t →
+      Abs (g t) (σ.pc 162) (waiting σ (u work.addr) 10 (f.acc 10) t.2.val))
     (diff : ∀ l, U l → ¬area 0 l) :
     let P := σ.machine base w key draw work k heap
     Choice.Run P (blockOf zero) 2 (fun l => area 0 l ∨ externalByte l) U ⟨g,M⟩ F (finished P) := by
@@ -124,7 +126,7 @@ def start (σ : Shape) (base w : ℕ) (key draw work : Buffer) (k : ℕ) (heap :
   scratch f 10 (σ.machine base w key draw work k heap).init
 
 theorem Shape.Input.run (h : σ.Input base w key draw work k heap f a)
-    (post : Dispatch (σ.machine base w key draw work k heap) work f U
+    (post : Dispatch σ (σ.machine base w key draw work k heap) work f U
         (start σ base w key draw work k heap f) F)
     (free : ∀ l, U l → externalByte l)
     (snap : ∀ l, area 0 l → start σ base w key draw work k heap f l = F l) :

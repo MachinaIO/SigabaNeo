@@ -110,7 +110,7 @@ theorem arrays_same {l : Loc} (e : basics l) (lo hi : ℕ) :
 
 theorem Shape.Input.decide (h : σ.Input base w key draw work k heap f a)
     (hm : Intact σ base w key draw work k heap M) (hU : upper base X f a < 2^232)
-    (hs : Abs s 531 (arrived work X)) :
+    (hs : Abs s (σ.pc 531) (arrived work X)) :
     let P := σ.machine base w key draw work k heap
     Single P headLane externalByte M (report base w draw work k X f a) s (finished P headLane)
       (updated base w draw work k X f a) := by

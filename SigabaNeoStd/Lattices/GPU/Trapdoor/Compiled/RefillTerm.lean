@@ -56,8 +56,9 @@ def result (x : ℕ) (y : ℤ) (s i : ℕ) :=
     (AluOp.add 32).apply [Fixed.word x 10,narrow (right (subtotal x y s 9) 32)]]
   else narrow (subtotal x y s i)
 
-def input (x : ℕ) (y : ℤ) (j : ℕ) : File ℕ :=
-  [(159,lo y),(160,hi y),(11,j)] ++ (List.range 11).map (fun k => (22-k,Fixed.word x k))
+def input (σ : Shape) (x : ℕ) (y : ℤ) (j : ℕ) : File ℕ :=
+  [(σ.reg 159,lo y),(σ.reg 160,hi y),(11,j)] ++
+    (List.range 11).map (fun k => (22-k,Fixed.word x k))
 
 def output (x : ℕ) (y : ℤ) (j : ℕ) : File ℕ :=
   (List.range 11).map (fun k => (22-k,result x y (24*j) k))
@@ -65,7 +66,7 @@ def output (x : ℕ) (y : ℤ) (j : ℕ) : File ℕ :=
 def writes (r : Reg) : Bool := (12 ≤ r && r ≤ 22) || 31 < r
 
 def checked (σ : Shape) (base width : ℕ) (x : ℕ) (y : ℤ) (j : ℕ) :=
-  Forward (σ.kernel base width).body 233 521 writes (input x y j) (output x y j)
+  Forward (σ.kernel base width).body (σ.pc 233) (σ.pc 521) writes (input σ x y j) (output x y j)
 
 theorem all (σ : Shape) (base width : ℕ) (x : ℕ) (y : ℤ) (j : ℕ) (hj : j < 11) :
     checked σ base width x y j := by

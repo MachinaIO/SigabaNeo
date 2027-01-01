@@ -8,8 +8,9 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Immediate
 # The two compiled shapes of decision_refill and their layout constants
 
 Base two compares the eight accumulator words directly. Every other base
-first shifts the accumulator right by `Decision.shift`, which adds
-instructions and renumbers the later registers. Within one shape only
+loads the tile count as an opaque constant and first shifts the
+accumulator right by `Decision.shift`, which adds instructions and
+renumbers the later registers. Within one shape only
 the workspace offsets, the tile count and the shift amount depend on
 the profile.
 -/
@@ -56,11 +57,15 @@ macro "shapes " s:ident : tactic =>
     on_goal 1 => (let $s : Shape := Shape.binary)
     on_goal 2 => (let $s : Shape := Shape.split)))
 
+/-- Shift the numbers from `k` on by one, past an inserted instruction. -/
+@[simp] def bump (k n : ℕ) : ℕ := if n < k then n else n+1
+
 /-- Instruction numbers are written for base two. This gives the
-matching position of the other shape. -/
+matching position of the other shape. The loop head at 43 first loads
+the opaque tile count, which moves every later instruction by one. -/
 @[simp] def Shape.pc : Shape → ℕ → ℕ
   | .binary, n => n
-  | .split, n =>
+  | .split, n => bump 44 <|
     if n < 540 then n else if n < 544 then n+4 else if n < 546 then n+8
     else if n < 548 then n+11 else if n < 550 then n+14 else if n < 552 then n+17
     else if n < 554 then n+20 else if n < 556 then n+23 else if n < 560 then n+26
@@ -71,10 +76,11 @@ matching position of the other shape. -/
     else n+68
 
 /-- Register numbers are written for base two. This gives the register
-with the same role in the other shape. -/
+with the same role in the other shape. The opaque tile count takes
+register 32. -/
 @[simp] def Shape.reg : Shape → ℕ → ℕ
   | .binary, r => r
-  | .split, r =>
+  | .split, r => bump 32 <|
     if r < 499 then r else if r < 501 then r+4 else if r < 502 then r+8
     else if r < 503 then r+11 else if r < 504 then r+14 else if r < 505 then r+17
     else if r < 506 then r+20 else if r < 507 then r+23 else if r < 739 then r+71
@@ -111,6 +117,7 @@ private def request (base w : ℕ) (c : ℤ) : ℤ :=
   else c
 
 private def specialize (base w : ℕ) : PInstr → PInstr
+  | (g,.alu .mov d [.imm 124]) => (g,.alu .mov d [.imm (4*w)])
   | (g,.alu (.setp .gt 32 false) d [.reg r,.imm 123]) =>
     (g,.alu (.setp .gt 32 false) d [.reg r,.imm (4*w-1)])
   | (g,.alu (.mulWide 32 false) d [.reg r,.imm 1984]) =>

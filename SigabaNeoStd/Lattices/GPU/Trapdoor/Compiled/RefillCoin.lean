@@ -111,7 +111,7 @@ theorem Shape.Input.boundsCoin (h : σ.Input base w key draw work k heap f a)
 
 /-- The right array and all other scratch bytes may have arbitrary initial values. -/
 theorem Shape.Input.beginCoin (h : σ.Input base w key draw work k heap f a)
-    (hm : Intact σ base w key draw work k heap M) (hs : Abs s 531 (arrived work X)) :
+    (hm : Intact σ base w key draw work k heap M) (hs : Abs s (σ.pc 531) (arrived work X)) :
     let P := σ.machine base w key draw work k heap
     ∃ z, Lane P headLane externalByte M (Arrays.image (lower base X) 256 a.coin.val 0 0 N)
       s z basics ∧ Abs z (σ.pc 1014) (coinRegs σ base w work X f a) := by

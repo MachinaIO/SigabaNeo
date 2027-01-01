@@ -159,9 +159,9 @@ private theorem coinRunBinary (hR : ∀ l, Stack.field 7 l ∨ region coinWord l
       show r ≠ 829 by omega,show r ≠ 830 by omega,show r ≠ 831 by omega]
 
 private theorem coinRunSplit (hR : ∀ l, Stack.field 7 l ∨ region coinWord l → ¬R l)
-    (safe : s.fault = false) (line : s.pc = 1069)
+    (safe : s.fault = false) (line : s.pc = 1070)
     (frame : s.regs 4 = some base) (array : s.regs 6 = some coinAddr)
-    (top : s.regs (868) = some w)
+    (top : s.regs (869) = some w)
     (ptr : Load ((Shape.split.machine radix width key draw work k heap).env headLane) R M
         (.sp .param) 8 1048576
       (u p).toNat)
@@ -183,47 +183,47 @@ private theorem coinRunSplit (hR : ∀ l, Stack.field 7 l ∨ region coinWord l 
     Arrays.put (w := v) Shape.split radix width key draw work k heap ha h
   -- The pointer and its copy.
   have h := Prefix.start (P := P) (t := headLane) (R := R) (M := M) (N := N) hc safe line
-  replace h := h.load (r := 894) rfl ptr rfl
-  replace h := h.mov (r := 895) rfl (u p).toNat (by simp [TState.val,TState.set,TState.adv])
+  replace h := h.load (r := 895) rfl ptr rfl
+  replace h := h.mov (r := 896) rfl (u p).toNat (by simp [TState.val,TState.set,TState.adv])
   -- Word 7 of the lower endpoint.
   have st := Lane.store (R := R) (M := M) (N := N) (addr := base+4*7) (v := w) h.safe
     (h.next rfl)
     (by
-      simp only [TState.val,TState.set,TState.adv,ite_eq_right (show ¬(4:ℕ) = 895 by decide),
-        ite_eq_right (show ¬(4:ℕ) = 894 by decide),frame]
+      simp only [TState.val,TState.set,TState.adv,ite_eq_right (show ¬(4:ℕ) = 896 by decide),
+        ite_eq_right (show ¬(4:ℕ) = 895 by decide),frame]
       exact congrArg some (offset (x := base) (n := 28) (by decide)))
     (by simp [TState.val,TState.set,TState.adv,top]) (put 7 w (by decide) last)
   have l₁ := h.path.before st
   -- The three words of the coin.
   have g := Prefix.start (P := P) (t := headLane) (R := R) (M := M) (N := N) hc
-    (s := ((s.set 894 (u p).toNat).adv.set 895 (u p).toNat).adv.adv) h.safe
+    (s := ((s.set 895 (u p).toNat).adv.set 896 (u p).toNat).adv.adv) h.safe
     (congrArg (·+1) h.line)
-  replace g := g.load (r := 896) rfl (tape 2 (by decide))
+  replace g := g.load (r := 897) rfl (tape 2 (by decide))
     (by simp only [TState.val,TState.set,TState.adv,ite_eq_left];
         exact congrArg some (address p 16 (by decide)))
-  replace g := g.alu (r := 897) rfl [c 2,32] (c 2 / 2^32) rfl
+  replace g := g.alu (r := 898) rfl [c 2,32] (c 2 / 2^32) rfl
     (by simp [TState.val,TState.set,TState.adv]) rfl (shift (small 2 (by decide)))
-  replace g := g.load (r := 898) rfl (tape 1 (by decide))
+  replace g := g.load (r := 899) rfl (tape 1 (by decide))
     (by simp only [TState.val,TState.set,TState.adv,ite_eq_left,
-          ite_eq_right (show ¬(895:ℕ) = 897 by decide),
-          ite_eq_right (show ¬(895:ℕ) = 896 by decide)];
+          ite_eq_right (show ¬(896:ℕ) = 898 by decide),
+          ite_eq_right (show ¬(896:ℕ) = 897 by decide)];
         exact congrArg some (address p 8 (by decide)))
-  replace g := g.alu (r := 899) rfl [c 1,32] (c 1 / 2^32) rfl
+  replace g := g.alu (r := 900) rfl [c 1,32] (c 1 / 2^32) rfl
     (by simp [TState.val,TState.set,TState.adv]) rfl (shift (small 1 (by decide)))
-  replace g := g.load (r := 900) rfl (tape 0 (by decide))
+  replace g := g.load (r := 901) rfl (tape 0 (by decide))
     (by simp only [TState.val,TState.set,TState.adv,ite_eq_left,
-          ite_eq_right (show ¬(895:ℕ) = 897 by decide),
-          ite_eq_right (show ¬(895:ℕ) = 896 by decide),
-          ite_eq_right (show ¬(895:ℕ) = 898 by decide),
-          ite_eq_right (show ¬(895:ℕ) = 899 by decide)];
+          ite_eq_right (show ¬(896:ℕ) = 898 by decide),
+          ite_eq_right (show ¬(896:ℕ) = 897 by decide),
+          ite_eq_right (show ¬(896:ℕ) = 899 by decide),
+          ite_eq_right (show ¬(896:ℕ) = 900 by decide)];
         exact congrArg some (address p 0 (by decide)))
-  replace g := g.alu (r := 901) rfl [c 0,32] (c 0 / 2^32) rfl
+  replace g := g.alu (r := 902) rfl [c 0,32] (c 0 / 2^32) rfl
     (by simp [TState.val,TState.set,TState.adv]) rfl (shift (small 0 (by decide)))
   have l₂ := l₁.after g.path fun l e => hR l (.inl e)
   -- The six halves.
   obtain ⟨z,l₃,sz,pz,rz⟩ := stores (M := M) (N := N) (v := half c) Shape.split radix width key draw
       work k heap
-    (pc := 1078) (ptr := 6) (reg := 896) (a := coinWord)
+    (pc := 1079) (ptr := 6) (reg := 897) (a := coinWord)
     (fun i hi => by interval_cases i <;> rfl) (by decide) (fun l e => hR l (.inr e))
     g.safe g.line (by simp [TState.set,TState.adv,array];rfl)
     (fun i hi => by interval_cases i <;> simp [TState.set,TState.adv,half]) cell
@@ -236,9 +236,9 @@ private theorem coinRunSplit (hR : ∀ l, Stack.field 7 l ∨ region coinWord l 
   · intro r hr
     simp [Shape.reg] at hr
     rw [rz]
-    simp [TState.set,TState.adv,show r ≠ 894 by omega,show r ≠ 895 by omega,
-      show r ≠ 896 by omega,show r ≠ 897 by omega,show r ≠ 898 by omega,
-      show r ≠ 899 by omega,show r ≠ 900 by omega,show r ≠ 901 by omega]
+    simp [TState.set,TState.adv,show r ≠ 895 by omega,show r ≠ 896 by omega,
+      show r ≠ 897 by omega,show r ≠ 898 by omega,show r ≠ 899 by omega,
+      show r ≠ 900 by omega,show r ≠ 901 by omega,show r ≠ 902 by omega]
 
 theorem coinRun (hR : ∀ l, Stack.field 7 l ∨ region coinWord l → ¬R l)
     (safe : s.fault = false) (line : s.pc = σ.pc 999)
@@ -316,12 +316,12 @@ private theorem Loaded_absBinary {z : Thread} (h : Loaded Shape.binary p c s z)
 
 private theorem Loaded_absSplit {z : Thread} (h : Loaded Shape.split p c s z)
     (small : ∀ i < 3, c i < 2^64)
-    (hρ : ∀ b ∈ ρ, b.1 < 894) (hs : Abs s (1069) ρ) :
-    Abs z (1084) (loaded Shape.split p c ρ) := by
+    (hρ : ∀ b ∈ ρ, b.1 < 895) (hs : Abs s (1070) ρ) :
+    Abs z (1085) (loaded Shape.split p c ρ) := by
   have fit (i : ℕ) (hi : i < 3) (n : ℕ) : (u (c i / 2^n)).toNat = c i / 2^n :=
     toNat_ofNat_lt ((Nat.div_le_self _ _).trans_lt (small i hi))
   have word (i j n : ℕ) (hi : i < 6) (hj : j < 3) (e : half c i = c j / 2^n) :
-      z.regs (896+i) = some (u (c j / 2^n)).toNat := by
+      z.regs (897+i) = some (u (c j / 2^n)).toNat := by
     rw [fit j hj,← e]
     exact h.words i hi
   have whole (i : ℕ) (hi : i < 3) : c i / 2^0 = c i := Nat.div_one _

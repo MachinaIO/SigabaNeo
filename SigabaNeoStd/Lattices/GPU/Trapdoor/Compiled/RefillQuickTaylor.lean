@@ -70,7 +70,7 @@ theorem low {c : ℕ} (hρ : ∀ a ∈ ρ, a.1 < (σ.reg 832)) : ∀ a ∈ (σ.r
     := by
   intro a ha
   rcases List.mem_cons.mp ha with rfl | ha
-  · cases σ <;> first | exact (by decide : (830:ℕ) < 832) | exact (by decide : (900:ℕ) < 902)
+  · cases σ <;> first | exact (by decide : (830:ℕ) < 832) | exact (by decide : (901:ℕ) < 903)
   · exact hρ a ha
 
 /-- Registers that every path of the filter keeps: the cleared outcome, the two

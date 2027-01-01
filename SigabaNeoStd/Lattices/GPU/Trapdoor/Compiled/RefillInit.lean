@@ -110,11 +110,11 @@ zero-extended words two and three, their pair and its shifted value. -/
 def waitingTail (σ : Shape) (base : ℕ) (work : Buffer) (X : ℕ) : SymRegs :=
   match σ with
   | .binary => (499,0)::arrived work X
-  | .split => (503,0)::(502,Pair.cut (Pair.pair X 2) (Decision.shift base))::
-      (501,Pair.pair X 2)::(500,Pair.half X 2)::(499,Pair.half X 3)::arrived work X
+  | .split => (504,0)::(503,Pair.cut (Pair.pair X 2) (Decision.shift base))::
+      (502,Pair.pair X 2)::(501,Pair.half X 2)::(500,Pair.half X 3)::arrived work X
 
 theorem Shape.Input.initStack (h : σ.Input base w key draw work k heap f a)
-    (hm : Intact σ base w key draw work k heap M) (hs : Abs s 531 (arrived work X)) :
+    (hm : Intact σ base w key draw work k heap M) (hs : Abs s (σ.pc 531) (arrived work X)) :
     let P := σ.machine base w key draw work k heap
     ∃ z, Lane P headLane stable M (image (firstWord base X) 0 M) s z left ∧
       Abs z (σ.pc 543) (waitingTail σ base work X) := by

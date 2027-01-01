@@ -31,7 +31,7 @@ def readTail (σ : Shape) (base : ℕ) (work : Buffer) (X y : ℕ) :=
   (σ.reg 504,u (Fixed.word y 4))::
   (σ.reg 505,u (Fixed.word y 5))::
   (σ.reg 506,u (Fixed.word y 6))::
-  (498,u (Fixed.word y 7))::waitingTail σ base work X
+  (σ.reg 498,u (Fixed.word y 7))::waitingTail σ base work X
 
 theorem other_left {l : Loc} (h : written other l) : left l := by
   obtain ⟨i,_,hi,e⟩ := (writes_other _).mp h
@@ -122,7 +122,7 @@ theorem first_retained (base X : ℕ) (m : Mem) (l : Loc) (h : left l)
   rfl
 
 theorem Shape.Input.readSaved (h : σ.Input base w key draw work k heap f a)
-    (hm : Intact σ base w key draw work k heap M) (hs : Abs s 531 (arrived work X)) :
+    (hm : Intact σ base w key draw work k heap M) (hs : Abs s (σ.pc 531) (arrived work X)) :
     let P := σ.machine base w key draw work k heap
     ∃ z, Lane P headLane stable M (image (operand base X) 0 M) s z left ∧
       Abs z (σ.pc 558) (readTail σ base work X f.tail) := by
