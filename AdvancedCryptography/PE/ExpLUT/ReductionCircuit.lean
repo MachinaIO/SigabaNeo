@@ -1,7 +1,8 @@
 import PE.ExpLUT.ReductionOwn
-import PE.ExpLUT.Game
+import PE.Utils.Game.AttributeHiding
 import SigabaNeoStd.Circuit.OracleXf.Basic
 import SigabaNeoStd.Circuit.OracleXf.VarPrefix
+import SigabaNeoStd.Circuit.Ports
 import SigabaNeoStd.Circuit.Run
 
 /-!
@@ -51,6 +52,8 @@ regions, as `Program.wordIn` does (`PortWrite`, `LenRegion`).
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red
+
+open AdvancedCryptography.PE.Game
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Dim Arch
 
@@ -151,11 +154,7 @@ def ownBuffers (C : Consts) : List Buffer :=
 
 /-! ### Operations -/
 
-def oQR : Op := ⟨SigabaNeo.Circuit.Ops.QueryRead, tmQR⟩
-def oPW : Op := ⟨SigabaNeo.Circuit.Ops.PortWrite, tmPW⟩
-def oLR : Op := ⟨SigabaNeo.Circuit.Ops.LenRegion, tmLR⟩
-def oConst : Op := ⟨SigabaNeo.Circuit.Ops.Const, tmConst⟩
-def oAndNot : Op := ⟨SigabaNeo.Circuit.Ops.AndNot, tmAndNot⟩
+export SigabaNeo.Circuit.Ports (oQR oPW oLR oConst oAndNot)
 
 /-! ### The handler subcircuit -/
 

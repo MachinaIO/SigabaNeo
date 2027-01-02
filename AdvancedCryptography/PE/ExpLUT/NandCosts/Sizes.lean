@@ -16,7 +16,6 @@ open Block
 
 structure Sizes (k : ℕ) (e : WiringEnv) : Prop where
   positive : 0 < e "K"
-  box : e "bxB" ≤ e "K"
   eta : e "eta" = 16
   width : 2 ^ e "b" = e "W"
   enc : ∀ m, m = e "Lmpk" ∨ m = e "Lx" ∨ m = 1 → m + 1 ≤ e "Ein"
@@ -32,7 +31,7 @@ structure Sizes (k : ℕ) (e : WiringEnv) : Prop where
     Cost.table (e "Lt") (e "Wl") (e "b") (e "W") (k - 1)
 
 theorem sizes {s k : ℕ} (hs : 0 < s) (hk : 0 < k) : Sizes k (envG s k) := by
-  refine ⟨positive_k s k, box_le_k s k, env_eta s k, (env_W s k).symm,
+  refine ⟨positive_k s k, env_eta s k, (env_W s k).symm,
     ?_, ?_, ?_, ?_, ?_, ?_, lt_two_pow_Wl s k _ (by omega), Kin_lt s k, Din_lt s k, ?_⟩
   · intro m hm
     rw [env_Ein]

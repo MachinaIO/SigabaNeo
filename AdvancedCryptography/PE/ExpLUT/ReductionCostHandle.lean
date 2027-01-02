@@ -12,6 +12,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Cost
 
+open SigabaNeo.Circuit.Polynomial
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Circuit.OracleXf.Cost
 open SigabaNeo.Program
 

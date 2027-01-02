@@ -1,3 +1,4 @@
+import SigabaNeoStd.Circuit.RingOps.Run
 import PE.ExpLUT.ReductionKeySimWords
 
 /-!
@@ -15,43 +16,11 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Sim
 
+open SigabaNeo.Encode
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
-
-/-! ### Rotating blocks of ring elements -/
-
-/-- Pull back a position along the block rotation, preserving its offset within the block. -/
-def rotEntry {α : Type*} (W d e : ℕ) (f : ℕ → α) (p : ℕ) : α :=
-  f (((p / d + W - e % W) % W) * d + p % d)
-
-theorem rotEntry_at {α : Type*} {W d e i r : ℕ} {f : ℕ → α} (hr : r < d) :
-    rotEntry W d e f (i * d + r) = f (((i + W - e % W) % W) * d + r) := by
-  have hd : (i * d + r) / d = i := by
-    rw [Nat.add_comm, Nat.add_mul_div_right _ _ (by omega : 0 < d), Nat.div_eq_of_lt hr,
-      Nat.zero_add]
-  rw [rotEntry, hd, Nat.mul_add_mod_of_lt hr]
-
-theorem meaning_rot_many {N K : ℕ} (cs : List Bool) (W d e : ℕ) (f : ℕ → RR N K) :
-    RotBlocks.meaning [W, d * N, K, e, 0] [rlist N K (W * d) f] cs =
-      [rlist N K (W * d) (rotEntry W d e f)] := by
-  have hl : (rlist N K (W * d) f).length = W * (d * N) := by
-    rw [length_rlistE, Nat.mul_assoc]
-  change [(List.range W).flatMap fun i ↦
-    (((fit (W * (d * N)) (rlist N K (W * d) f)).drop
-      ((i + W - e % W) % W * (d * N))).take (d * N)).map (· % 2 ^ K)] = _
-  rw [fit_of_length hl]
-  congr 1
-  conv_rhs => rw [rlist, range_mul, List.flatMap_assoc]
-  refine List.flatMap_congr fun i hi ↦ ?_
-  have hW : 0 < W := Nat.zero_lt_of_lt (List.mem_range.mp hi)
-  have hb := le_blk (n := d) (Nat.mod_lt (i + W - e % W) hW)
-  rw [List.flatMap_map, ← Nat.mul_assoc, take_drop_rlist f hb]
-  have hm (g : ℕ → RR N K) : (rlist N K d g).map (· % 2 ^ K) = rlist N K d g :=
-    (List.map_congr_left (g := id) fun x hx ↦
-      Nat.mod_eq_of_lt (rlist_lt_sf N K d g x hx)).trans (List.map_id _)
-  rw [hm]
-  exact EncRun.rlist_congr (g := fun r ↦ rotEntry W d e f (i * d + r))
-    fun _ hr ↦ (rotEntry_at hr).symm
 
 section Step
 
@@ -75,7 +44,7 @@ theorem stepRot {d t ox oo : ℕ} {sd : Size} {ix io : Index}
     ?_ (hi k) hx (ho k) hb
   intro cs
   rw [hps]
-  exact meaning_rot_many cs (2 ^ C.D.b) d (2 ^ t) (fun p ↦ σ .Rr (ox + p))
+  exact meaning_RotBlocks_many cs (2 ^ C.D.b) d (2 ^ t) 0 (fun p ↦ σ .Rr (ox + p))
 
 end Step
 
@@ -102,13 +71,13 @@ theorem perm_inv (e : ℕ) (i : RowId D) :
   rfl
 
 theorem perm_beta_index (i : RowId D) (w : Wb D) (c : Column D) :
-    lIdx D (.inl (i, w)) * C2 D + cIdx c = i.val * permBeta D + (w.val * C2 D + cIdx c) := by
+    lIdx D (.inl (i, w)) * C2 D + colIdx c = i.val * permBeta D + (w.val * C2 D + colIdx c) := by
   simp only [lIdx, permBeta]
   ring
 
 theorem perm_eta_index (i : RowId D) (k : Jh D) (x c : Column D) :
-    lIdx D (.inr (i, k, x)) * C2 D + cIdx c =
-      permOffset D + (i.val * permEta D + ((jI D k * C2 D + cIdx x) * C2 D + cIdx c)) := by
+    lIdx D (.inr (i, k, x)) * C2 D + colIdx c =
+      permOffset D + (i.val * permEta D + ((jIdx k * C2 D + colIdx x) * C2 D + colIdx c)) := by
   simp only [lIdx, permOffset, permBeta, permEta]
   ring
 
@@ -118,18 +87,18 @@ theorem perm_entries {f g : ℕ → Rg D} {o : ℕ} {R : RMat D} (hR : SimAt D f
         (rotEntry (2 ^ D.b) (permBeta D) e (fun p ↦ f (o + p))))
       (permOffset D) (2 ^ D.b * permEta D)
       (rotEntry (2 ^ D.b) (permEta D) e (fun p ↦ f (o + permOffset D + p)))
-      (lIdx D l * C2 D + cIdx c) = R ((rotCEquiv (S := setting D) e).symm l) c := by
+      (lIdx D l * C2 D + colIdx c) = R ((rotCEquiv (S := setting D) e).symm l) c := by
   rcases l with ⟨i, w⟩ | ⟨i, k, x⟩
-  · have hr : w.val * C2 D + cIdx c < permBeta D := lt_blk w.isLt (c_lt c)
-    have hb : i.val * permBeta D + (w.val * C2 D + cIdx c) < permOffset D :=
-      lt_blk (show i.val < 2 ^ D.b from i.isLt) hr
-    rw [perm_beta_index, upd_lt hb, upd0 hb, rotEntry_at hr, perm_inv]
+  · have hr : w.val * C2 D + colIdx c < permBeta D := mul_add_lt_mul w.isLt (c_lt c)
+    have hb : i.val * permBeta D + (w.val * C2 D + colIdx c) < permOffset D :=
+      mul_add_lt_mul (show i.val < 2 ^ D.b from i.isLt) hr
+    rw [perm_beta_index, upd_lt hb, upd_all _ _ _ hb, rotEntry_at hr, perm_inv]
     rw [← perm_beta_index]
     exact hR (.inl ((rotEquiv (S := setting D) e).symm i, w)) c
-  · have hr : (jI D k * C2 D + cIdx x) * C2 D + cIdx c < permEta D :=
-      lt_blk (lt_blk (jI_lt k) (c_lt x)) (c_lt c)
-    have hb := lt_blk (show i.val < 2 ^ D.b from i.isLt) hr
-    rw [perm_eta_index, upd_mid hb, rotEntry_at hr, perm_inv, Nat.add_assoc o, ← perm_eta_index]
+  · have hr : (jIdx k * C2 D + colIdx x) * C2 D + colIdx c < permEta D :=
+      mul_add_lt_mul (mul_add_lt_mul (jIdx_lt k) (c_lt x)) (c_lt c)
+    have hb := mul_add_lt_mul (show i.val < 2 ^ D.b from i.isLt) hr
+    rw [perm_eta_index, upd_in _ _ hb, rotEntry_at hr, perm_inv, Nat.add_assoc o, ← perm_eta_index]
     exact hR (.inr ((rotEquiv (S := setting D) e).symm i, k, x)) c
 
 /-- The two rotations followed by the entrywise automorphism implement `simPerm`. -/
@@ -139,7 +108,7 @@ theorem seqPerm {C : Consts} {F₀ : String → List ℕ} {env : String → ℕ}
     Seq C F₀ env (permSeg C) σ (fun τ ↦ Frame σ τ [.Rp] ∧ SimAt C.D (τ .Rp) 0
       (simPerm (2 ^ t) R)) := by
   have hjW := hj'.trans_le (Nat.pow_le_pow_right (by decide) htb.le)
-  have hb := le_blk (n := nR C.D) hjW
+  have hb := mul_add_le_mul (n := nR C.D) hjW
   have hl := perm_length C.D
   unfold permSeg
   refine Seq.step (stepRot (d := permBeta C.D) (ox := j * nR C.D) (oo := 0) ht
@@ -163,8 +132,8 @@ theorem seqPerm {C : Consts} {F₀ : String → List ℕ} {env : String → ℕ}
     (by intro; rw [Nat.zero_mul]; rfl) (by rw [Nat.zero_add]; exact le_rfl) le_rfl)
     (Seq.nil ⟨((Frame.refl.put (by decide)).put (by decide)).put (by decide), ?_⟩)
   intro l c
-  have hlt : lIdx C.D l * C2 C.D + cIdx c < nR C.D := lt_blk (lIdx_lt l) (c_lt c)
-  rw [write_eq, upd_mid hlt, Nat.zero_add, write_eq, write_eq, write_ne (by decide)]
+  have hlt : lIdx C.D l * C2 C.D + colIdx c < nR C.D := mul_add_lt_mul (lIdx_lt l) (c_lt c)
+  rw [write_eq, upd_in _ _ hlt, Nat.zero_add, write_eq, write_eq, write_ne (by decide)]
   exact congrArg ((setting C.D).E.σ ((setting C.D).idx (2 ^ t)))
     (perm_entries (g := σ .Rp) hR (2 ^ t) l c)
 

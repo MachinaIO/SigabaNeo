@@ -81,9 +81,14 @@ This package uses the [predicate-encryption primitive](../SigabaNeoStd/Primitive
 from Std. It contains the problem
 [`GrowingBranchingPE`](PE/GrowingBranchingPE.lean) and the [ExpLUT submission](PE/ExpLUT.lean).
 
-The [ExpLUT implementation](PE/ExpLUT/) includes its own [machines](PE/ExpLUT/Impl/)
-and uses the shared [circuit transformations](../SigabaNeoStd/Circuit/OracleXf/) and
-[operations](../SigabaNeoStd/Circuit/Ops.lean) from Std.
+The [ExpLUT implementation](PE/ExpLUT/) defines the table parser, parameter
+schedule and [reduction machines](PE/ExpLUT/Impl/). It imports
+[word operations](../SigabaNeoStd/Circuit/Ops/), [ring operations](../SigabaNeoStd/Circuit/RingOps/),
+[tape programs](../SigabaNeoStd/Machines/ComponentMachine/) and
+[execution lemmas](../SigabaNeoStd/Circuit/Run/) from Std.
+The [ExpLUT word layout](PE/ExpLUT/RunLayout.lean) gives key generation,
+encryption, decryption and the reduction a shared definition of the column
+indices and offsets in the public key, ciphertext and secret key.
 
 The [ExpLUT construction](PE/ExpLUT/Paper.lean) derives the parameter schedule and gives
 typed calculations for setup, encryption, key generation, decryption and simulation.
@@ -127,19 +132,31 @@ chosen by the submission. It sets no local hardness rate for either assumption.
   message encoding `encMsg`; [`LayeredProgram`](PE/Utils/BranchingProgram/Layered.lean).
 * [`PE.Utils.Game`](PE/Utils/Game): the attribute-hiding experiment with an abstract challenger
   secret (`Generic`), eager setup, coins, one setup and stopping at the first bad query.
+  [Attribute hiding](PE/Utils/Game/AttributeHiding.lean) and
+  [correctness](PE/Utils/Game/Correctness.lean) relate the primitive's games to
+  arbitrary predicate-encryption implementations without oracles.
 
 ### ExpLUT
 
 The [`explut` circuit](PE/ExpLUT/Circuit.lean) supplies `setup`, `enc`, `keyGen`, deterministic
 `dec` and the simulator `Sim`. It uses no external oracle and sets `Sw` to `Growing.width`.
-The [run specifications](PE/ExpLUT/Spec.lean) describe the samplers and the single
-attempt at box rejection during key generation. The simulator samples a ciphertext
+The [run specifications](PE/ExpLUT/Spec.lean) describe the samplers. Key generation draws a finite Gaussian
+perturbation on all coordinates and corrects the syndrome with the gadget trapdoor.
+[The distribution proof](PE/ExpLUT/MP12/Finite.lean) applies the
+[finite MP12 sampler theorem](../SigabaNeoStd/Lattices/Trapdoor/MP12/FiniteRing.lean)
+to both the real and simulated trapdoor. The simulator samples a ciphertext
 independently of its input using the circuit's ring sampler.
 The [umbrella module](AdvancedCryptography.lean) imports [`PE.ExpLUT`](PE/ExpLUT.lean).
+The separately built [GPU certificate](PE/ExpLUT/GPU.lean) proves the same
+interaction for all five algorithms and every index. See the [runtime and
+execution model](../docs/GPU.md#explut-on-runtime-ptx) for its scope and resource requirements.
 
-- [Correctness](PE/ExpLUT/Correct.lean) has no hardness premise. The error analysis counts
-  a rejected key proposal as a failure.
-- [Weak attribute hiding](PE/ExpLUT/Hiding.lean) uses only circular Ring-LWE at
+- [Correctness](PE/ExpLUT/Correct.lean) has no hardness premise. Every key in the
+  support satisfies the key equation and coefficient bound, including when a scalar
+  sampler exhausts its tape and returns zero. The [decryption failure probability](PE/ExpLUT/CorrectLaws.lean)
+  is zero. The [security reduction](PE/ExpLUT/MP12/KeySplit.lean) charges the
+  statistical error of key sampling for each query.
+- [Weak attribute hiding](PE/ExpLUT/MP12/Hiding.lean) uses only circular Ring-LWE at
   [`Regime.regime Sw`](PE/ExpLUT/Regime.lean), size `κ` and strength
   `growth(2 ^ (32 * κ))`. The [reduction circuit](PE/ExpLUT/Efficient.lean) simulates
   the experiment with the adversary's key and challenge queries.

@@ -1,3 +1,4 @@
+import SigabaNeoStd.Probability.Product
 import SigabaNeoStd.Lattices.RingLWE
 import SigabaNeoStd.Lattices.Stat
 import CslibFrontier.Foundations.Algebra.Negacyclic
@@ -16,23 +17,11 @@ with `sampleMat`. Here the same laws as laws on ring elements:
   (indexed by any finite type) is one on the registry's words, with the same laws.
 -/
 
+open SigabaNeo.Probability
+
 namespace SigabaNeo.Lattices
 
 open Cslib Cslib.Probability
-
-/-- Independent identically distributed coordinates are invariant under reindexing. -/
-theorem pi_comp_equiv {ι κ α : Type} [Fintype ι] [Fintype κ] [Finite α] (d : PMF α)
-    (e : κ ≃ ι) :
-    (PMF.pi fun _ : ι => d).map (fun v => v ∘ e) = PMF.pi fun _ : κ => d := by
-  classical
-  ext w
-  rw [PMF.map_apply, tsum_eq_single (w ∘ e.symm)]
-  · rw [if_pos (by funext k; simp), PMF.pi_apply, PMF.pi_apply]
-    exact Fintype.prod_equiv e.symm _ _ (fun i => rfl)
-  · intro v hv
-    rw [if_neg]
-    intro h
-    exact hv (by funext i; rw [h]; simp)
 
 /-- `sampleMat` is the independent product over the entries. -/
 theorem sampleMat_eq_pi {α : Type} [Inhabited α] [Finite α] (d : PMF α) (r c : ℕ) :
@@ -45,20 +34,6 @@ theorem sampleMat_eq_pi {α : Type} [Inhabited α] [Finite α] (d : PMF α) (r c
   funext l
   ext i j
   simp [finProdFinEquiv, Nat.mul_comm, Nat.add_comm]
-
-/-- Independent coordinates over a product are independent rows of independent coordinates. -/
-theorem pi_curry {ι κ α : Type} [Fintype ι] [Fintype κ] [Finite α] (d : PMF α) :
-    (PMF.pi fun _ : ι × κ => d).map (fun v i j => v (i, j)) =
-      PMF.pi fun _ : ι => PMF.pi fun _ : κ => d := by
-  classical
-  ext w
-  rw [PMF.map_apply, tsum_eq_single (fun ij => w ij.1 ij.2)]
-  · rw [if_pos rfl, PMF.pi_apply, PMF.pi_apply, Fintype.prod_prod_type]
-    simp only [PMF.pi_apply]
-  · intro v hv
-    rw [if_neg]
-    intro h
-    exact hv (by funext ij; rw [h])
 
 variable {N q : ℕ} [NeZero q]
 

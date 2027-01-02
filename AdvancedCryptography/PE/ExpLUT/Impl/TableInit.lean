@@ -11,7 +11,7 @@ main phase (`c0`), the stream at position `0`, a zero table and a zero register 
 namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
-open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
+open SigabaNeo.ComponentMachines.Words SigabaNeo.ComponentMachines.TableLoops
 open scoped Prog
 open AdvancedCryptography.PE.BranchingProgram
 

@@ -1,10 +1,11 @@
+import SigabaNeoStd.Circuit.RingOps.Reads
 import PE.ExpLUT.RunEncNodes
 
 /-!
 # Running `enc`: one lemma per Component
 
-The meanings of the Components of `enc` on buffers of ring elements (`meaning_*`), and the run of each
-node in the form `Out` (`out_*`): the run is `pure s'` for a store `s'` whose buffers of ring
+Each node uses the ring component meanings in `SigabaNeo.Circuit.RingOps`. The lemmas
+`out_*` give the run as `pure s'` for a store `s'` whose buffers of ring
 elements hold the updated contents and whose other buffers are unchanged. `ex_out` chains a node
 before the rest of a sequence, `ex_loop` runs a loop with an invariant.
 -/
@@ -13,83 +14,11 @@ set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 variable (D : Dims)
-
-/-! ### Meanings -/
-
-section Meanings
-
-variable (cs : List Bool)
-
-theorem meaning_RAdd (n : ℕ) (f0 f1 : ℕ → Rg D) :
-    RAdd.meaning [n, D.N, D.K] [rlist D.N D.K n f0, rlist D.N D.K n f1] cs =
-      [rlist D.N D.K n fun r => f0 r + f1 r] := by
-  show [rlist D.N D.K n fun r => relems D.N D.K (rlist D.N D.K n f0) r +
-    relems D.N D.K (rlist D.N D.K n f1) r] = _
-  congr 1
-  exact rlist_congr fun r hr => by rw [relems_rlist D f0 hr, relems_rlist D f1 hr]
-
-theorem meaning_RSub (n : ℕ) (f0 f1 : ℕ → Rg D) :
-    RSub.meaning [n, D.N, D.K] [rlist D.N D.K n f0, rlist D.N D.K n f1] cs =
-      [rlist D.N D.K n fun r => f0 r - f1 r] := by
-  show [rlist D.N D.K n fun r => relems D.N D.K (rlist D.N D.K n f0) r -
-    relems D.N D.K (rlist D.N D.K n f1) r] = _
-  congr 1
-  exact rlist_congr fun r hr => by rw [relems_rlist D f0 hr, relems_rlist D f1 hr]
-
-theorem meaning_VecMat (m n : ℕ) (f0 f1 : ℕ → Rg D) :
-    VecMat.meaning [m, n, D.N, D.K] [rlist D.N D.K m f0, rlist D.N D.K (m * n) f1] cs =
-      [rlist D.N D.K n fun c => ∑ a ∈ Finset.range m, f0 a * f1 (a * n + c)] := by
-  show [rlist D.N D.K n fun c => ∑ a ∈ Finset.range m,
-    relems D.N D.K (rlist D.N D.K m f0) a * relems D.N D.K (rlist D.N D.K (m * n) f1) (a * n + c)] = _
-  congr 1
-  refine rlist_congr fun c hc => Finset.sum_congr rfl fun a ha => ?_
-  have ha' := Finset.mem_range.mp ha
-  have : a * n + c < m * n := by nlinarith
-  rw [relems_rlist D f0 ha', relems_rlist D f1 this]
-
-theorem meaning_Aut (n W j neg : ℕ) (f0 : ℕ → Rg D) :
-    Aut.meaning [n, D.N, D.K, W, j, neg] [rlist D.N D.K n f0] cs =
-      [rlist D.N D.K n fun r => sigmaE D.N D.K W (expOf W j neg) (f0 r)] := by
-  show [rlist D.N D.K n fun r => sigmaE D.N D.K W (expOf W j neg)
-    (relems D.N D.K (rlist D.N D.K n f0) r)] = _
-  congr 1
-  exact rlist_congr fun r hr => by rw [relems_rlist D f0 hr]
-
-theorem div_two_K_lt {q n : ℕ} (h : q < n * (2 * D.K)) : q / (2 * D.K) < n :=
-  (Nat.div_lt_iff_lt_mul (by have := D.K_pos; omega)).mpr h
-
-theorem mod_div_K_lt (q : ℕ) : q % (2 * D.K) / D.K < 2 :=
-  (Nat.div_lt_iff_lt_mul D.K_pos).mpr (Nat.mod_lt _ (by have := D.K_pos; omega))
-
-theorem meaning_GInvT (n : ℕ) (f0 : ℕ → Rg D) :
-    GInvT.meaning [n, D.N, D.K] [rlist D.N D.K (2 * n) f0] cs =
-      [rlist D.N D.K (n * (2 * D.K)) fun q =>
-        binaryDigit (f0 (q % (2 * D.K) / D.K * n + q / (2 * D.K))) (q % D.K)] := by
-  show [rlist D.N D.K (n * (2 * D.K)) fun q => binaryDigit
-    (relems D.N D.K (rlist D.N D.K (2 * n) f0) (q % (2 * D.K) / D.K * n + q / (2 * D.K))) (q % D.K)] = _
-  congr 1
-  refine rlist_congr fun q hq => ?_
-  have h1 := div_two_K_lt D hq
-  have h2 := mod_div_K_lt D q
-  have : q % (2 * D.K) / D.K * n + q / (2 * D.K) < 2 * n := by
-    have : q % (2 * D.K) / D.K * n ≤ 1 * n := Nat.mul_le_mul_right _ (by omega)
-    omega
-  rw [relems_rlist D f0 this]
-
-theorem meaning_ScaleG (m : ℕ) (f0 f1 : ℕ → Rg D) :
-    ScaleG.meaning [m, D.N, D.K] [rlist D.N D.K m f0, rlist D.N D.K 2 f1] cs =
-      [rlist D.N D.K (m * (2 * D.K)) fun q =>
-        f0 (q / (2 * D.K)) * f1 (q % (2 * D.K) / D.K) * gad D.N D.K (q % D.K)] := by
-  show [rlist D.N D.K (m * (2 * D.K)) fun q =>
-    relems D.N D.K (rlist D.N D.K m f0) (q / (2 * D.K)) *
-      relems D.N D.K (rlist D.N D.K 2 f1) (q % (2 * D.K) / D.K) * gad D.N D.K (q % D.K)] = _
-  refine congrArg (fun l => [l]) (rlist_congr fun q hq => ?_)
-  rw [relems_rlist D f0 (div_two_K_lt D hq), relems_rlist D f1 (mod_div_K_lt D q)]
-
-end Meanings
 
 /-! ### Runs of nodes -/
 
@@ -167,7 +96,7 @@ theorem out_RAdd {n : ℕ} (f0 f1 : ℕ → Rg D) (hrep : Rep D κ s σ)
       (Function.update σ bo (upd (σ bo) oo n fun r => f0 r + f1 r)) :=
   out_of_put hrep (rcall2 S H hH0 hrep rfl rfl (by rw [hps]; rfl) (by rw [hps]; rfl)
     (by rw [hps]; rfl) (by rw [hps]; rfl) (fun _ => rfl) (by rw [hps]; rfl)
-    (fun cs => by rw [hps, rlist_congr hf0, rlist_congr hf1]; exact meaning_RAdd D cs n f0 f1)
+    (fun cs => by rw [hps, rlist_congr hf0, rlist_congr hf1]; exact meaning_RAdd D.K_pos cs n f0 f1)
     hi0 hb0 hi1 hb1 hio hbo hK)
 
 include hH0 in
@@ -182,7 +111,7 @@ theorem out_RSub {n : ℕ} (f0 f1 : ℕ → Rg D) (hrep : Rep D κ s σ)
       (Function.update σ bo (upd (σ bo) oo n fun r => f0 r - f1 r)) :=
   out_of_put hrep (rcall2 S H hH0 hrep rfl rfl (by rw [hps]; rfl) (by rw [hps]; rfl)
     (by rw [hps]; rfl) (by rw [hps]; rfl) (fun _ => rfl) (by rw [hps]; rfl)
-    (fun cs => by rw [hps, rlist_congr hf0, rlist_congr hf1]; exact meaning_RSub D cs n f0 f1)
+    (fun cs => by rw [hps, rlist_congr hf0, rlist_congr hf1]; exact meaning_RSub D.K_pos cs n f0 f1)
     hi0 hb0 hi1 hb1 hio hbo hK)
 
 include hH0 in
@@ -197,7 +126,7 @@ theorem out_VecMat {mm n : ℕ} (f0 f1 : ℕ → Rg D) (hrep : Rep D κ s σ)
       (Function.update σ bo (upd (σ bo) oo n fun c => ∑ a ∈ Finset.range mm, f0 a * f1 (a * n + c))) :=
   out_of_put hrep (rcall2 S H hH0 hrep rfl rfl (by rw [hps]; rfl) (by rw [hps]; rfl)
     (by rw [hps]; rfl) (by rw [hps]; rfl) (fun _ => rfl) (by rw [hps]; rfl)
-    (fun cs => by rw [hps, rlist_congr hf0, rlist_congr hf1]; exact meaning_VecMat D cs mm n f0 f1)
+    (fun cs => by rw [hps, rlist_congr hf0, rlist_congr hf1]; exact meaning_VecMat D.K_pos cs mm n f0 f1)
     hi0 hb0 hi1 hb1 hio hbo hK)
 
 include hH0 in
@@ -213,7 +142,7 @@ theorem out_ScaleG {mm : ℕ} (f0 f1 : ℕ → Rg D) (hrep : Rep D κ s σ)
         f0 (q / (2 * D.K)) * f1 (q % (2 * D.K) / D.K) * gad D.N D.K (q % D.K))) :=
   out_of_put hrep (rcall2 S H hH0 hrep rfl rfl (by rw [hps]; rfl) (by rw [hps]; rfl)
     (by rw [hps]; rfl) (by rw [hps]; rfl) (fun _ => rfl) (by rw [hps]; rfl)
-    (fun cs => by rw [hps, rlist_congr hf0, rlist_congr hf1]; exact meaning_ScaleG D cs mm f0 f1)
+    (fun cs => by rw [hps, rlist_congr hf0, rlist_congr hf1]; exact meaning_ScaleG D.K_pos cs mm f0 f1)
     hi0 hb0 hi1 hb1 hio hbo hK)
 
 include hH0 in
@@ -227,7 +156,7 @@ theorem out_Aut {n W j neg : ℕ} (f0 : ℕ → Rg D) (hrep : Rep D κ s σ)
       (Function.update σ bo (upd (σ bo) oo n fun r => sigmaE D.N D.K W (expOf W j neg) (f0 r))) :=
   out_of_put hrep (rcall1 S H hH0 hrep rfl rfl (by rw [hps]; rfl) (by rw [hps]; rfl)
     (fun _ => rfl) (by rw [hps]; rfl)
-    (fun cs => by rw [hps, rlist_congr hf0]; exact meaning_Aut D cs n W j neg f0)
+    (fun cs => by rw [hps, rlist_congr hf0]; exact meaning_Aut D.K_pos cs n W j neg f0)
     hi0 hb0 hio hbo hK)
 
 include hH0 in
@@ -242,7 +171,7 @@ theorem out_GInvT {n : ℕ} (f0 : ℕ → Rg D) (hrep : Rep D κ s σ)
         binaryDigit (f0 (q % (2 * D.K) / D.K * n + q / (2 * D.K))) (q % D.K))) :=
   out_of_put hrep (rcall1 S H hH0 hrep rfl rfl (by rw [hps]; rfl) (by rw [hps]; rfl)
     (fun _ => rfl) (by rw [hps]; rfl)
-    (fun cs => by rw [hps, rlist_congr hf0]; exact meaning_GInvT D cs n f0)
+    (fun cs => by rw [hps, rlist_congr hf0]; exact meaning_GInvT D.K_pos cs n f0)
     hi0 hb0 hio hbo hK)
 
 theorem out_copy {c : Size} {n : ℕ} (f0 : ℕ → Rg D) (hrep : Rep D κ s σ)

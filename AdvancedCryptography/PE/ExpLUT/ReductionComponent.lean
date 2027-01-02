@@ -1,6 +1,8 @@
+import SigabaNeoStd.Probability.Families
+import PE.ExpLUT.Samplers
+import SigabaNeoStd.Circuit.RingOps.Component
 import PE.ExpLUT.Reduction
 import PE.ExpLUT.GameChain
-import PE.ExpLUT.SimKeys
 import PE.ExpLUT.Words
 import PE.ExpLUT.Predicate
 import PE.ExpLUT.Regime.Bridge
@@ -12,8 +14,8 @@ import PE.GrowingBranchingProgram
 The reduction (`PE.ExpLUT.ReductionCircuit`) runs the adversary's circuit inside its own and answers
 its three channels from a circular Ring-LWE instance, as the experiment `gameV` with the secret
 `red` does (`PE.ExpLUT.GameHybrid`, `PE.ExpLUT.Reduction`). Its own code
-(`PE.ExpLUT.ReductionOwn`) calls the Components of the scheme (`PE.ExpLUT.Component`), the standard logic
-operations, and the three Components of this file. All follow the conventions of `PE.ExpLUT.Component`
+(`PE.ExpLUT.ReductionOwn`) calls the shared word, ring and logic operations and the three
+Components of this file. All follow the port conventions of `SigabaNeoStd.Circuit.RingOps.Component`
 and `ParseInst` checks its redundant layout parameters against the decoded dimensions.
 
 | Component | params | inputs | outputs | rand |
@@ -30,9 +32,8 @@ and `ParseInst` checks its redundant layout parameters against the decoded dimen
   outputs them) on the attribute bytes: the states, the table addresses and the output bit
   (`bpStates`).
 
-The file also defines the reduction's view from its coins (`selView`, `redView`), the
-enumerations of its coin blocks, and one try of box rejection with the simulated trapdoor
-(`keyTry`), which the own code computes.
+The file also defines the reduction's view from its coins (`selView`, `redView`)
+and the enumeration of its coin blocks.
 -/
 
 noncomputable section
@@ -41,25 +42,14 @@ set_option maxRecDepth 10000
 
 namespace AdvancedCryptography.ExpLUT.Red
 
+open SigabaNeo.CoinBlocks (slice famOf)
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Probability
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Dim Arch
 open AdvancedCryptography.PE.BranchingProgram
 
 /-! ### Enumerations and coin blocks -/
-
-/-- The pairs of two lists, the first index outer. -/
-def prodL {α β : Type} (l₁ : List α) (l₂ : List β) : List (α × β) :=
-  l₁.flatMap fun a => l₂.map (a, ·)
-
-/-- The block of `n` coins at the offset `off`. -/
-def blk (cs : List Bool) (off n : ℕ) : List Bool := (cs.drop off).take n
-
-/-- A family read from consecutive blocks of `k` coins, in the order of the list `l`. -/
-def famOf {ι α : Type} [DecidableEq ι] (l : List ι) (k : ℕ) (g : List Bool → α)
-    (cs : List Bool) : ι → α :=
-  fun i => g (blk cs (l.idxOf i * k) k)
-
-/-- The first `k` of the `L` bits of a query region. -/
-def qword (L : ℕ) (q : List ℕ) (k : ℕ) : List Bool := (natsToBits (fit L q)).take k
 
 section Enum
 
@@ -68,36 +58,28 @@ variable (D : Dims) (κ : ℕ)
 /-- The digit indices `(r, j, i)`, in the order of the digit tensors of the words (`cdL`, `adL`):
 `j` outer, then `r`, then `i`. -/
 def digs : List (Dig (setting D).τ) :=
-  (prodL (cols (setting D).τ) (prodL (fins 2) (fins (setting D).τ))).map
+  (cols (setting D).τ ×ˢ (fins 2 ×ˢ fins (setting D).τ)).map
     fun p => (p.2.1, p.1, p.2.2)
 
 /-- The coordinates of the second rows of the helpers. -/
-def hcoords : List (Jh D × Col (setting D).τ) := prodL (jhs D) (cols (setting D).τ)
+def hcoords : List (Jh D × Col (setting D).τ) := jhs D ×ˢ cols (setting D).τ
 
 /-- The coordinates of the flooding errors of `c^aut`. -/
 def eautL : List (Fin (setting D).b × Dig (setting D).τ × Col (setting D).τ) :=
-  prodL (fins (setting D).b) (prodL (digs D) (cols (setting D).τ))
+  fins (setting D).b ×ˢ (digs D ×ˢ cols (setting D).τ)
 
 /-- The coordinates of the flooding errors of the bottom rows of `C^in`. -/
-def einL : List (Pos κ × Col (setting D).τ) := prodL (fins κ) (cols (setting D).τ)
+def einL : List (Pos κ × Col (setting D).τ) := fins κ ×ˢ cols (setting D).τ
 
 /-- The coordinates of the flooding errors of `c^in`. -/
 def edinL : List (Pos κ × Dig (setting D).τ × Col (setting D).τ) :=
-  prodL (fins κ) (prodL (digs D) (cols (setting D).τ))
+  fins κ ×ˢ (digs D ×ˢ cols (setting D).τ)
 
 /-- The programming indices, in the order of `PrI`. -/
 def prL : List (PrI (setting D) (Pos κ)) :=
   (einL D κ).map Sum.inl ++ (cols (setting D).τ).map (fun c => Sum.inr (Sum.inl c)) ++
     (edinL D κ).map (fun p => Sum.inr (Sum.inr (Sum.inl p))) ++
     (eautL D).map (fun p => Sum.inr (Sum.inr (Sum.inr p)))
-
-/-- The coordinates of a key proposal, in the order of the circuit's `SampleBox` calls: for each
-`i < W` the `m̄` coordinates `(i, w)`, then the coordinates `(i, j, c)`, then the last ones. -/
-def piL : List (Samplers.PI D) :=
-  (prodL (fins (setting D).E.W) (fins D.mb)).map Sum.inl ++
-    (prodL (fins (setting D).E.W) (prodL (jhs D) (cols (setting D).τ))).map
-      (fun p => Sum.inr (Sum.inl p)) ++
-    (cols (setting D).τ).map (fun c => Sum.inr (Sum.inr c))
 
 end Enum
 
@@ -129,7 +111,7 @@ def selView (f : ℕ) (cs : List Bool) :
       FloodV (setting D) (Pos κ) × (PrI (setting D) (Pos κ) → Wb D → Bool) :=
   let B2 := famOf (bcols D) (rb D) (Samplers.unifRing D) cs
   let H2 := famOf (hcoords D) (rb D) (Samplers.unifRing D) (cs.drop (offH D))
-  let d2 := Samplers.unifRing D (blk cs (offD D) (rb D))
+  let d2 := Samplers.unifRing D (slice cs (offD D) (rb D))
   let fr := Samplers.floodRingOf D f
   let eaut := famOf (eautL D) (D.N * f) fr (cs.drop (offEa D f))
   let ein := famOf (einL D κ) (D.N * f) fr (cs.drop (offEi D f))
@@ -150,34 +132,10 @@ noncomputable def redView (w f : ℕ) (inst : CircInst (setting D) (Wb D) (Jh D)
 
 end View
 
-/-! ### The reduction's key -/
-
-section Key
-
-variable (S κ : ℕ)
-
-/-- A key proposal from `R` coins: every coordinate `boxRing` of `N · B` coins. -/
-def proposal (B : ℕ) (cs : List Bool) : Samplers.PI (dims S κ) → Rg (dims S κ) :=
-  famOf (piL (dims S κ)) ((dims S κ).N * B) (Samplers.boxRing (dims S κ) B) cs
-
-/-- **One try of box rejection with the simulated trapdoor** (`boxSample`'s step at the proposal
-`p`): the trapdoor `T_sim = simTrap (simKey …)` of the view `(mpk, ct₀)`, the attribute `x` and the
-programming `zr`. -/
-noncomputable def keyTry (mpk : MPKt (dims S κ) κ) (ct : CTt (dims S κ) κ) (x : Pos κ → ℕ)
-    (zr : PrI (setting (dims S κ)) (Pos κ) → Wb (dims S κ) → Bool) (F : BP (Pos κ))
-    (p : Samplers.PI (dims S κ) → Rg (dims S κ)) :
-    Option ((Samplers.PI (dims S κ) → Rg (dims S κ)) × (Samplers.ZI (dims S κ) → Rg (dims S κ))) :=
-  let M := helperMap (dims S κ)
-  let T := simTrap M mpk F (simKey M mpk F ct x (progOf zr))
-  let z := Samplers.dec S κ (keyTarget mpk - pubShort M mpk F p)
-  if p - T z ∈ Samplers.Small S κ then some (p - T z, z) else none
-
-end Key
-
 /-! ### Attributes and table words -/
 
 /-- The bytes of an attribute word of `k` bytes. -/
-def bytesOf (k : ℕ) (w : List Bool) : List ℕ := (List.range k).map fun i => ofBits (blk w (8 * i) 8)
+def bytesOf (k : ℕ) (w : List Bool) : List ℕ := (List.range k).map fun i => ofBits (slice w (8 * i) 8)
 
 /-- The attribute of the bytes `xb`. -/
 def attrOfBytes (k : ℕ) (xb : List ℕ) : Growing.Attribute k :=
@@ -194,7 +152,7 @@ def DecodeAttr : Component where
   outputs := [pt "ok" 1 1, pt "xb" "k" 8]
   meaning ps xs _ :=
     let k := par ps 0; let L := par ps 1
-    let w := qword L (port xs 0) (elem xs 1)
+    let w := queryWord L (port xs 0) (elem xs 1)
     [[(decide (w.length = 8 * k)).toNat], bytesOf k w]
 
 /-- The coefficients of the instance `inst`, in the layout of `ParseInst`: `aB`, `vB` (in the
@@ -221,7 +179,7 @@ noncomputable def ParseInst : Component where
       par ps 6 = D.N ∧ par ps 7 = D.K)
   meaning ps xs _ :=
     let S := par ps 0; let k := par ps 1; let Nx := par ps 2
-    instCoefs (dims S k) (Bridge.decode (dims S k) (qword Nx (port xs 0) (elem xs 1)))
+    instCoefs (dims S k) (Bridge.decode (dims S k) (queryWord Nx (port xs 0) (elem xs 1)))
 
 /-- The states `z_0, …, z_T` of a layered program of width `S` given by its tables `tab`
 (`tab_{i 2^b + u}`, as `TableParse` outputs them) on the attribute bytes `xb`:

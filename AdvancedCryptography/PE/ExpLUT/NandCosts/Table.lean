@@ -18,9 +18,9 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1000000
 
 private theorem flag_width (s : ℕ) (name : String) (i : Index)
-    (h : name = "vok" ∨ name = "bok" ∨ name = "tok" ∨ name = "fok") :
+    (h : name = "vok" ∨ name = "tok" ∨ name = "fok") :
     width (explutCircuit s) ⟨name, i⟩ = 1 := by
-  rcases h with rfl | rfl | rfl | rfl <;> rfl
+  rcases h with rfl | rfl | rfl <;> rfl
 
 private theorem klo_width (s : ℕ) (i : Index) : width (explutCircuit s) ⟨"klo", i⟩ = "Wl" := rfl
 private theorem probe_one : (probe 1).work = 0 := rfl
@@ -34,16 +34,16 @@ private theorem keyNode (s k : ℕ) (e : WiringEnv) (h : Sizes k e) :
   simp only [keyHead, keyMid, keyEnd, List.cons_append, List.nil_append,
     nodeWork, nodesWork, List.map_cons, List.map_nil, Size.eval, bindVar,
     String.reduceEq, ite_true, ite_false, Bool.false_eq_true, decide_true, Nat.reduceEqDiff, decide_false,
-    flag_width s "vok" _ (.inl rfl), flag_width s "bok" _ (.inr (.inl rfl)),
-    flag_width s "tok" _ (.inr (.inr (.inl rfl))), flag_width s "fok" _ (.inr (.inr (.inr rfl))),
+    flag_width s "vok" _ (.inl rfl),
+    flag_width s "tok" _ (.inr (.inl rfl)), flag_width s "fok" _ (.inr (.inr rfl)),
     klo_width, probe_one, Block.mux_work,
     work_Field, work_Pack, work_TableParse, work_MonoMul, work_ScaleG, work_GInvT,
-    work_MatMulT, work_LutCoefs, work_Aut, work_RAdd, work_SampleBox, work_VecMat,
-    work_RotBlocks, work_RSub, work_GDec, work_InBox, work_Mask, work_Unpack, work_Frame,
+    work_MatMulT, work_LutCoefs, work_Aut, work_RAdd, work_SampleGaussian, work_VecMat,
+    work_RotBlocks, work_RSub, work_GDec, work_Mask, work_Unpack, work_Frame,
     work_Const, h1, h2, h.table, Block.monomial_work _ hk, Block.scaleG_work _ _ hk,
     Block.digits_work, Block.matMulT_work _ _ _ _ hk, Block.lutCoefs_work _ hk,
-    Block.automorphism_work _ _ hk, Block.ringAdd_work _ hk, Block.sampleBox_work _ hk,
-    Block.vecMat_work _ _ _ hk, Block.ringSub_work _ hk, Block.inBox_work _ hk h.box,
+    Block.automorphism_work _ _ hk, Block.ringAdd_work _ hk, Block.sampleGaussian_work _ hk,
+    Block.vecMat_work _ _ _ hk, Block.ringSub_work _ hk,
     Block.mask_work, rounds_const, rounds_geometric, h.width, keyCost, stepCost,
     Nat.add_assoc, Nat.add_zero, Nat.zero_add, one_mul]
 
@@ -57,8 +57,8 @@ private theorem decNode (s k : ℕ) (e : WiringEnv) (h : Sizes k e) :
   simp only [decHead, decMid, decEnd, List.cons_append, List.nil_append,
     nodeWork, nodesWork, List.map_cons, List.map_nil, Size.eval, bindVar,
     String.reduceEq, ite_true, ite_false, decide_true, Nat.reduceEqDiff, decide_false,
-    flag_width s "vok" _ (.inl rfl), flag_width s "tok" _ (.inr (.inr (.inl rfl))),
-    flag_width s "fok" _ (.inr (.inr (.inr rfl))), probe_one, Block.mux_work,
+    flag_width s "vok" _ (.inl rfl), flag_width s "tok" _ (.inr (.inl rfl)),
+    flag_width s "fok" _ (.inr (.inr rfl)), probe_one, Block.mux_work,
     work_Field, work_Pack, work_TableParse, work_MonoMul, work_ScaleG, work_GInvT,
     work_MatMulT, work_LutCoefs, work_Aut, work_RAdd, work_RSub, work_VecMat,
     work_Decode, work_Mask, work_Frame, h1, h2, h3, h.table, Block.monomial_work _ hk,

@@ -1,7 +1,7 @@
 import PE.ExpLUT.Impl.TableSpec
 import SigabaNeoStd.Circuit.Ops.Basic
-import PE.ExpLUT.Impl.Table.Basic
-import PE.ExpLUT.Impl.Words.Cond
+import SigabaNeoStd.Machines.ComponentMachine.TableLoops
+import SigabaNeoStd.Machines.ComponentMachine.Words.Cond
 
 /-!
 # The program of the `TableParse` machine
@@ -46,7 +46,7 @@ The public tapes (`PP`) are `0`, `1`, `2`, `18`, `19`: only they are branched on
 namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
-open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
+open SigabaNeo.ComponentMachines.Words SigabaNeo.ComponentMachines.TableLoops
 open scoped Prog
 
 namespace TableTM

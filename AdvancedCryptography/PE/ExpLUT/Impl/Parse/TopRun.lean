@@ -1,5 +1,5 @@
 import PE.ExpLUT.Impl.Parse.Top
-import PE.ExpLUT.Impl.Parse.SpecRing
+import SigabaNeoStd.Machines.ComponentMachine.RingParser.SpecRing
 
 /-!
 # The parsing machine: the stores between the phases
@@ -10,6 +10,8 @@ The stores of `ParseTM.prog` at the phase boundaries, as `ofList` lists of expli
 -/
 
 namespace SigabaNeo.ComponentMachines.ExpLUTParse
+
+open SigabaNeo.ComponentMachines.RingParser
 
 open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.Circuit
 

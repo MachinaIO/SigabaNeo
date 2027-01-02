@@ -6,44 +6,17 @@ import PE.ExpLUT.RunKeyGenB
 `program_run_eq_law`: a program whose body is `X >>= fun s => B s >>= R`, where `X` and `R` cannot
 fail, `R` ends with outputs that depend only on the draws of `B`, and `B` is a randomized stage
 `G` followed by a pure update, has the law of `G` mapped to the output word.
-
-`runWith_drawsM`: the law of `drawsM`, as iterated draws of `PMF`s (`drawsP`).
 -/
 
 set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit Cslib
 
 namespace KGB
-
-theorem drawsM_lift {ops : ℕ} (c : ProbOracleComp (Program.Spec ops) (List Bool)) :
-    ∀ k, (drawsM (OptionT.lift c : PM ops (List Bool)) k) = OptionT.lift (drawsM c k)
-  | 0 => (optionT_lift_pure _).symm
-  | k + 1 => by
-    rw [drawsM, drawsM, drawsM_lift c k]
-    simp only [← optionT_lift_pure, optionT_lift_bind]
-
-/-- `k` draws of the law `p`, the draw `i` at the index `i`. -/
-noncomputable def drawsP (p : PMF (List Bool)) : ℕ → PMF (ℕ → List Bool)
-  | 0 => PMF.pure fun _ => []
-  | k + 1 => (drawsP p k).bind fun g => p.bind fun cs => PMF.pure fun i => if i = k then cs else g i
-
-theorem drawsM_sample {ops : ℕ} (c : ProbComp (List Bool)) :
-    ∀ k, drawsM (ProbOracleComp.sample (spec := Program.Spec ops) c) k =
-      ProbOracleComp.sample (drawsM c k)
-  | 0 => rfl
-  | k + 1 => by
-    rw [drawsM, drawsM, drawsM_sample c k]
-    simp only [ProbOracleComp.sample_bind, ProbOracleComp.sample_pure]
-
-theorem eval_drawsM (c : ProbComp (List Bool)) :
-    ∀ k, ProbComp.eval (drawsM c k) = drawsP (ProbComp.eval c) k
-  | 0 => rfl
-  | k + 1 => by
-    rw [drawsM, drawsP, ProbComp.eval_bind, eval_drawsM c k]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure]
 
 /-- **A program with one randomized stage.** -/
 theorem program_run_eq_law {impl : Implementation} {alg : String} {a : Algorithm} {κ : ℕ}

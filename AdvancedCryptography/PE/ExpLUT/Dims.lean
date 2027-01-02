@@ -17,8 +17,8 @@ state it as a size expression (`+`, `*`, `⌈log₂ ·⌉`, `2^·` and constants
 * `ringExp S κ = addr S + 1 + 4 ⌈log₂ (κ + 1)⌉`: the ring degree `N = 2^ringExp`;
 * `modBits S κ = 1024 unit²`: `q = 2^K − 1`, `τ = K`;
 * `mbar S κ = 3 N K + 408 unit`: the columns of `Ā`;
-* `floodBits = 16 unit`, `shiftBits = 128 unit²`, `boxBits = 256 unit²`: the flooding width, the
-  shifts covered by the key boxes and the coefficients of the big key box, as powers of two.
+* `floodBits = 16 unit`, `shiftBits = 128 unit²`, `keyBits = 256 unit²`: the flooding width, the
+  trapdoor entry bound and the bit budget for key coefficients.
 
 The ring is `ℤ_{2^K − 1}[X]/(X^N + 1)` (`Rg`), with the canonical subgroup `H` of order `W` and the
 binary gadget (`setting`).
@@ -36,11 +36,11 @@ def mbar (S κ : ℕ) : ℕ := 3 * (2 ^ ringExp S κ * modBits S κ) + 408 * uni
 /-- `log₂` of the flooding width. -/
 def floodBits (S κ : ℕ) : ℕ := 16 * unit S κ
 
-/-- `log₂` of the bound on the shifts covered by the key boxes. -/
+/-- `log₂` of the common bound on real and simulated trapdoor entries. -/
 def shiftBits (S κ : ℕ) : ℕ := 128 * unit S κ ^ 2
 
-/-- `log₂` of the bound on the coefficients of the big key box. -/
-def boxBits (S κ : ℕ) : ℕ := 256 * unit S κ ^ 2
+/-- Key coefficients have magnitude at most `2^(keyBits − 1)`. -/
+def keyBits (S κ : ℕ) : ℕ := 256 * unit S κ ^ 2
 
 theorem addr_le_modBits (S κ : ℕ) : addr S ≤ modBits S κ :=
   (addr_le_unit S κ).trans (unit_le_modBits S κ)

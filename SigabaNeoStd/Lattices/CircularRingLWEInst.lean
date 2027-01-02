@@ -17,56 +17,11 @@ Independent products split along sums, units and products of index types (`pi_su
 `pi_unit_bind`, `pi_prod_bind`), for the reindexing of instances by applications.
 -/
 
+open SigabaNeo.Probability
+
 namespace SigabaNeo.Lattices
 
 open Cslib Cslib.Probability
-
-/-- Independent coordinates over a sum: the two parts independently. -/
-theorem pi_sum_eq {α β X : Type} [Fintype α] [Fintype β] [Finite X] (d : PMF X) :
-    (PMF.pi fun _ : α ⊕ β => d) =
-      (PMF.pi fun _ : α => d).bind fun a => (PMF.pi fun _ : β => d).map fun b => Sum.elim a b := by
-  ext x
-  rw [PMF.bind_apply, tsum_eq_single (x ∘ Sum.inl)]
-  · rw [PMF.map_apply, tsum_eq_single (x ∘ Sum.inr)]
-    · rw [if_pos (by funext i; cases i <;> rfl), PMF.pi_apply, PMF.pi_apply, PMF.pi_apply,
-        Fintype.prod_sum_type]
-      rfl
-    · intro b hb
-      rw [if_neg]
-      intro h
-      exact hb (funext fun j => by rw [h]; rfl)
-  · intro a ha
-    rw [PMF.map_apply, ENNReal.tsum_eq_zero.mpr fun b => if_neg fun h =>
-      ha (funext fun i => by rw [h]; rfl), mul_zero]
-
-theorem pi_sum_bind {α β γ X : Type} [Fintype α] [Fintype β] [Finite X] (d : PMF X)
-    (g : (α ⊕ β → X) → PMF γ) :
-    (PMF.pi fun _ : α ⊕ β => d).bind g =
-      (PMF.pi fun _ : α => d).bind fun a => (PMF.pi fun _ : β => d).bind fun b => g (Sum.elim a b) := by
-  rw [pi_sum_eq, PMF.bind_bind]
-  simp only [PMF.bind_map, Function.comp_def]
-
-/-- Independent coordinates over `Unit`: one draw. -/
-theorem pi_unit_eq {X : Type} [Finite X] (d : PMF X) :
-    (PMF.pi fun _ : Unit => d) = d.map fun x _ => x := by
-  ext f
-  rw [PMF.map_apply, tsum_eq_single (f ()), if_pos (funext fun u => rfl), PMF.pi_apply]
-  · simp
-  · intro x hx
-    rw [if_neg]
-    intro h
-    exact hx (by rw [h])
-
-theorem pi_unit_bind {γ X : Type} [Finite X] (d : PMF X) (g : (Unit → X) → PMF γ) :
-    (PMF.pi fun _ : Unit => d).bind g = d.bind fun x => g fun _ => x := by
-  rw [pi_unit_eq, PMF.bind_map]; rfl
-
-/-- Independent coordinates over a product: independent rows. -/
-theorem pi_prod_bind {ι κ γ X : Type} [Fintype ι] [Fintype κ] [Finite X] (d : PMF X)
-    (g : (ι × κ → X) → PMF γ) :
-    (PMF.pi fun _ : ι × κ => d).bind g =
-      (PMF.pi fun _ : ι => PMF.pi fun _ : κ => d).bind fun f => g fun ij => f ij.1 ij.2 := by
-  rw [← pi_curry, PMF.bind_map]; rfl
 
 namespace CircularRingLWE
 

@@ -20,6 +20,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Dim
 open SigabaNeo.Circuit.Ports (WR shOut mem_support_mapM_rdA wordOf_le qBound)
 
@@ -83,32 +85,32 @@ theorem wordOf_le_L (A : Implementation) (kA : ℕ) (env : String → ℕ) (s : 
 
 /-- What channel `i` does at the constants `C` (the body of `ChanOK`). -/
 def ChanAt (S : ℕ) (hS : 0 < S)
-    (keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)) (C : Consts)
+    (keyR : ∀ κ, KeyR S κ hS) (C : Consts)
     (hC : C.S = S) (i : Fin 3) : Prop :=
   ∀ (A : Implementation) (kA : ℕ) (a : Algorithm)
     (inst : Bridge.CInst C.D) (il : ℕ) (env : String → ℕ) (st : St C.κ) (s : Store)
     (w : List Bool),
-    1 ≤ C.κ → WideEnough C → Good C st → KeyLaw S hS keyW → w.length ≤ C.L →
+    1 ≤ C.κ → WideEnough C → Good C st → KeyLaw S hS keyR → w.length ≤ C.L →
     ∃ X : List Bool × St C.κ → PMF (Option Store),
       (Node.run (rcircuit C A kA a) kA HB (.seq [ownNode C (chanAlg i.val), clear1 C]) env
           (Eg C (qk C (fE C inst il st) w) ++ s.prefixed ap)).run =
-        (oracleR (specC S C.κ hS (keyW C.κ) (hC ▸ inst)) (i, w) st).bind X ∧
-      ∀ q ∈ (oracleR (specC S C.κ hS (keyW C.κ) (hC ▸ inst)) (i, w) st).support,
+        (oracleR (specK S C.κ hS (keyR C.κ) (hC ▸ inst)) (i, w) st).bind X ∧
+      ∀ q ∈ (oracleR (specK S C.κ hS (keyR C.κ) (hC ▸ inst)) (i, w) st).support,
         ∀ o ∈ (X q).support, ∃ F, o = some (Eg C F ++ s.prefixed ap) ∧ Post C inst il q.1 q.2 F
 
 /-- **One replaced oracle node** at the constants `C`, from the three channels at `C`. -/
 theorem oracle_step {S : ℕ} {hS : 0 < S}
-    {keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)}
-    (C : Consts) (hC : C.S = S) (hchs : ∀ i, ChanAt S hS keyW C hC i)
+    {keyR : ∀ κ, KeyR S κ hS}
+    (C : Consts) (hC : C.S = S) (hchs : ∀ i, ChanAt S hS keyR C hC i)
     (A : Implementation) (kA : ℕ) (a : Algorithm)
     (inst : Bridge.CInst C.D) (il : ℕ) (o : String) (ins outs : List (Ref × Size))
     (env : String → ℕ) (st : St C.κ) (s : Store)
-    (hκ : 1 ≤ C.κ) (hw : WideEnough C) (hG : Good C st) (hK : KeyLaw S hS keyW)
+    (hκ : 1 ≤ C.κ) (hw : WideEnough C) (hG : Good C st) (hK : KeyLaw S hS keyR)
     (hL : ∀ rc ∈ ins.take 2, rc.2.eval kA env * widthAt A kA env rc.1 ≤ C.L) :
     (Node.run (rcircuit C A kA a) kA HB
         (handle C (opre A) o (ins.map fun (r, c) => (r.prefixed ap, c, wexp A r.buf))
           (outs.map fun (r, c) => (r.prefixed ap, c, wexp A r.buf))) env (encS C inst il st s)).run =
-      ((Node.run A kA (HA (oracleR (specC S C.κ hS (keyW C.κ) (hC ▸ inst)))) (.oracle o ins outs)
+      ((Node.run A kA (HAof (oracleR (specK S C.κ hS (keyR C.κ) (hC ▸ inst)))) (.oracle o ins outs)
           env s).run.run st).map fun q => q.1.map (encS C inst il q.2) := by
   change (Node.run (rcircuit C A kA a) kA HB (handle C (opre A) o (pre A ins) (pre A outs)) env
     (encS C inst il st s)).run = _
@@ -148,9 +150,9 @@ theorem oracle_step {S : ℕ} {hS : 0 < S}
 
 /-- **Part 1 from the channels.** -/
 theorem oracleGoal_of {S : ℕ} {hS : 0 < S}
-    {keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)}
-    (h0 : ChanOK S hS keyW 0) (h1 : ChanOK S hS keyW 1) (h2 : ChanOK S hS keyW 2) :
-    OracleGoal S hS keyW := by
+    {keyR : ∀ κ, KeyR S κ hS}
+    (h0 : ChanOK S hS keyR 0) (h1 : ChanOK S hS keyR 1) (h2 : ChanOK S hS keyR 2) :
+    OracleGoal S hS keyR := by
   intro C hC A kA a inst il o ins outs env st s _ hκ hw hG hK hL
   refine oracle_step C hC (fun i => ?_) A kA a inst il o ins outs env st s hκ hw hG hK hL
   obtain ⟨i, hi⟩ := i

@@ -16,47 +16,44 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Matrix Dim
 open AdvancedCryptography.PE.BranchingProgram
 
 section Env
 variable (S κ : ℕ)
 
-theorem tail_env_BC : envG S κ "BC" = nBC (dims S κ) := by
-  rw [env_BC, envD_mb, envD_K]; simp only [nBC]
-theorem tail_env_C2 : envG S κ "C2" = nC2 (dims S κ) := by
-  rw [env_C2, envD_K]; simp only [nC2]
-theorem tail_env_M4 : envG S κ "M4" = nM4 (dims S κ) := by
-  rw [env_M4, envD_K]; simp only [nM4]
-theorem tail_env_J2 : envG S κ "J2" = nJ2 (dims S κ) := by
-  rw [env_J2, envD_b]; simp only [nJ2]
+theorem tail_env_BC : envG S κ "BC" = BC (dims S κ) := by
+  rw [env_BC, envD_mb, envD_K]; simp only [BC]
+theorem tail_env_C2 : envG S κ "C2" = C2 (dims S κ) := by
+  rw [env_C2, envD_K]
+theorem tail_env_M4 : envG S κ "M4" = M4 (dims S κ) := by
+  rw [env_M4, envD_K]
+theorem tail_env_J2 : envG S κ "J2" = J2 (dims S κ) := by
+  rw [env_J2, envD_b]
 theorem tail_env_ch : envG S κ "ch" = ch (dims S κ) := by
-  rw [env_ch, tail_env_BC]; simp only [ch]
+  rw [env_ch, tail_env_BC]
 theorem tail_env_oH : envG S κ "oH" = oH (dims S κ) := by
-  rw [env_oH, tail_env_BC]; simp only [oH]
+  rw [env_oH, tail_env_BC]
 theorem tail_env_kE : envG S κ "kE" = kE (dims S κ) := by
-  rw [env_kE, tail_env_BC, envD_W]; simp only [kE]
+  rw [env_kE, tail_env_BC, envD_W]
 theorem tail_env_kL : envG S κ "kL" = kL (dims S κ) := by
-  rw [env_kL, tail_env_kE, envD_W, tail_env_J2, tail_env_C2]; simp only [kL]; ring
+  rw [env_kL, tail_env_kE, envD_W, tail_env_J2, tail_env_C2]
 theorem tail_env_ccm : envG S κ "ccm" = ccm (dims S κ) κ := by
   simp only [env_ccm, env_cc0, env_cci, env_ccb, env_cca, tail_env_ch, tail_env_J2, tail_env_C2,
-    env_CD, envD_K, envD_b, ccm, cc0, cci, ccb, cca, nCD]; ring
+    env_CD, envD_K, envD_b, ccm, cc0, cci, ccb, cca, CD]
 theorem tail_env_od : envG S κ "od" = od (dims S κ) κ := by
   simp only [env_od, env_oAaut, env_oAin, env_oA0, env_oa, tail_env_oH, tail_env_J2, tail_env_C2,
-    tail_env_M4, env_AD, envD_K, envD_b, od, oAaut, oAin, oA0, oa, nAD]; ring
+    tail_env_M4, env_AD, envD_K, envD_b, od, oAaut, oAin, oA0, oa, AD]
 
 end Env
-
-theorem tail_safeAll_append {impl : Implementation} {κ : ℕ} {env : String → ℕ} :
-    ∀ (a b : List Node), SafeAll impl κ (a ++ b) env → SafeAll impl κ b env
-  | [], _, h => h
-  | _ :: a, b, h => tail_safeAll_append a b h.2
 
 theorem tail_safe (S κ : ℕ) :
     Safe (explutCircuit S) κ finalLoop (envG S κ) ∧ SafeAll (explutCircuit S) κ decTail (envG S κ) := by
   have h := safe_decMid S κ
   rw [decMid_eq] at h
-  have h2 := tail_safeAll_append decConsts _ h.2
+  have h2 := ((safeAll_append decConsts _).mp h.2).2
   exact ⟨h2.2.1, h2.2.2⟩
 
 /-! ### The parts of `finalLoop` -/
@@ -181,19 +178,19 @@ theorem tail_inner_step (i k : ℕ) (s : Store) (cv mv kv gv : ℕ → RR (dims 
   obtain ⟨h1, h2, h3, h4, h5, -⟩ := hsafe
   rw [tail_inner, Node.run_seq]
   simp only [Node.runAll_cons, Node.runAll_nil, LawfulFailure.pure_eq, bind_pure]
-  refine good_bind NF (rsub_ring (explutCircuit S) κ H NF hc hK h1 hs (N := (dims S κ).N) (n := nC2 (dims S κ))
-    (ox := ch (dims S κ) + k * nC2 (dims S κ))
-    (oy := oH (dims S κ) + nC2 (dims S κ) + k * nM4 (dims S κ)) (oz := 0)
+  refine good_bind NF (rsub_ring (explutCircuit S) κ H NF hc hK h1 hs (N := (dims S κ).N) (n := C2 (dims S κ))
+    (ox := ch (dims S κ) + k * C2 (dims S κ))
+    (oy := oH (dims S κ) + C2 (dims S κ) + k * M4 (dims S κ)) (oz := 0)
     (by tail_ev) (by tail_ev) (by tail_ev) (by tail_ev)) fun s1 ⟨hs1, o1⟩ => ?_
-  refine good_bind NF (aut_ring (explutCircuit S) κ H NF hc hK h2 hs1 (N := (dims S κ).N) (n := nC2 (dims S κ))
+  refine good_bind NF (aut_ring (explutCircuit S) κ H NF hc hK h2 hs1 (N := (dims S κ).N) (n := C2 (dims S κ))
     (W := 2 ^ (dims S κ).b) (j := i) (neg := 0) (ox := 0) (oz := 0)
     (by tail_ev) (by tail_ev) (by tail_ev)) fun s2 ⟨hs2, o2⟩ => ?_
-  refine good_bind NF (radd_ring (explutCircuit S) κ H NF hc hK h3 hs2 (N := (dims S κ).N) (n := nC2 (dims S κ))
+  refine good_bind NF (radd_ring (explutCircuit S) κ H NF hc hK h3 hs2 (N := (dims S κ).N) (n := C2 (dims S κ))
     (ox := 0) (oy := 0) (oz := 0)
     (by tail_ev) (by tail_ev) (by tail_ev) (by tail_ev)) fun s3 ⟨hs3, o3⟩ => ?_
-  refine good_bind NF (vecMat_ring (explutCircuit S) κ H NF hc hK h4 hs3 (N := (dims S κ).N) (mm := nC2 (dims S κ))
-    (n := 1) (ox := 0) (oy := kE (dims S κ) + i * (nJ2 (dims S κ) * nC2 (dims S κ)) +
-      k * nC2 (dims S κ)) (oz := 0)
+  refine good_bind NF (vecMat_ring (explutCircuit S) κ H NF hc hK h4 hs3 (N := (dims S κ).N) (mm := C2 (dims S κ))
+    (n := 1) (ox := 0) (oy := kE (dims S κ) + i * (J2 (dims S κ) * C2 (dims S κ)) +
+      k * C2 (dims S κ)) (oz := 0)
     (by tail_ev) (by tail_ev) (by tail_ev) (by tail_ev)) fun s4 ⟨hs4, o4⟩ => ?_
   refine good_mono NF ?_ (radd_ring (explutCircuit S) κ H NF hc hK h5 hs4 (N := (dims S κ).N) (n := 1)
     (ox := 0) (oy := 0) (oz := 0)
@@ -207,9 +204,9 @@ theorem tail_inner_step (i k : ℕ) (s : Store) (cv mv kv gv : ℕ → RR (dims 
   have e5 : rv (dims S κ).N (dims S κ).K s5 "acc" 0 =
       rv (dims S κ).N (dims S κ).K s4 "acc" 0 + rv (dims S κ).N (dims S κ).K s4 "r1" 0 := by
     simpa using o5.2.1 0 (by norm_num)
-  have e4 : rv (dims S κ).N (dims S κ).K s4 "r1" 0 = ∑ a ∈ Finset.range (nC2 (dims S κ)),
+  have e4 : rv (dims S κ).N (dims S κ).K s4 "r1" 0 = ∑ a ∈ Finset.range (C2 (dims S κ)),
       rv (dims S κ).N (dims S κ).K s3 "ck" a * rv (dims S κ).N (dims S κ).K s3 "key"
-        (kE (dims S κ) + i * (nJ2 (dims S κ) * nC2 (dims S κ)) + k * nC2 (dims S κ) + a) := by
+        (kE (dims S κ) + i * (J2 (dims S κ) * C2 (dims S κ)) + k * C2 (dims S κ) + a) := by
     simpa [Nat.add_assoc] using o4.2.1 0 (by norm_num)
   rw [e5, e4, tail_rv_keep o4 (by decide), tail_rv_keep o3 (by decide),
     tail_rv_keep o2 (by decide), tail_rv_keep o1 (by decide)]
@@ -237,10 +234,10 @@ theorem tail_inner_loop (i : ℕ) (s : Store) (cv mv kv gv : ℕ → RR (dims S 
     Good NF (fun s' => Fits (explutCircuit S) κ (bindVar (envG S κ) "i" i) s' ∧
         (∀ b, b ∉ writes tail_inner → s'.lookup b = s.lookup b) ∧
         rv (dims S κ).N (dims S κ).K s' "acc" 0 = rv (dims S κ).N (dims S κ).K s "acc" 0 +
-          ∑ k ∈ Finset.range (nJ2 (dims S κ)), tail_tE (dims S κ) cv mv kv gv i k)
+          ∑ k ∈ Finset.range (J2 (dims S κ)), tail_tE (dims S κ) cv mv kv gv i k)
       (Node.run (explutCircuit S) κ H (.loop "k" "J2" tail_inner) (bindVar (envG S κ) "i" i) s) := by
   obtain ⟨hnb, hb⟩ := hsafe
-  have hJ : (Size.var "J2").eval κ (bindVar (envG S κ) "i" i) = nJ2 (dims S κ) := by tail_ev
+  have hJ : (Size.var "J2").eval κ (bindVar (envG S κ) "i" i) = J2 (dims S κ) := by tail_ev
   have key := tail_good_loop (explutCircuit S) κ H NF (i := "k") (n := "J2") (b := tail_inner)
     (env := bindVar (envG S κ) "i" i) (s := s)
     (fun k s' => Fits (explutCircuit S) κ (bindVar (envG S κ) "i" i) s' ∧
@@ -289,13 +286,13 @@ theorem tail_outer_step (i : ℕ) (s : Store) (cv mv kv gv : ℕ → RR (dims S 
   simp only [tail_pre, List.cons_append, List.nil_append, Node.runAll_cons, Node.runAll_nil,
     LawfulFailure.pure_eq, bind_pure]
   refine good_bind NF (rsub_ring (explutCircuit S) κ H NF hc hK h1 hs (N := (dims S κ).N)
-    (n := nBC (dims S κ)) (ox := 0) (oy := nBC (dims S κ)) (oz := 0)
+    (n := BC (dims S κ)) (ox := 0) (oy := BC (dims S κ)) (oz := 0)
     (by tail_ev) (by tail_ev) (by tail_ev) (by tail_ev)) fun s1 ⟨hs1, o1⟩ => ?_
   refine good_bind NF (aut_ring (explutCircuit S) κ H NF hc hK h2 hs1 (N := (dims S κ).N)
-    (n := nBC (dims S κ)) (W := 2 ^ (dims S κ).b) (j := i) (neg := 0) (ox := 0) (oz := 0)
+    (n := BC (dims S κ)) (W := 2 ^ (dims S κ).b) (j := i) (neg := 0) (ox := 0) (oz := 0)
     (by tail_ev) (by tail_ev) (by tail_ev)) fun s2 ⟨hs2, o2⟩ => ?_
   refine good_bind NF (vecMat_ring (explutCircuit S) κ H NF hc hK h3 hs2 (N := (dims S κ).N)
-    (mm := nBC (dims S κ)) (n := 1) (ox := 0) (oy := i * nBC (dims S κ)) (oz := 0)
+    (mm := BC (dims S κ)) (n := 1) (ox := 0) (oy := i * BC (dims S κ)) (oz := 0)
     (by tail_ev) (by tail_ev) (by tail_ev) (by tail_ev)) fun s3 ⟨hs3, o3⟩ => ?_
   refine good_bind NF (radd_ring (explutCircuit S) κ H NF hc hK h4 hs3 (N := (dims S κ).N)
     (n := 1) (ox := 0) (oy := 0) (oz := 0)
@@ -322,9 +319,9 @@ theorem tail_outer_step (i : ℕ) (s : Store) (cv mv kv gv : ℕ → RR (dims S 
   have e4 : rv (dims S κ).N (dims S κ).K s4 "acc" 0 =
       rv (dims S κ).N (dims S κ).K s3 "acc" 0 + rv (dims S κ).N (dims S κ).K s3 "r1" 0 := by
     simpa using o4.2.1 0 (by norm_num)
-  have e3 : rv (dims S κ).N (dims S κ).K s3 "r1" 0 = ∑ a ∈ Finset.range (nBC (dims S κ)),
+  have e3 : rv (dims S κ).N (dims S κ).K s3 "r1" 0 = ∑ a ∈ Finset.range (BC (dims S κ)),
       rv (dims S κ).N (dims S κ).K s2 "sB" a * rv (dims S κ).N (dims S κ).K s2 "key"
-        (i * nBC (dims S κ) + a) := by
+        (i * BC (dims S κ) + a) := by
     simpa using o3.2.1 0 (by norm_num)
   rw [a5, e4, e3, tail_rv_keep o3 (by decide), tail_rv_keep o2 (by decide),
     tail_rv_keep o1 (by decide), tail_tI, add_assoc, add_right_inj, add_left_inj]
@@ -381,10 +378,10 @@ theorem tailSpec (S κ : ℕ) : TailSpec S κ := by
   obtain ⟨d1, d2, d3, d4, d5, d6, -⟩ := htail
   simp only [decTail, Node.runAll_cons, Node.runAll_nil, LawfulFailure.pure_eq, bind_pure]
   refine good_bind NF (rsub_ring (explutCircuit S) κ H NF hc hK d1 hsf (N := (dims S κ).N)
-    (n := nC2 (dims S κ)) (ox := 0) (oy := nC2 (dims S κ)) (oz := 0)
+    (n := C2 (dims S κ)) (ox := 0) (oy := C2 (dims S κ)) (oz := 0)
     (by tail_ev) (by tail_ev) (by tail_ev) (by tail_ev)) fun s1 ⟨hs1, o1⟩ => ?_
   refine good_bind NF (vecMat_ring (explutCircuit S) κ H NF hc hK d2 hs1 (N := (dims S κ).N)
-    (mm := nC2 (dims S κ)) (n := 1) (ox := 0) (oy := kL (dims S κ)) (oz := 0)
+    (mm := C2 (dims S κ)) (n := 1) (ox := 0) (oy := kL (dims S κ)) (oz := 0)
     (by tail_ev) (by tail_ev) (by tail_ev) (by tail_ev)) fun s2 ⟨hs2, o2⟩ => ?_
   refine good_bind NF (radd_ring (explutCircuit S) κ H NF hc hK d3 hs2 (N := (dims S κ).N)
     (n := 1) (ox := 0) (oy := 0) (oz := 0)
@@ -409,7 +406,7 @@ theorem tailSpec (S κ : ℕ) : TailSpec S κ := by
   have hi0 : Index.eval κ (envG S κ) ({ base := 0, terms := [] } : Index) = 0 := by
     simp only [Index.eval, size_eval_lit, List.map_nil, List.sum_nil, Nat.add_zero]
   rw [hi0] at ha6
-  obtain ⟨a', ha', hz⟩ := size_of_fits S κ hs5 (bufsf_mu S)
+  obtain ⟨a', ha', hz⟩ := fits_lookup _ κ hs5 (bufsf_mu S)
   rw [ha] at ha'
   cases ha'
   rw [lookup_full ⟨a, ha, ha6⟩ ha (by simpa using hz)]
@@ -423,15 +420,15 @@ theorem tailSpec (S κ : ℕ) : TailSpec S κ := by
   have e3 : rv (dims S κ).N (dims S κ).K s3 "acc" 0 =
       rv (dims S κ).N (dims S κ).K s2 "acc" 0 + rv (dims S κ).N (dims S κ).K s2 "r1" 0 := by
     simpa using o3.2.1 0 (by norm_num)
-  have e2 : rv (dims S κ).N (dims S κ).K s2 "r1" 0 = ∑ a ∈ Finset.range (nC2 (dims S κ)),
+  have e2 : rv (dims S κ).N (dims S κ).K s2 "r1" 0 = ∑ a ∈ Finset.range (C2 (dims S κ)),
       rv (dims S κ).N (dims S κ).K s1 "ck" a * rv (dims S κ).N (dims S κ).K s1 "key"
         (kL (dims S κ) + a) := by
     simpa using o2.2.1 0 (by norm_num)
-  have e1 : ∑ a ∈ Finset.range (nC2 (dims S κ)),
+  have e1 : ∑ a ∈ Finset.range (C2 (dims S κ)),
       rv (dims S κ).N (dims S κ).K s1 "ck" a * rv (dims S κ).N (dims S κ).K s1 "key"
-        (kL (dims S κ) + a) = ∑ a ∈ Finset.range (nC2 (dims S κ)),
+        (kL (dims S κ) + a) = ∑ a ∈ Finset.range (C2 (dims S κ)),
       (rv (dims S κ).N (dims S κ).K s0 "ccur" a - rv (dims S κ).N (dims S κ).K s0 "Acur"
-        (nC2 (dims S κ) + a)) * rv (dims S κ).N (dims S κ).K s0 "key" (kL (dims S κ) + a) := by
+        (C2 (dims S κ) + a)) * rv (dims S κ).N (dims S κ).K s0 "key" (kL (dims S κ) + a) := by
     refine Finset.sum_congr rfl fun a ha => ?_
     have v1 := o1.2.1 a (Finset.mem_range.mp ha)
     simp only [Nat.zero_add] at v1
@@ -441,7 +438,7 @@ theorem tailSpec (S κ : ℕ) : TailSpec S κ := by
   have hcc' : ∀ c : Col (dims S κ).K, rv (dims S κ).N (dims S κ).K s0 "ccur" (colIdx c) =
       evalCiphertext (helperMap (dims S κ)) mpk F ct c := fun c => by simpa using hcc c
   have hA' : ∀ c : Col (dims S κ).K, rv (dims S κ).N (dims S κ).K s0 "Acur"
-      (nC2 (dims S κ) + colIdx c) = keyPK (helperMap (dims S κ)) mpk F 1 c := fun c => by
+      (C2 (dims S κ) + colIdx c) = keyPK (helperMap (dims S κ)) mpk F 1 c := fun c => by
     simpa using hA 1 c
   have hr : rv (dims S κ).N (dims S κ).K s5 "r1" 0 =
       decryptRaw (helperMap (dims S κ)) mpk F k ct := by

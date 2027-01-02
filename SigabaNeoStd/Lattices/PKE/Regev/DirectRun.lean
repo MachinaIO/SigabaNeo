@@ -4,6 +4,8 @@ import SigabaNeoStd.Circuit.Direct.Products
 
 /-! Direct NAND controller for every Regev decryption input. -/
 namespace SigabaNeo.Lattices.PKE.Regev
+
+open SigabaNeo.Circuit.PowerOfTwo
 open SigabaNeo SigabaNeo.DSL SigabaNeo.Circuit Cslib Circuit.Ops Circuit.Direct
 open Regev.Math (dim width)
 set_option autoImplicit false

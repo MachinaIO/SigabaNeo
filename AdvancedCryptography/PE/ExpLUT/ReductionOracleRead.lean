@@ -18,15 +18,11 @@ noncomputable section
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib
-open SigabaNeo.Circuit.Ops (QueryRead portWord fit_of_length)
+open SigabaNeo.Circuit.Ops (QueryRead portWord fit_of_length unchunk fit pt bitsToNats)
 open SigabaNeo.Circuit.Ports (nb_bind_comm nb_guard_and readRef_bind_congr
   wordOf_cons_cons tail_of_length_one)
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm)
-
-theorem HB_coins_zero : (HB.coins 0 : NB (List Bool)) = pure [] := by
-  apply OptionT.ext
-  simp [HB, SigabaNeo.Circuit.Ops.coins_zero, ProbComp.eval_pure, OptionT.lift]
 
 /-- Reading one input region of the adversary's oracle node, with its width check. -/
 noncomputable def rdA (env : String → ℕ) (s : Store) (rc : Ref × Size) : NB (List ℕ × ℕ) := do
@@ -51,19 +47,19 @@ theorem qk_qk (F : String → List ℕ) (b b' : List Bool) : qk C (qk C F b) b' 
   split_ifs <;> simp_all
 
 theorem qk_foldl (F : String → List ℕ) (b : List Bool) (ps : List (List ℕ × ℕ)) :
-    qk C (ps.foldl (fun G p => qk C G (Arch.unchunk p.2 p.1)) F) b = qk C F b := by
+    qk C (ps.foldl (fun G p => qk C G (unchunk p.2 p.1)) F) b = qk C F b := by
   induction ps generalizing F with
   | nil => rfl
   | cons p ps ih => simp only [List.foldl_cons, ih, qk_qk]
 
 theorem qk_lengths (F : String → List ℕ) (b : List Bool) :
     (qk C F b "r.q").length = C.L ∧ (qk C F b "r.ql").length = 1 := by
-  simp [qk, Function.update_apply, Arch.fit]
+  simp [qk, Function.update_apply, fit]
 
 theorem foldl_qk_lengths (F : String → List ℕ) (hq : (F "r.q").length = C.L)
     (hk : (F "r.ql").length = 1) (ps : List (List ℕ × ℕ)) :
-    ((ps.foldl (fun G p => qk C G (Arch.unchunk p.2 p.1)) F) "r.q").length = C.L ∧
-      ((ps.foldl (fun G p => qk C G (Arch.unchunk p.2 p.1)) F) "r.ql").length = 1 := by
+    ((ps.foldl (fun G p => qk C G (unchunk p.2 p.1)) F) "r.q").length = C.L ∧
+      ((ps.foldl (fun G p => qk C G (unchunk p.2 p.1)) F) "r.ql").length = 1 := by
   induction ps generalizing F with
   | nil => exact ⟨hq, hk⟩
   | cons p ps ih =>
@@ -103,10 +99,10 @@ theorem run_qr1 (F : String → List ℕ) (s : Store) (env : String → ℕ) (r 
         (.call oQR [c, wexp A r.buf, cs 0, cs 0, cs C.L, cs C.W] [r.prefixed ap, fr "r.ql"]
           [fr "r.q", fr "r.ql"]) env (Eg C F ++ s.prefixed ap) =
       rdA A kA env s (r, c) >>= fun p =>
-        pure (Eg C (qk C F (Arch.unchunk p.2 p.1)) ++ s.prefixed ap) := by
+        pure (Eg C (qk C F (unchunk p.2 p.1)) ++ s.prefixed ap) := by
   have hko := mem_ql C
   have hqo := mem_q C
-  simp [rdA, Node.run, oQR, QueryRead, Arch.pt, Component.env, Component.randAt,
+  simp [rdA, Node.run, oQR, QueryRead, pt, Component.env, Component.randAt,
     fr, Size.eval, cs, readRef_Eg, Index.eval, SigabaNeo.Circuit.Ops.elem,
     SigabaNeo.Circuit.Ops.port, SigabaNeo.Circuit.Ops.par, List.getD, HB_coins_zero,
     List.lookup, hko, hqo, hk, readRef_pre, eval_wexp]
@@ -129,7 +125,7 @@ theorem run_qr2 (F : String → List ℕ) (s : Store) (env : String → ℕ) (r 
       rdA A kA env s (r, c) >>= fun p => rdA A kA env s (r', c') >>= fun p' =>
         pure (Eg C (qk C F (Program.wordOf [p, p'])) ++ s.prefixed ap) := by
   simp only [rdA, bind_assoc, LawfulFailure.pure_eq, pure_bind]
-  simp [Node.run, oQR, QueryRead, Arch.pt, Component.env, Component.randAt,
+  simp [Node.run, oQR, QueryRead, pt, Component.env, Component.randAt,
     fr, Size.eval, cs, Index.eval, SigabaNeo.Circuit.Ops.elem,
     SigabaNeo.Circuit.Ops.port, SigabaNeo.Circuit.Ops.par, List.getD, HB_coins_zero,
     List.lookup, readRef_pre, eval_wexp]
@@ -156,14 +152,14 @@ theorem run_extras (env : String → ℕ) (s : Store) :
           .call oQR [c, w, cs 0, cs 0, cs C.L, cs C.W] [r, fr "r.ql"] [fr "r.q", fr "r.ql"]) env
           (Eg C F ++ s.prefixed ap) =
         rest.mapM (rdA A kA env s) >>= fun ps =>
-          pure (Eg C (ps.foldl (fun G p => qk C G (Arch.unchunk p.2 p.1)) F) ++ s.prefixed ap)
+          pure (Eg C (ps.foldl (fun G p => qk C G (unchunk p.2 p.1)) F) ++ s.prefixed ap)
   | [], F, _, _ => by simp [pre]
   | (r, c) :: rest, F, hq, hk => by
     simp only [pre, List.map_cons, Node.runAll_cons, List.mapM_cons, bind_assoc]
     rw [run_qr1 C A kA a F s env r c hq hk, bind_assoc]
     congr 1; funext p
     rw [LawfulFailure.pure_eq, pure_bind]
-    have := run_extras env s rest (qk C F (Arch.unchunk p.2 p.1)) (qk_lengths C F _).1
+    have := run_extras env s rest (qk C F (unchunk p.2 p.1)) (qk_lengths C F _).1
       (qk_lengths C F _).2
     simp only [pre] at this
     rw [this]
@@ -184,7 +180,7 @@ theorem run_readQuery (F : String → List ℕ) (s : Store) (env : String → �
       simp only [qk, Function.update_apply]
       split_ifs with h1 h2
       · subst h1; simp [hk]
-      · subst h2; simp [hq, Arch.fit, Arch.bitsToNats]
+      · subst h2; simp [hq, fit, bitsToNats]
       · rfl
     simp [readQuery, pre, Program.wordOf, this]
   | [(r, c)] =>
@@ -192,7 +188,7 @@ theorem run_readQuery (F : String → List ℕ) (s : Store) (env : String → �
       List.drop_nil, List.nil_append, Node.run_seq, Node.runAll_cons, Node.runAll_nil,
       List.mapM_cons, List.mapM_nil, bind_assoc]
     rw [run_qr1 C A kA a F s env r c hq' hk']
-    simp [Program.wordOf, Arch.unchunk, SigabaNeo.Circuit.Ops.unchunk, bind_assoc]
+    simp [Program.wordOf, unchunk, SigabaNeo.Circuit.Ops.unchunk, bind_assoc]
   | (r, c) :: (r', c') :: rest =>
     simp only [readQuery, pre, List.map_cons, List.drop_succ_cons, List.drop_zero,
       Node.run_seq]
@@ -204,7 +200,7 @@ theorem run_readQuery (F : String → List ℕ) (s : Store) (env : String → �
     have h2 : ∀ ps : List (List ℕ × ℕ), Node.run (rcircuit C A kA a) kA HB
         (Node.call oQR [c, wexp A r.buf, c', wexp A r'.buf, cs C.L, cs C.W]
           [Ref.prefixed ap r, Ref.prefixed ap r'] [fr "r.q", fr "r.ql"]) env
-        (Eg C (List.foldl (fun G p => qk C G (Arch.unchunk p.2 p.1)) F ps) ++ Store.prefixed ap s) =
+        (Eg C (List.foldl (fun G p => qk C G (unchunk p.2 p.1)) F ps) ++ Store.prefixed ap s) =
         rdA A kA env s (r, c) >>= fun p => rdA A kA env s (r', c') >>= fun p' =>
           pure (Eg C (qk C F (Program.wordOf [p, p'])) ++ s.prefixed ap) := fun ps => by
       rw [run_qr2 C A kA a _ s env r r' c c' (foldl_qk_lengths C F hq' hk' ps).1

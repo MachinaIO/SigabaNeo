@@ -1,5 +1,6 @@
+import SigabaNeoStd.Encode.ListBlocks
 import PE.ExpLUT.RunEncMathLoops
-import PE.ExpLUT.RunDecWords
+import PE.ExpLUT.RunLayout
 import PE.ExpLUT.RunDecAlg
 
 /-!
@@ -8,10 +9,13 @@ import PE.ExpLUT.RunDecAlg
 With the samples drawn from the coins `r` of `Enc`, the ciphertext buffer at the end of `enc`
 (`ctFinal`) lists the ring elements of `encrypt … r` (`ctFinal_ctList`). Each block is compared
 with the scheme through the values of `PE.ExpLUT.RunEncMathLoops` and the positions of
-`PE.ExpLUT.RunDecWords`.
+`PE.ExpLUT.RunLayout`.
 -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
+
+open SigabaNeo.Encode
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
 
 open SigabaNeo SigabaNeo.Lattices Dim Matrix
 open AdvancedCryptography.PE.BranchingProgram
@@ -22,38 +26,15 @@ variable (D : Dims)
 
 /-! ### Arithmetic of positions -/
 
-theorem div_mod_of {a b n : ℕ} (hb : b < n) : (a * n + b) / n = a ∧ (a * n + b) % n = b := by
-  have hn : 0 < n := by omega
-  constructor
-  · rw [Nat.add_comm, Nat.add_mul_div_right _ _ hn, Nat.div_eq_of_lt hb, Nat.zero_add]
-  · rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hb]
-
-theorem colIdx_div' (c : Col D.K) : Arch.colIdx c / D.K = c.1 :=
-  (div_mod_of c.2.isLt).1
-
-theorem colIdx_mod' (c : Col D.K) : Arch.colIdx c % D.K = c.2 :=
-  (div_mod_of c.2.isLt).2
-
-theorem colIdx_lt' (c : Col D.K) : Arch.colIdx c < 2 * D.K := Arch.colIdx_lt c
-
-theorem nC2_eq : nC2 D = C2 D := rfl
-theorem nCD_eq' : nCD D = CD D := by simp only [nCD, CD]; ring
-theorem nAD_eq' : nAD D = AD D := by simp only [nAD, AD]; ring
-theorem nM4_eq : nM4 D = M4 D := rfl
-theorem CD_eq : CD D = 2 * D.K * (2 * D.K) * (2 * D.K) := by simp only [CD]; ring
-
 theorem cdIdx_eq (j ri c : Col D.K) :
     Arch.cdIdx j ri c = (Arch.colIdx j * (2 * D.K) + Arch.colIdx ri) * (2 * D.K) + Arch.colIdx c := by
-  simp only [Arch.cdIdx, nC2]; ring
-
-theorem cdIdx_lt' (j ri c : Col D.K) : Arch.cdIdx j ri c < CD D := by
-  have := Arch.cdIdx_lt j ri c; rwa [nCD_eq'] at this
+  simp only [Arch.cdIdx, C2]; ring
 
 theorem adIdx_zero (j ri c : Col D.K) : Arch.adIdx 0 j ri c = Arch.cdIdx j ri c := by
   simp [Arch.adIdx, Arch.cdIdx]
 
 theorem adIdx_one (j ri c : Col D.K) : Arch.adIdx 1 j ri c = CD D + Arch.cdIdx j ri c := by
-  simp only [Arch.adIdx, Arch.cdIdx, nC2, CD, Fin.val_one]; ring
+  simp only [Arch.adIdx, Arch.cdIdx, C2, CD, Fin.val_one]; ring
 
 /-! ### The ring operations at a position -/
 
@@ -88,9 +69,9 @@ theorem swF_fin (s : Rg D) (e : ℕ) (a : Fin 2) :
 
 theorem scaleGF_col (u x : ℕ → Rg D) (c : Col D.K) :
     scaleGF D u x (Arch.colIdx c) = u 0 * x c.1 * gad D.N D.K c.2 := by
-  have h2 := colIdx_lt' D c
+  have h2 := colIdx_lt c
   unfold scaleGF
-  rw [Nat.div_eq_of_lt h2, Nat.mod_eq_of_lt h2, colIdx_div', colIdx_mod']
+  rw [Nat.div_eq_of_lt h2, Nat.mod_eq_of_lt h2, colIdx_div, colIdx_mod]
 
 theorem mod_K (m y : ℕ) : (m * (2 * D.K) + y) % D.K = y % D.K := by
   rw [show m * (2 * D.K) + y = y + (m * 2) * D.K by ring, Nat.add_mul_mod_self_right]
@@ -98,11 +79,11 @@ theorem mod_K (m y : ℕ) : (m * (2 * D.K) + y) % D.K = y % D.K := by
 theorem scaleGF_cd (X u : ℕ → Rg D) (j ri c : Col D.K) :
     scaleGF D (ginvF D X) u (Arch.cdIdx j ri c) =
       binaryDigit (X (ri.1 * C2 D + Arch.colIdx j)) ri.2 * u c.1 * gad D.N D.K c.2 := by
-  have hc := colIdx_lt' D c
-  have hri := colIdx_lt' D ri
+  have hc := colIdx_lt c
+  have hri := colIdx_lt ri
   unfold scaleGF ginvF
   rw [cdIdx_eq, (div_mod_of hc).1, (div_mod_of hc).2, (div_mod_of hri).1, (div_mod_of hri).2,
-    mod_K, mod_K, colIdx_div', colIdx_mod', colIdx_div', colIdx_mod']
+    mod_K, mod_K, colIdx_div, colIdx_mod, colIdx_div, colIdx_mod]
 
 /-! ### The coins as samples -/
 
@@ -127,7 +108,7 @@ def eL6 : List (Rg D) := rowL r.e0
 
 /-- Positions over the layout. -/
 macro "posr" : tactic => `(tactic| ((simp only [Arch.oH, Arch.oa, Arch.oA0, Arch.oAin, Arch.oAaut,
-  Arch.od, Arch.ch, Arch.cca, Arch.ccb, Arch.cci, Arch.cc0, Arch.ccm, nBC, nC2, nM4, nAD, nCD, nJ2,
+  Arch.od, Arch.ch, Arch.cca, Arch.ccb, Arch.cci, Arch.cc0, Arch.ccm, BC, C2, M4, AD, CD, J2,
   Arch.jIdx, oH, oa, oA0, oAin, oAaut, od, ch, cca, ccb, cci, cc0, ccm, BC, C2, M4, AD, CD, J2,
   Arch.adIdx, Arch.cdIdx, Fin.val_zero, Fin.val_one]) <;> ring))
 
@@ -148,9 +129,9 @@ theorem hV_eq (j : Jh D) (col : Col D.K) :
   have e1 : mpOf D mpk (oH D + (2 * j.1 + j.2) * M4 D + (C2 D + Arch.colIdx col)) = mpk.H j 1 col := by
     rw [mpOf, ← getD_mpkList_H mpk j 1 col]; congr 1; posr
   have e2 : (eL2 r).getD ((2 * (j.1 : ℕ) + j.2) * C2 D + Arch.colIdx col) 0 = r.eh j col := by
-    rw [eL2, show (2 * (j.1 : ℕ) + j.2) * C2 D + Arch.colIdx col = Arch.jIdx j * nC2 D + Arch.colIdx col by
+    rw [eL2, show (2 * (j.1 : ℕ) + j.2) * C2 D + Arch.colIdx col = Arch.jIdx j * C2 D + Arch.colIdx col by
       posr]
-    exact (getD_flatMap_jhs (fun k => length_rowL' _) 0 j (colIdx_lt' D col)).trans (getD_rowL _ col)
+    exact (getD_flatMap_jhs (fun k => length_rowL' _) 0 j (colIdx_lt col)).trans (getD_rowL _ col)
   rw [e0, e1, e2, oneF_apply, sec_zero, sec_one, gad_eq]
   ring
 
@@ -163,7 +144,7 @@ theorem b_eq (col : BCol (Wb D) D.K) :
   have e0 : mpOf D mpk (0 + Arch.bIdx col) = mpk.B 0 col := by
     rw [mpOf, ← getD_mpkList_B mpk 0 col]; congr 1; simp
   have e1 : mpOf D mpk (0 + (BC D + Arch.bIdx col)) = mpk.B 1 col := by
-    rw [mpOf, ← getD_mpkList_B mpk 1 col]; congr 1; simp [nBC, BC]
+    rw [mpOf, ← getD_mpkList_B mpk 1 col]; congr 1; simp [BC]
   have e2 : (eL1 r).getD (Arch.bIdx col) 0 = r.eb col := getD_map_bcolsOf r.eb 0 col
   rw [e0, e1, e2]
 
@@ -171,7 +152,7 @@ theorem b_eq (col : BCol (Wb D) D.K) :
 theorem gcV_eq (t : Fin D.b) (a : Fin 2) (j : Col D.K) :
     gcV D (mpOf D mpk) t (hV D (mpOf D mpk) r.s (eL2 r) t 1) (a * C2 D + Arch.colIdx j) =
       autGC (helperMap D) mpk.H (helpers (helperMap D) mpk r) t a j := by
-  have hj := colIdx_lt' D j
+  have hj := colIdx_lt j
   unfold gcV autGC gcAut
   fin_cases a
   · simp only [Fin.zero_eta, Nat.zero_mul, Nat.zero_add, Fin.isValue]
@@ -206,7 +187,7 @@ theorem caut_eq (t : Fin D.b) (j ri col : Col D.K) :
       mpk.Aaut t (ri.1, j, ri.2) 1 col := by
     rw [mpOf, ← getD_mpkList_Aaut mpk t 1 j ri col]; congr 1; posr
   have e2 : (eL3 r).getD (t * CD D + Arch.cdIdx j ri col) 0 = r.eaut t (ri.1, j, ri.2) col := by
-    rw [eL3, show t * CD D + Arch.cdIdx j ri col = t * nCD D + Arch.cdIdx j ri col by rw [nCD_eq']]
+    rw [eL3]
     exact (getD_fins_flatMap (fun t => length_cdL' _) 0 t (Arch.cdIdx_lt j ri col)).trans
       (getD_cdL _ j ri col)
   rw [e0, e1, e2, gad_eq]
@@ -220,10 +201,10 @@ theorem cinBot_eq (x : Growing.Attribute κ) (t : Fin κ) (col : Col D.K) :
   unfold cbF cbV
   rw [vecMatF_one, scaleGF_col, svF_zero, svF_fin]
   have e0 : mpOf D mpk (oa D + t * C2 D + Arch.colIdx col) = mpk.a t col := by
-    rw [mpOf, ← getD_mpkList_a mpk t col]; congr 1
+    rw [mpOf, ← getD_mpkList_a mpk t col]
   have e2 : (eL4 r).getD (t * C2 D + Arch.colIdx col) 0 = r.ein t col := by
     rw [eL4]
-    exact (getD_fins_flatMap (fun t => length_rowL' _) 0 t (colIdx_lt' D col)).trans (getD_rowL _ col)
+    exact (getD_fins_flatMap (fun t => length_rowL' _) 0 t (colIdx_lt col)).trans (getD_rowL _ col)
   have ex : xvOf x t = Predicate.attr x t := by simp [xvOf, Predicate.attr]
   rw [e0, e2, ex, gad_eq]
   ring
@@ -232,13 +213,13 @@ theorem cinBot_eq (x : Growing.Attribute κ) (t : Fin κ) (col : Col D.K) :
 theorem cmV_eq (x : Growing.Attribute κ) (t : Fin κ) (a : Fin 2) (j : Col D.K) :
     cmV D (mpOf D mpk) t (cbF D w (mpOf D mpk) (xvOf x) r.s (eL4 r) t) (a * C2 D + Arch.colIdx j) =
       cinMat (mpk.a t) (cinBots w mpk (Predicate.attr x) r t) a j := by
-  have hj := colIdx_lt' D j
+  have hj := colIdx_lt j
   unfold cmV
   fin_cases a
   · simp only [Fin.zero_eta, Nat.zero_mul, Nat.zero_add, Fin.isValue]
     rw [ite_eq_left hj]
     change _ = mpk.a t j
-    rw [mpOf, ← getD_mpkList_a mpk t j]; congr 1
+    rw [mpOf, ← getD_mpkList_a mpk t j]
   · simp only [Fin.mk_one, Nat.one_mul, Fin.isValue]
     rw [ite_eq_right (by omega), Nat.add_sub_cancel_left]
     exact cinBot_eq r mpk w x t j
@@ -260,7 +241,7 @@ theorem cin_eq (x : Growing.Attribute κ) (t : Fin κ) (j ri col : Col D.K) :
       mpk.Ain t (ri.1, j, ri.2) 1 col := by
     rw [mpOf, ← getD_mpkList_Ain mpk t 1 j ri col]; congr 1; posr
   have e2 : (eL5 r).getD (t * CD D + Arch.cdIdx j ri col) 0 = r.edin t (ri.1, j, ri.2) col := by
-    rw [eL5, show t * CD D + Arch.cdIdx j ri col = t * nCD D + Arch.cdIdx j ri col by rw [nCD_eq']]
+    rw [eL5]
     exact (getD_fins_flatMap (fun t => length_cdL' _) 0 t (Arch.cdIdx_lt j ri col)).trans
       (getD_cdL _ j ri col)
   rw [e0, e1, e2, gad_eq]
@@ -286,9 +267,9 @@ theorem cm_eq (μ : Bool) :
   change _ = sec r.s ⬝ᵥ mpk.d + r.em + half D * msgR D μ
   rw [vecMatF_two, svF_zero, svF_one]
   have e0 : mpOf D mpk (od D κ + 0) = mpk.d 0 := by
-    rw [mpOf, ← getD_mpkList_d0 mpk]; congr 1; posr
+    rw [mpOf, ← getD_mpkList_d0 mpk, Nat.add_zero]
   have e1 : mpOf D mpk (od D κ + (1 + 0)) = mpk.d 1 := by
-    rw [mpOf, ← getD_mpkList_d1 mpk]; congr 1; posr
+    rw [mpOf, ← getD_mpkList_d1 mpk]
   rw [e0, e1]
   have ea : accV D μ = half D * msgR D μ := by cases μ <;> simp [accV, half, msgR]
   rw [ea]
@@ -302,16 +283,6 @@ section Surj
 
 variable (D)
 
-theorem exists_blk {q T n : ℕ} (hq : q < T * n) : ∃ t < T, ∃ c < n, q = t * n + c := by
-  have hn : 0 < n := Nat.pos_of_ne_zero fun h => by simp [h] at hq
-  refine ⟨q / n, ?_, q % n, Nat.mod_lt _ hn, ?_⟩
-  · rw [Nat.div_lt_iff_lt_mul hn]; exact hq
-  · rw [Nat.mul_comm]; exact (Nat.div_add_mod q n).symm
-
-theorem exists_colIdx {c : ℕ} (hc : c < 2 * D.K) : ∃ col : Col D.K, Arch.colIdx col = c := by
-  obtain ⟨a, ha, i, hi, rfl⟩ := exists_blk (T := 2) (n := D.K) hc
-  exact ⟨(⟨a, ha⟩, ⟨i, hi⟩), rfl⟩
-
 theorem exists_bIdx {c : ℕ} (hc : c < BC D) : ∃ col : BCol (Wb D) D.K, Arch.bIdx col = c := by
   by_cases h : c < D.mb
   · exact ⟨.inl ⟨c, h⟩, rfl⟩
@@ -320,7 +291,7 @@ theorem exists_bIdx {c : ℕ} (hc : c < BC D) : ∃ col : BCol (Wb D) D.K, Arch.
     omega
 
 theorem exists_cdIdx {q : ℕ} (hq : q < CD D) : ∃ j ri col : Col D.K, Arch.cdIdx j ri col = q := by
-  rw [CD_eq] at hq
+  rw [CD_cols] at hq
   obtain ⟨p, hp, c, hc, rfl⟩ := exists_blk hq
   obtain ⟨a, ha, b, hb, rfl⟩ := exists_blk hp
   obtain ⟨j, rfl⟩ := exists_colIdx D ha
@@ -357,7 +328,7 @@ theorem ctFinal_getD {i : ℕ} (hi : i < Cc D κ) :
     have := hV_eq r mpk (⟨t, ht⟩, ⟨n, hn⟩) col
     refine this.trans ?_
     rw [show ch D + (2 * t + n) * C2 D + Arch.colIdx col =
-      Arch.ch D + Arch.jIdx ((⟨t, ht⟩, ⟨n, hn⟩) : Jh D) * nC2 D + Arch.colIdx col by posr]
+      Arch.ch D + Arch.jIdx ((⟨t, ht⟩, ⟨n, hn⟩) : Jh D) * C2 D + Arch.colIdx col by posr]
     exact (getD_ctList_h ct _ col).symm
   by_cases h3 : i < ccb D
   · obtain ⟨t, ht, q, hq, hi'⟩ := exists_blk (show i - cca D < D.b * CD D by lay)
@@ -366,7 +337,7 @@ theorem ctFinal_getD {i : ℕ} (hi : i < Cc D κ) :
       final_aut _ _ _ _ _ _ _ _ _ _ _ _ _ _ ht hq]
     refine (caut_eq r mpk w (Predicate.attr x) (msgR D μ) ⟨t, ht⟩ j ri col).trans ?_
     rw [show cca D + t * CD D + Arch.cdIdx j ri col =
-      Arch.cca D + ((⟨t, ht⟩ : Fin D.b) : ℕ) * nCD D + Arch.cdIdx j ri col by posr]
+      Arch.cca D + ((⟨t, ht⟩ : Fin D.b) : ℕ) * CD D + Arch.cdIdx j ri col by posr]
     exact (getD_ctList_caut ct _ j ri col).symm
   by_cases h4 : i < cci D κ
   · obtain ⟨t, ht, c, hc, hi'⟩ := exists_blk (show i - ccb D < κ * C2 D by lay)
@@ -375,7 +346,7 @@ theorem ctFinal_getD {i : ℕ} (hi : i < Cc D κ) :
       final_cinBot _ _ _ _ _ _ _ _ _ _ _ _ _ _ ht hc]
     refine (cinBot_eq r mpk w x ⟨t, ht⟩ col).trans ?_
     rw [show ccb D + t * C2 D + Arch.colIdx col =
-      Arch.ccb D + ((⟨t, ht⟩ : Fin κ) : ℕ) * nC2 D + Arch.colIdx col by posr]
+      Arch.ccb D + ((⟨t, ht⟩ : Fin κ) : ℕ) * C2 D + Arch.colIdx col by posr]
     exact (getD_ctList_cinBot ct _ col).symm
   by_cases h5 : i < cc0 D κ
   · obtain ⟨t, ht, q, hq, hi'⟩ := exists_blk (show i - cci D κ < κ * CD D by lay)
@@ -384,17 +355,22 @@ theorem ctFinal_getD {i : ℕ} (hi : i < Cc D κ) :
       final_cin _ _ _ _ _ _ _ _ _ _ _ _ _ _ ht hq]
     refine (cin_eq r mpk w (msgR D μ) x ⟨t, ht⟩ j ri col).trans ?_
     rw [show cci D κ + t * CD D + Arch.cdIdx j ri col =
-      Arch.cci D κ + ((⟨t, ht⟩ : Fin κ) : ℕ) * nCD D + Arch.cdIdx j ri col by posr]
+      Arch.cci D κ + ((⟨t, ht⟩ : Fin κ) : ℕ) * CD D + Arch.cdIdx j ri col by posr]
     exact (getD_ctList_cin ct _ j ri col).symm
   by_cases h6 : i < ccm D κ
   · obtain ⟨col, hcol⟩ := exists_colIdx D (show i - cc0 D κ < C2 D by lay)
-    rw [show i = cc0 D κ + Arch.colIdx col by lay, final_c0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ (colIdx_lt' D col)]
+    rw [show i = cc0 D κ + Arch.colIdx col by lay, final_c0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ (colIdx_lt col)]
     refine (c0_eq r mpk w (Predicate.attr x) (msgR D μ) col).trans ?_
     rw [show cc0 D κ + Arch.colIdx col = Arch.cc0 D κ + Arch.colIdx col by posr]
     exact (getD_ctList_c0 ct col).symm
   · rw [show i = ccm D κ by lay, final_cm, cm_eq r mpk w (Predicate.attr x) μ,
       show ccm D κ = Arch.ccm D κ by posr]
     exact (getD_ctList_cm ct).symm
+
+theorem nMPK_eq (D : Dims) (κ : ℕ) : nMPK D κ = EncRun.P D κ := by
+  simp only [nMPK, EncRun.P, Arch.od, Arch.oAaut, Arch.oAin, Arch.oA0, Arch.oa,
+    Arch.oH, BC, J2, M4, C2, AD]
+  ring
 
 theorem length_Cc : nCT D κ = Cc D κ := by
   simp only [nCT, Cc, ccm, cc0, cci, ccb, cca, ch, BC, J2, C2, CD]; ring

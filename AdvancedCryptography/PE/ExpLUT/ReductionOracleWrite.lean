@@ -18,7 +18,7 @@ noncomputable section
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib
-open SigabaNeo.Circuit.Ops (PortWrite LenRegion)
+open SigabaNeo.Circuit.Ops (PortWrite LenRegion pt natsToBits chunks)
 open SigabaNeo.Circuit.Ports (WR shOut tail_of_length_one guardM_true')
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm)
@@ -89,7 +89,7 @@ theorem run_lenRegion (F : String → List ℕ) (s : Store) (env : String → �
         if i = 0 then lv % 2 ^ widthAt A kA env r else 0) >>= fun s' =>
         pure (Eg C F ++ s'.prefixed ap) := by
   have hlo := mem_l C
-  simp [Node.run, oLR, LenRegion, Arch.pt, SigabaNeo.Circuit.Ops.pt, Component.env, Component.randAt, fr,
+  simp [Node.run, oLR, LenRegion, pt, SigabaNeo.Circuit.Ops.pt, Component.env, Component.randAt, fr,
     guardM, Size.eval, cs, readRef_Eg, Index.eval, SigabaNeo.Circuit.Ops.elem,
     SigabaNeo.Circuit.Ops.port, SigabaNeo.Circuit.Ops.par, List.getD, HB_coins_zero,
     hl, hlv, hlo, writeRef_pre, eval_wexp, List.lookup, ownW_l]
@@ -121,9 +121,9 @@ theorem run_lenRegions (F : String → List ℕ) (env : String → ℕ) (lv : �
 section PW
 variable (x y z w : ℕ)
 theorem pw_params : PortWrite.params = ["c", "w", "L", "W"] := rfl
-theorem pw_inputs : PortWrite.inputs = [Arch.pt "y" (.var "L") 1, Arch.pt "k" 1 (.var "W")] := rfl
+theorem pw_inputs : PortWrite.inputs = [pt "y" (.var "L") 1, pt "k" 1 (.var "W")] := rfl
 theorem pw_outputs : PortWrite.outputs =
-    [Arch.pt "x" (.var "c") (.var "w"), Arch.pt "l" 1 (.var "W")] := rfl
+    [pt "x" (.var "c") (.var "w"), pt "l" 1 (.var "W")] := rfl
 theorem pw_rand : PortWrite.rand = 0 := rfl
 theorem pw_require : PortWrite.require = fun _ _ => true := rfl
 theorem pw_c : PortWrite.env [x, y, z, w] "c" = x := by simp only [Component.env, pw_params]; rfl
@@ -143,19 +143,19 @@ end PW
 theorem run_portWrite (F : String → List ℕ) (s : Store) (env : String → ℕ) (r : Ref) (c : Size)
     (kv : ℕ) (ans : List Bool)
     (hylen : (F "r.ans").length = C.Lans) (hyb : ∀ x ∈ F "r.ans", x < 2) (hkv : F "r.al" = [kv])
-    (hkv2 : kv < 2 ^ C.W) (hans : (Arch.natsToBits (F "r.ans")).take kv = ans)
+    (hkv2 : kv < 2 ^ C.W) (hans : (natsToBits (F "r.ans")).take kv = ans)
     (hl : (F "r.l").length = 1) :
     Node.run (rcircuit C A kA a) kA HB
         (.call oPW [c, wexp A r.buf, cs C.Lans, cs C.W] [fr "r.ans", fr "r.al"]
           [r.prefixed ap, fr "r.l"]) env
         (Eg C F ++ s.prefixed ap) =
-      writeRef A kA s env r (Arch.chunks (c.eval kA env) (widthAt A kA env r) ans) >>= fun s' =>
+      writeRef A kA s env r (chunks (c.eval kA env) (widthAt A kA env r) ans) >>= fun s' =>
         pure (Eg C (Function.update F "r.l"
           [min ans.length (c.eval kA env * widthAt A kA env r) % 2 ^ C.W]) ++ s'.prefixed ap) := by
   have hyo := mem_ans C
   have hko := mem_al C
   have hlo := mem_l C
-  simp only [Node.run, oPW, pw_inputs, pw_outputs, pw_rand, pw_meaning, Arch.pt, Component.randAt, fr,
+  simp only [Node.run, oPW, pw_inputs, pw_outputs, pw_rand, pw_meaning, pt, Component.randAt, fr,
     cs, HB_coins_zero, List.zipWith_cons_cons, List.zipWith_nil_right, List.mapM_cons, List.mapM_nil,
     List.length_cons, List.length_nil, and_self, decide_true, guardM_true', pure_bind, bind_assoc,
     LawfulFailure.pure_eq, Size.eval, List.map_cons, List.map_nil, List.zip_cons_cons,
@@ -195,7 +195,7 @@ theorem run_portWrite (F : String → List ℕ) (s : Store) (env : String → �
 theorem run_writeAnswer (F : String → List ℕ) (s : Store) (env : String → ℕ)
     (outs : List (Ref × Size)) (kv : ℕ) (ans : List Bool)
     (hylen : (F "r.ans").length = C.Lans) (hyb : ∀ x ∈ F "r.ans", x < 2) (hkv : F "r.al" = [kv])
-    (hkv2 : kv < 2 ^ C.W) (hans : (Arch.natsToBits (F "r.ans")).take kv = ans)
+    (hkv2 : kv < 2 ^ C.W) (hans : (natsToBits (F "r.ans")).take kv = ans)
     (hlen : ans.length < 2 ^ C.W) (hl : (F "r.l").length = 1) :
     Node.run (rcircuit C A kA a) kA HB (writeAnswer C (pre A outs) (fr "r.ans") C.Lans (fr "r.al"))
         env (Eg C F ++ s.prefixed ap) =

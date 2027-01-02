@@ -14,6 +14,8 @@ interpretation, read the coins as uniform keys, coins and errors (`unif_bits_vec
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
+open SigabaNeo.Circuit.PowerOfTwo
+
 open SigabaNeo.Circuit.Ops
 
 open SigabaNeo SigabaNeo.DSL SigabaNeo.Circuit SigabaNeo.Lattices Cslib Matrix

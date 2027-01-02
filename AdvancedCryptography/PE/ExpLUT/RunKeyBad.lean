@@ -15,6 +15,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit Cslib
 open AdvancedCryptography.PE.BranchingProgram
 
@@ -50,9 +52,9 @@ theorem key_head_bad (x : List Bool) {s0 : Store} (hs0 : Fits (explutCircuit S) 
     exact fieldWord (envG S κ "Kin") (envG S κ "Wl") (Kin_lt S κ) x
   simp only [keyHead, Node.runAll_cons, Node.runAll_nil, LawfulFailure.pure_eq, bind_pure]
   -- `Field` 1
-  obtain ⟨aS, haS, hzS⟩ := size_of_fits S κ hs0 (bufsf_wM S)
-  obtain ⟨aF, haF, hzF⟩ := size_of_fits S κ hs0 (bufsf_flen S)
-  obtain ⟨aO, haO, hzO⟩ := size_of_fits S κ hs0 (bufsf_fok S)
+  obtain ⟨aS, haS, hzS⟩ := fits_lookup _ κ hs0 (bufsf_wM S)
+  obtain ⟨aF, haF, hzF⟩ := fits_lookup _ κ hs0 (bufsf_flen S)
+  obtain ⟨aO, haO, hzO⟩ := fits_lookup _ κ hs0 (bufsf_fok S)
   refine good_bind NF (field_step S κ H NF hc h1 hs0 (by decide) hkin (by simp) hklen rfl
     haS hzS haF hzF haO hzO) fun s1 ⟨hs1, hk1, _, _, hfok1⟩ => ?_
   rw [hword] at hfok1
@@ -64,14 +66,14 @@ theorem key_head_bad (x : List Bool) {s0 : Store} (hs0 : Fits (explutCircuit S) 
     rw [hk3 _ (by decide), hk2 _ (by decide), hk1 _ (by decide), hkin]
   have hklen3 : s3.lookup "klen" = some #[min x.length (envG S κ "Kin" * 1) % 2 ^ envG S κ "Wl"] := by
     rw [hk3 _ (by decide), hk2 _ (by decide), hk1 _ (by decide), hklen]
-  obtain ⟨aT, haT, hzT⟩ := size_of_fits S κ hs3 (bufsf_wT S)
-  obtain ⟨aF3, haF3, hzF3⟩ := size_of_fits S κ hs3 (bufsf_flen S)
-  obtain ⟨aO3, haO3, hzO3⟩ := size_of_fits S κ hs3 (bufsf_tok S)
+  obtain ⟨aT, haT, hzT⟩ := fits_lookup _ κ hs3 (bufsf_wT S)
+  obtain ⟨aF3, haF3, hzF3⟩ := fits_lookup _ κ hs3 (bufsf_flen S)
+  obtain ⟨aO3, haO3, hzO3⟩ := fits_lookup _ κ hs3 (bufsf_tok S)
   refine good_bind NF (field_step S κ H NF hc h4 hs3 (by decide) hkin3 (by simp) hklen3 rfl
     haT hzT haF3 hzF3 haO3 hzO3) fun s4 ⟨hs4, hk4, hwT4, hflen4, htok4⟩ => ?_
   rw [hword] at hwT4 hflen4 htok4
   -- `TableParse`
-  obtain ⟨aV, haV, hzV⟩ := size_of_fits S κ hs4 (bufsf_vok S)
+  obtain ⟨aV, haV, hzV⟩ := fits_lookup _ κ hs4 (bufsf_vok S)
   refine good_bind NF (table_step S κ H NF hc h5 hs4 hwT4 (by rw [List.size_toArray, length_fieldOut0])
     hflen4 (by rw [List.size_toArray, length_fieldOut1]) haV hzV) fun s5 ⟨hs5, hk5, hvok5⟩ => ?_
   -- the selections
@@ -142,7 +144,7 @@ theorem key_end_bad {s : Store} (hs : Fits (explutCircuit S) κ (envG S κ) s)
   simp only [keyEnd, SafeAll] at hall
   obtain ⟨h1, h2, h3, h4, -⟩ := hall
   simp only [keyEnd, Node.runAll_cons, Node.runAll_nil, LawfulFailure.pure_eq, bind_pure]
-  obtain ⟨aK, haK, hzK⟩ := size_of_fits S κ hs (bufsf_kout S)
+  obtain ⟨aK, haK, hzK⟩ := fits_lookup _ κ hs (bufsf_kout S)
   have hzK1 : aK.size = 2 * envG S κ "Lsk" + 1 := hzK.trans (size_eval_2x1 κ (envG S κ) "Lsk")
   -- `Mask`
   refine good_bind NF (good_call_vals (explutCircuit S) κ H NF hc h1 hs (by decide))
@@ -157,7 +159,7 @@ theorem key_end_bad {s : Store} (hs : Fits (explutCircuit S) κ (envG S κ) s)
     exact lookup_full hval haK (by simp [hzK1, zeros])
   have hv1 : s1.lookup "vok" = some #[0] := (hk1 "vok" (by decide)).trans hv
   -- `Const`, `Const`
-  obtain ⟨aL, haL, hzL⟩ := size_of_fits S κ hs1 (bufsf_klo S)
+  obtain ⟨aL, haL, hzL⟩ := fits_lookup _ κ hs1 (bufsf_klo S)
   refine good_bind NF (good_call_vals (explutCircuit S) κ H NF hc h2 hs1 (by decide))
     fun s2 ⟨hs2, hk2, cs2, hval2⟩ => ?_
   have hpv2 : (["Wl", .add (.mul 2 "Lsk") 1] : List Size).map (·.eval κ (envG S κ)) =
@@ -165,7 +167,7 @@ theorem key_end_bad {s : Store} (hs : Fits (explutCircuit S) κ (envG S κ) s)
     rw [List.map_cons, List.map_cons, List.map_nil, size_eval_2x1, size_eval_var']
   rw [hpv2] at hval2
   have hlo2 := const_val S κ hval2 haL (by simpa [Size.eval] using hzL)
-  obtain ⟨aF, haF, hzF⟩ := size_of_fits S κ hs2 (bufsf_flen S)
+  obtain ⟨aF, haF, hzF⟩ := fits_lookup _ κ hs2 (bufsf_flen S)
   refine good_bind NF (good_call_vals (explutCircuit S) κ H NF hc h3 hs2 (by decide))
     fun s3 ⟨hs3, hk3, cs3, hval3⟩ => ?_
   have hpv3 : (["Wl", 1] : List Size).map (·.eval κ (envG S κ)) = [envG S κ "Wl", 1] := by

@@ -3,6 +3,8 @@ import SigabaNeoStd.Lattices.PKE.Regev.DirectDrivers
 /-! Wire-by-wire realization of the randomized encryption interface.
 No input or public matrix validity hypothesis is needed. -/
 namespace SigabaNeo.Lattices.PKE.Regev
+
+open SigabaNeo.Circuit.PowerOfTwo
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.Direct Direct.Block Circuit.Ops
 open Regev.Math (dim width rows noise)
 set_option autoImplicit false

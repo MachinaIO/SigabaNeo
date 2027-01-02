@@ -1,3 +1,4 @@
+import SigabaNeoStd.Circuit.Ops.Framing
 import PE.ExpLUT.RunSim
 
 noncomputable section
@@ -14,6 +15,8 @@ a store whose buffers it touches have known contents, draws its coins and writes
 set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
 
 open SigabaNeo SigabaNeo.Circuit Cslib Cslib.Probability Dim SigabaNeo.Lattices
 
@@ -39,11 +42,11 @@ def setupBody : Node := .seq [
     [{ buf := "x1" }],
   .call ⟨RSub, RSub.tm⟩ ["K", "N", "K"] [{ buf := "g0" }, { buf := "x1" }]
     [{ buf := "mpk", idx := { base := .mul "mb" "N" } }],
-  .call ⟨Unpack, Unpack.tm⟩ [.mul "P" "N", "K"] [{ buf := "mpk" }] [{ buf := "wM" }],
-  .call ⟨Unpack, Unpack.tm⟩ [.mul "Tn" "N", "K"] [{ buf := "tr" }]
+  .call ⟨Unpack, Unpack.payloadTM⟩ [.mul "P" "N", "K"] [{ buf := "mpk" }] [{ buf := "wM" }],
+  .call ⟨Unpack, Unpack.payloadTM⟩ [.mul "Tn" "N", "K"] [{ buf := "tr" }]
     [{ buf := "wM", idx := { base := "Lmpk" } }],
-  .call ⟨Frame, Frame.tm⟩ ["Lmpk"] [{ buf := "wM" }] [{ buf := "sout" }],
-  .call ⟨Frame, Frame.tm⟩ ["Lmsk"] [{ buf := "wM" }]
+  .call ⟨Frame, Frame.payloadTM⟩ ["Lmpk"] [{ buf := "wM" }] [{ buf := "sout" }],
+  .call ⟨Frame, Frame.payloadTM⟩ ["Lmsk"] [{ buf := "wM" }]
     [{ buf := "sout", idx := { base := .add (.mul 2 "Lmpk") 1 } }]]
 
 /-- The algorithm `setup`. -/
@@ -114,9 +117,6 @@ theorem wr_head {L Z Q ys : List ℕ} (hL : L = Z ++ Q) (hz : Z.length = ys.leng
     wr L.toArray 0 ys = (ys ++ Q).toArray := by
   have := wr_mid' (L := L) (P := []) (Z := Z) (Q := Q) (ys := ys) (i := 0) (by rw [hL]; rfl) rfl hz
   rw [this, List.nil_append]
-
-theorem bitsToNats_append (a b : List Bool) :
-    bitsToNats (a ++ b) = bitsToNats a ++ bitsToNats b := List.map_append
 
 theorem forall_lt_append {A C : List ℕ} {B : ℕ} (hA : ∀ x ∈ A, x < B) (hC : ∀ x ∈ C, x < B) :
     ∀ x ∈ A ++ C, x < B := by
@@ -394,7 +394,7 @@ theorem run_unpack_at (src dst : String) (ls ld : Size)
     (ha : s.lookup dst = some a) (hsu : n.eval κ (envG S κ) ≤ u.size)
     (hwu : ∀ y ∈ u.toList, y < 2 ^ K)
     (hsa : off.eval κ (envG S κ) + n.eval κ (envG S κ) * K ≤ a.size) :
-    Node.run (explutCircuit S) κ H (.call ⟨Unpack, Unpack.tm⟩ [n, "K"] [{ buf := src }]
+    Node.run (explutCircuit S) κ H (.call ⟨Unpack, Unpack.payloadTM⟩ [n, "K"] [{ buf := src }]
         [{ buf := dst, idx := { base := off } }]) (envG S κ) s =
       pure (s.put dst (wr a (off.eval κ (envG S κ)) (fit (n.eval κ (envG S κ) * K)
         (bitsToNats (unchunk K (u.toList.take (n.eval κ (envG S κ)))))))) := by
@@ -408,7 +408,7 @@ theorem run_unpack_at (src dst : String) (ls ld : Size)
       ((pt "y" "n" "w").count.eval 0 (Unpack.env (pvOf κ (envG S κ) [n, "K"]))) =
       u.toList.take (n.eval κ (envG S κ)) := by
     rw [hc]; simp [Index.eval]
-  have := run_call_1_1 (explutCircuit S) κ H (op := ⟨Unpack, Unpack.tm⟩) (ps := [n, "K"])
+  have := run_call_1_1 (explutCircuit S) κ H (op := ⟨Unpack, Unpack.payloadTM⟩) (ps := [n, "K"])
     (r0 := { buf := src }) (r := { buf := dst, idx := { base := off } }) (s := s) (env := envG S κ)
     (p0 := pt "y" "n" "w")
     (Y := fun _ => fit (n.eval κ (envG S κ) * K)
@@ -435,7 +435,7 @@ theorem run_frame_at (src dst : String) (ls ld : Size)
     (ha : s.lookup dst = some a) (hsu : n.eval κ (envG S κ) ≤ u.size)
     (hwu : ∀ y ∈ u.toList, y < 2)
     (hsa : off.eval κ (envG S κ) + (2 * n.eval κ (envG S κ) + 1) ≤ a.size) :
-    Node.run (explutCircuit S) κ H (.call ⟨Frame, Frame.tm⟩ [n] [{ buf := src }]
+    Node.run (explutCircuit S) κ H (.call ⟨Frame, Frame.payloadTM⟩ [n] [{ buf := src }]
         [{ buf := dst, idx := { base := off } }]) (envG S κ) s =
       pure (s.put dst (wr a (off.eval κ (envG S κ)) (bitsToNats (frameBits (natsToBits
         (fit (n.eval κ (envG S κ)) (u.toList.take (n.eval κ (envG S κ))))))))) := by
@@ -448,7 +448,7 @@ theorem run_frame_at (src dst : String) (ls ld : Size)
       ((pt "x" "n" 1).count.eval 0 (Frame.env (pvOf κ (envG S κ) [n]))) =
       u.toList.take (n.eval κ (envG S κ)) := by
     rw [hc]; simp [Index.eval]
-  have := run_call_1_1 (explutCircuit S) κ H (op := ⟨Frame, Frame.tm⟩) (ps := [n])
+  have := run_call_1_1 (explutCircuit S) κ H (op := ⟨Frame, Frame.payloadTM⟩) (ps := [n])
     (r0 := { buf := src }) (r := { buf := dst, idx := { base := off } }) (s := s) (env := envG S κ)
     (p0 := pt "x" "n" 1)
     (Y := fun _ => bitsToNats (frameBits (natsToBits
@@ -905,12 +905,12 @@ theorem run_setupBody {N K : ℕ} (hN : envG S κ "N" = N) (hK : envG S κ "K" =
   simp only [LawfulFailure.pure_eq, pure_bind, List.toList_toArray, sev_var, sev_mul, sev_add, sev_kappa, size_eval_one,
     size_eval_two]
   have hB12 : (bitsToNats (unchunk K (sampleCoefs N K (envG S κ "mb") K (uCoef K) c1 ++ bRest N K (envG S κ "mb") (sampleCoefs N K (envG S κ "mb") K (uCoef K) c1) (rlist N K (envG S κ "Tn") fun r => bitVal (Samplers.bit c2 r)) ++ ((sampleCoefs N K (envG S κ "BC") K (uCoef K) c3) ++ (sampleCoefs N K (envG S κ "J2" * envG S κ "M4") K (uCoef K) c4) ++ (sampleCoefs N K (κ * envG S κ "C2") K (uCoef K) c5) ++ (sampleCoefs N K (envG S κ "M4") K (uCoef K) c6) ++ (sampleCoefs N K (κ * envG S κ "AD") K (uCoef K) c7) ++ (sampleCoefs N K (envG S κ "b" * envG S κ "AD") K (uCoef K) c8) ++ (sampleCoefs N K (2) K (uCoef K) c9)))) ++ bitsToNats (unchunk K (rlist N K (envG S κ "Tn") fun r => bitVal (Samplers.bit c2 r)))).length = envG S κ "Lmsk" := by rw [List.length_append, hB1, hB2, env_Lmsk]
-  rw [List.take_of_length_le hB12.le, fit_of_length hB12, ← bitsToNats_append, natsToBits_bitsToNats]
+  rw [List.take_of_length_le hB12.le, fit_of_length hB12, bitsToNats_append, natsToBits_bitsToNats]
   rw [wr_mid' (i := 2 * envG S κ "Lmpk" + 1) (P := bitsToNats (frameBits (unchunk K (sampleCoefs N K (envG S κ "mb") K (uCoef K) c1 ++ bRest N K (envG S κ "mb") (sampleCoefs N K (envG S κ "mb") K (uCoef K) c1) (rlist N K (envG S κ "Tn") fun r => bitVal (Samplers.bit c2 r)) ++ ((sampleCoefs N K (envG S κ "BC") K (uCoef K) c3) ++ (sampleCoefs N K (envG S κ "J2" * envG S κ "M4") K (uCoef K) c4) ++ (sampleCoefs N K (κ * envG S κ "C2") K (uCoef K) c5) ++ (sampleCoefs N K (envG S κ "M4") K (uCoef K) c6) ++ (sampleCoefs N K (κ * envG S κ "AD") K (uCoef K) c7) ++ (sampleCoefs N K (envG S κ "b" * envG S κ "AD") K (uCoef K) c8) ++ (sampleCoefs N K (2) K (uCoef K) c9)))))) (Z := List.replicate (2 * envG S κ "Lmsk" + 1) 0)
     (Q := []) (by simp) hF1.symm (by rw [List.length_replicate, hF2])]
   simp (config := { decide := true, maxDischargeDepth := 8 }) only [List.mapM_cons, List.mapM_nil,
     Store.get, lookup_put_ne', lookup_put_map, Option.map_some, hmpk, htr, hone, he10, hg0, hx1,
-    hzbit, hwM, hsout, LawfulFailure.pure_eq, pure_bind, List.append_nil, bitsToNats_append,
+    hzbit, hwM, hsout, LawfulFailure.pure_eq, pure_bind, List.append_nil, ← bitsToNats_append,
     List.append_assoc]
 
 
@@ -919,9 +919,6 @@ end Body
 theorem shapes_sout : Program.shapes (explutCircuit S) κ ["sout"] =
     [(2 * envG S κ "Lmpk" + 2 * envG S κ "Lmsk" + 2, 1)] := by
   rw [Program.shapes_eq, List.map_cons, List.map_nil, buffer?_sout]; rfl
-
-theorem unchunk_append (w : ℕ) (a b : List ℕ) : unchunk w (a ++ b) = unchunk w a ++ unchunk w b :=
-  List.flatMap_append
 
 /-- **The law of `setup`**, from its coins. -/
 theorem run_setup {N K : ℕ} (hN : envG S κ "N" = N) (hK : envG S κ "K" = K) (x : List Bool) :

@@ -1,24 +1,11 @@
 import PE.ExpLUT.SimTrap
 
 /-!
-# `T_sim z` without the matrices `V_i` (package G2c)
+# Applying the simulated trapdoor by a backward pass
 
-Lemma 11's trapdoor is `T_sim z = X u` with `u = gadDec(M_F (0, z) − (I_W ⊗ g) z)` and `X` the
-first `τ` columns of the `W` matrices `V_i` (`vRounds`), each with `|LCol| · 2τ` entries. The
-reduction never needs `X` itself: since `V_{j + 2^t} = V_j G̃_{j,t} − J̃_{η_{j, g_t}}`
-(`vStep`), the sum `Σ_j V_j y_j` is computed **backwards over the rounds on vectors**:
-
-* `bStep t y`: `y_j ← y_j + G̃⁻¹(σ_j(H1_{g_t})) y_{j + 2^t}` for `j < 2^t` (round `t` folded into
-  the rows below `2^t`);
-* `eStep t y = Σ_{j<2^t} J̃_{η_{j, g_t}} y_{j+2^t}` (the vectors `y_{j + 2^t}` placed in the
-  blocks `η_{j, g_t}`);
-* `revW t y`: rounds `t − 1, …, 0`, returning the folded vector `w = y_0` and the sum `e` of the
-  `eStep`s.
-
-**`sum_vApp_vRounds`**: `Σ_{j<2^t} V_j y_j = (−R̂ w − e, w)`, hence **`simX_mulVec`**:
-`X u = pOf(−R̂ w − e, w)` for `(w, e) = revW b (liftU u)`, and **`simTrap_eq_rev`**:
-`T_sim z = pOf(−R̂_F w − e, w)`. So a key query of the reduction costs one matrix–vector product
-`R̂_F w` and `W` products `2τ × 2τ` by vectors besides the computation of `R̂_F`.
+Starting at the gadget digits, fold the vectors through the rounds in
+reverse and accumulate the contributions of the helper columns. The
+result `simX_mulVec` also characterizes the matrix implementation.
 -/
 
 set_option linter.unusedSectionVars false
@@ -155,17 +142,5 @@ theorem simX_mulVec (AF : Matrix (Fin 2) (Col S.τ) R) (Rh : SimMat Wb J S)
     rw [Fintype.sum_prod_type]
     refine Finset.sum_congr rfl fun i _ => ?_
     simp [liftU, Fintype.sum_prod_type]
-
-/-- **`T_sim z` from the backward pass** (Lemma 11 without the `V_i`): with
-`u = gadDec(M_F (0, z) − (I_W ⊗ g) z)` and `(w, e) = revW b (liftU u)` (over the first rows
-`H1 = h1Of mpk` of the helpers), `T_sim z = pOf(−R̂_F w − e, w)`. -/
-theorem simTrap_eq_rev (mpk : MPK S Wb J Pos) (F : BP Pos) (Rh : SimMat Wb J S)
-    (z : ZIdx S.τ S.E.W → R) :
-    simTrap M mpk F Rh z =
-      pOf (-(Rh *ᵥ (revW (Wb := Wb) M (h1Of mpk) S.b le_rfl
-          (liftU (gadDec (pubZ M mpk F z - gadZ z)))).1) -
-          (revW M (h1Of mpk) S.b le_rfl (liftU (gadDec (pubZ M mpk F z - gadZ z)))).2)
-        (revW (Wb := Wb) M (h1Of mpk) S.b le_rfl (liftU (gadDec (pubZ M mpk F z - gadZ z)))).1 :=
-  simX_mulVec M (h1Of mpk) _ Rh _
 
 end AdvancedCryptography.ExpLUT

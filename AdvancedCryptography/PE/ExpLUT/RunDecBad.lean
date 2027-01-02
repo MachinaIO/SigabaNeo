@@ -15,6 +15,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit Cslib
 open AdvancedCryptography.PE.BranchingProgram
 
@@ -49,7 +51,7 @@ theorem tableWord_of_field {M Wl : ℕ} {f : List Bool} (hf : f.length ≤ M) (h
       (((fieldOut (some f) M Wl).getD 1 []).toArray.toList.headD 0) = f := by
   simp only [fieldOut, List.getD_cons_zero, List.getD_cons_succ, List.toList_toArray,
     List.headD_cons]
-  exact tableWordRead M Wl f hf hM
+  exact paddedWordRead M Wl f hf hM
 
 theorem field?_length_le {n j M : ℕ} {w f : List Bool} (h : field? n j M 0 w = some f) :
     f.length ≤ M := by
@@ -93,9 +95,9 @@ theorem dec_head_bad (x : List Bool) {s0 : Store} (hs0 : Fits (explutCircuit S) 
     exact fieldWord (envG S κ "Din") (envG S κ "Wl") (Din_lt S κ) x
   simp only [decHead, Node.runAll_cons, Node.runAll_nil, LawfulFailure.pure_eq, bind_pure]
   -- `Field` 1
-  obtain ⟨aS, haS, hzS⟩ := size_of_fits S κ hs0 (bufsf_wS S)
-  obtain ⟨aF, haF, hzF⟩ := size_of_fits S κ hs0 (bufsf_flen S)
-  obtain ⟨aO, haO, hzO⟩ := size_of_fits S κ hs0 (bufsf_fok S)
+  obtain ⟨aS, haS, hzS⟩ := fits_lookup _ κ hs0 (bufsf_wS S)
+  obtain ⟨aF, haF, hzF⟩ := fits_lookup _ κ hs0 (bufsf_flen S)
+  obtain ⟨aO, haO, hzO⟩ := fits_lookup _ κ hs0 (bufsf_fok S)
   refine good_bind NF (field_step S κ H NF hc h1 hs0 (by decide) hdin (by simp) hdlen rfl
     haS hzS haF hzF haO hzO) fun s1 ⟨hs1, hk1, _, _, hfok1⟩ => ?_
   rw [hword] at hfok1
@@ -107,14 +109,14 @@ theorem dec_head_bad (x : List Bool) {s0 : Store} (hs0 : Fits (explutCircuit S) 
     rw [hk3 _ (by decide), hk2 _ (by decide), hk1 _ (by decide), hdin]
   have hdlen3 : s3.lookup "dlen" = some #[min x.length (envG S κ "Din" * 1) % 2 ^ envG S κ "Wl"] := by
     rw [hk3 _ (by decide), hk2 _ (by decide), hk1 _ (by decide), hdlen]
-  obtain ⟨aT, haT, hzT⟩ := size_of_fits S κ hs3 (bufsf_wT S)
-  obtain ⟨aF3, haF3, hzF3⟩ := size_of_fits S κ hs3 (bufsf_flen S)
-  obtain ⟨aO3, haO3, hzO3⟩ := size_of_fits S κ hs3 (bufsf_tok S)
+  obtain ⟨aT, haT, hzT⟩ := fits_lookup _ κ hs3 (bufsf_wT S)
+  obtain ⟨aF3, haF3, hzF3⟩ := fits_lookup _ κ hs3 (bufsf_flen S)
+  obtain ⟨aO3, haO3, hzO3⟩ := fits_lookup _ κ hs3 (bufsf_tok S)
   refine good_bind NF (field_step S κ H NF hc h4 hs3 (by decide) hdin3 (by simp) hdlen3 rfl
     haT hzT haF3 hzF3 haO3 hzO3) fun s4 ⟨hs4, hk4, hwT4, hflen4, htok4⟩ => ?_
   rw [hword] at hwT4 hflen4 htok4
   -- `TableParse`
-  obtain ⟨aV, haV, hzV⟩ := size_of_fits S κ hs4 (bufsf_vok S)
+  obtain ⟨aV, haV, hzV⟩ := fits_lookup _ κ hs4 (bufsf_vok S)
   refine good_bind NF (table_step S κ H NF hc h5 hs4 hwT4 (by rw [List.size_toArray, length_fieldOut0]) hflen4
     (by rw [List.size_toArray, length_fieldOut1]) haV hzV) fun s5 ⟨hs5, hk5, hvok5⟩ => ?_
   -- the selections and `Field` 3
@@ -130,9 +132,9 @@ theorem dec_head_bad (x : List Bool) {s0 : Store} (hs0 : Fits (explutCircuit S) 
     rw [hk7 _ (by decide), hk6 _ (by decide), hk5 _ (by decide), hk4 _ (by decide), hdin3]
   have hdlen7 : s7.lookup "dlen" = some #[min x.length (envG S κ "Din" * 1) % 2 ^ envG S κ "Wl"] := by
     rw [hk7 _ (by decide), hk6 _ (by decide), hk5 _ (by decide), hk4 _ (by decide), hdlen3]
-  obtain ⟨aC, haC, hzC⟩ := size_of_fits S κ hs7 (bufsf_wC S)
-  obtain ⟨aF7, haF7, hzF7⟩ := size_of_fits S κ hs7 (bufsf_flen S)
-  obtain ⟨aO7, haO7, hzO7⟩ := size_of_fits S κ hs7 (bufsf_tok S)
+  obtain ⟨aC, haC, hzC⟩ := fits_lookup _ κ hs7 (bufsf_wC S)
+  obtain ⟨aF7, haF7, hzF7⟩ := fits_lookup _ κ hs7 (bufsf_flen S)
+  obtain ⟨aO7, haO7, hzO7⟩ := fits_lookup _ κ hs7 (bufsf_tok S)
   refine good_bind NF (field_step S κ H NF hc h8 hs7 (by decide) hdin7 (by simp) hdlen7 rfl
     haC hzC haF7 hzF7 haO7 hzO7) fun s8 ⟨hs8, hk8, _, _, htok8⟩ => ?_
   rw [hword] at htok8
@@ -162,7 +164,7 @@ theorem dec_end_bad {s : Store} (hs : Fits (explutCircuit S) κ (envG S κ) s)
   simp only [decEnd, SafeAll] at hall
   obtain ⟨h1, h2, -⟩ := hall
   simp only [decEnd, Node.runAll_cons, Node.runAll_nil, LawfulFailure.pure_eq, bind_pure]
-  obtain ⟨aM, haM, hzM⟩ := size_of_fits S κ hs (bufsf_mu S)
+  obtain ⟨aM, haM, hzM⟩ := fits_lookup _ κ hs (bufsf_mu S)
   have hzM1 : aM.size = 1 := by simpa [Size.eval] using hzM
   refine good_bind NF (good_call_vals (explutCircuit S) κ H NF hc h1 hs (by decide))
     fun s1 ⟨hs1, _, cs, hval⟩ => ?_
@@ -180,7 +182,7 @@ theorem dec_end_bad {s : Store} (hs : Fits (explutCircuit S) κ (envG S κ) s)
     simp only [List.zip_cons_cons, List.zip_nil_left, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq, Index.eval, List.map_nil, List.sum_nil, size_eval_lit, Nat.add_zero] at hval
     exact lookup_full hval haM (by simpa using hzM)
-  obtain ⟨aD, haD, hzD⟩ := size_of_fits S κ hs1 (bufsf_dout S)
+  obtain ⟨aD, haD, hzD⟩ := fits_lookup _ κ hs1 (bufsf_dout S)
   refine good_mono NF ?_ (good_call_vals (explutCircuit S) κ H NF hc h2 hs1 (by decide))
   rintro s2 ⟨-, -, cs', hval'⟩
   have hxs : (Frame.inputs.zip [({ buf := "mu" } : Ref)]).map (fun q =>

@@ -12,6 +12,8 @@ with the simulator's uniform ciphertext `ctU` (`idealView_eq`): `Setup`'s public
 
 set_option linter.unusedSectionVars false
 
+open SigabaNeo.Probability
+
 namespace AdvancedCryptography.ExpLUT
 
 open SigabaNeo.Lattices Matrix Cslib.Probability

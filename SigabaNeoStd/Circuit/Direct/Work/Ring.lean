@@ -29,10 +29,8 @@ def monomial (n k pred e : α) := e * (n * signed k pred + n*k*4)
 def aut (m n k pred : α) := m*n * (n * (canon k + signed k pred + k*2 + plus k))
 def magnitude (k pred : α) := canon k + signed k pred
 def decode (k pred : α) := magnitude k pred + (10*k + 1) + 1
-def inBox (n k pred : α) := n * decode k pred + n*2
 def remainder (b k : α) := b * (14 * (k+1))
 def flood (n k b : α) := n * remainder b k
-def box (n k pred b : α) := n * (remainder b k + minus pred)
 def cbd (n k pred e pop w : α) :=
   let count := e * pop + remainder w k
   n * (count + count + minus pred)
@@ -123,23 +121,12 @@ theorem decode_work {k : ℕ} (hk : 0 < k) : (decode k).work = Cost.decode k (k-
   simp only [decode, ite_eq_right hk.ne', inv_work, binary_work, lt_work, magnitude_work hk,
     wires_work, Nat.add_zero, Cost.decode]
 
-theorem inBox_work (n : ℕ) {k b : ℕ} (hk : 0 < k) (hb : b ≤ k) (c : ℕ) :
-    (inBox n k b c).work = Cost.inBox n k (k-1) := by
-  simp only [inBox, ite_eq_right (show ¬(b-1 > k ∧ c < b-1) by omega), seq_work, batch_work,
-    inv_work, binary_work, wires_work, magnitude_work hk, lt_work, all_work,
-    Nat.zero_add, Cost.inBox, Cost.decode]
-
 theorem sampleU_work (n k : ℕ) : (sampleU n k).work = n * Cost.canon k := by
   simp only [sampleU, reverseWords, seq_work, wires_work, batch_work, canon_work, Nat.zero_add]
 
-theorem sampleFlood_work (n k b : ℕ) : (sampleWide n k b false).work = Cost.flood n k b := by
+theorem sampleFlood_work (n k b : ℕ) : (sampleWide n k b).work = Cost.flood n k b := by
   simp [sampleWide, batch_work, seq_work, pair_work, reverseWords, wires_work, rem_work,
     Cost.flood, Cost.remainder]
-
-theorem sampleBox_work (n : ℕ) {k : ℕ} (hk : 0 < k) (b : ℕ) :
-    (sampleWide n k b true).work = Cost.box n k (k-1) b := by
-  simp [sampleWide, batch_work, seq_work, pair_work, reverseWords, wires_work, rem_work,
-    binary_work, minusQ_work hk, Cost.box, Cost.remainder]
 
 theorem sampleCBD_work (n : ℕ) {k : ℕ} (hk : 0 < k) (e : ℕ) :
     (sampleCBD n k e).work = Cost.cbd n k (k-1) e (5 + e.log2 * 9) (e.log2+1) := by

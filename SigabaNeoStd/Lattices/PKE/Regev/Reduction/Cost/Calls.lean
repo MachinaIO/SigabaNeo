@@ -43,6 +43,8 @@ set_option linter.unusedSimpArgs false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red
 
+open SigabaNeo.Circuit.PowerOfTwo
+
 open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf SigabaNeo.Circuit.OracleXf.Cost
 
 open SigabaNeo.Circuit SigabaNeo.Program

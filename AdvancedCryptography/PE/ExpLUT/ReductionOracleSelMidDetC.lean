@@ -15,6 +15,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
 
 /-! ### The values -/
@@ -157,9 +161,9 @@ theorem pct_zero (D : Dims) (κ Sw : ℕ) (xb : ℕ → ℕ) (σ : SB → ℕ �
 theorem pct_step {D : Dims} {κ Sw : ℕ} {xb : ℕ → ℕ} {t : ℕ} {σ σt σ' : SB → ℕ → Rg D}
     (hK : 0 < D.K) (ht : t < κ) (hP : PCt D κ Sw xb t σ σt)
     (hC : CF D κ Sw (xb t) t σt σ') : PCt D κ Sw xb (t + 1) σ σ' := by
-  have ht1 := le_blk (n := C2 D) ht
-  have ht2 := le_blk (n := CD D) ht
-  have ht3 := le_blk (n := AD D) ht
+  have ht1 := mul_add_le_mul (n := C2 D) ht
+  have ht2 := mul_add_le_mul (n := CD D) ht
+  have ht3 := mul_add_le_mul (n := AD D) ht
   have k0 := hP.keep .hs0 rfl
   have k1 := hP.keep .hs1 rfl
   have kz := hP.keep .hbz rfl
@@ -174,27 +178,27 @@ theorem pct_step {D : Dims} {κ Sw : ℕ} {xb : ℕ → ℕ} {t : ℕ} {σ σt �
     rw [hC.cfr r (by lor) (by lor), hP.cfr r (by lor) (by lor)]
   · intro t' ht' q hq
     rcases Nat.lt_succ_iff_lt_or_eq.mp ht' with ht' | rfl
-    · have := lt_blk (n := C2 D) ht' hq
+    · have := mul_add_lt_mul (n := C2 D) ht' hq
       rw [hC.mfr _ (Or.inl (by lor)) (Or.inl (by lor)), hP.ma t' ht' q hq]
     · rw [hC.ma q hq, aV_congr k0 e0]
   · intro t' ht' q hq
     rcases Nat.lt_succ_iff_lt_or_eq.mp ht' with ht' | rfl
-    · have := lt_blk (n := C2 D) ht' hq
+    · have := mul_add_lt_mul (n := C2 D) ht' hq
       rw [hC.cfr _ (Or.inl (by lor)) (Or.inl (by lor)), hP.cb t' ht' q hq]
     · rw [hC.cb q hq, cV_congr k1 kz e1 hw q hq]
   · intro t' ht' q hq
     rcases Nat.lt_succ_iff_lt_or_eq.mp ht' with ht' | rfl
-    · have := lt_blk (n := AD D) ht' (show q < AD D by lor)
+    · have := mul_add_lt_mul (n := AD D) ht' (show q < AD D by lor)
       rw [hC.mfr _ (Or.inr (by lor)) (Or.inl (by lor)), hP.mi0 t' ht' q hq]
     · rw [hC.mi0 q hq, k0, sgVAV_congr hK .e10 k0 k1 kz e1 e0 e0 hw q hq]
   · intro t' ht' q hq
     rcases Nat.lt_succ_iff_lt_or_eq.mp ht' with ht' | rfl
-    · have := lt_blk (n := AD D) ht' (show CD D + q < AD D by lor)
+    · have := mul_add_lt_mul (n := AD D) ht' (show CD D + q < AD D by lor)
       rw [hC.mfr _ (Or.inr (by lor)) (Or.inl (by lor)), hP.mi1 t' ht' q hq]
     · rw [hC.mi1 q hq, k1, sgVAV_congr hK .e01 k0 k1 kz e1 e0 e1 hw q hq]
   · intro t' ht' q hq
     rcases Nat.lt_succ_iff_lt_or_eq.mp ht' with ht' | rfl
-    · have := lt_blk (n := CD D) ht' hq
+    · have := mul_add_lt_mul (n := CD D) ht' hq
       rw [hC.cfr _ (Or.inr (by lor)) (Or.inl (by lor)), hP.ci t' ht' q hq]
     · rw [hC.ci q hq, kz, hP.cfr _ (Or.inr (by lor)) (Or.inr (by lor))]
 
@@ -246,9 +250,9 @@ theorem bodyC_run (env : String → ℕ) {t xv : ℕ} (ht : t < C.κ) {F : Strin
       ∃ σ', SRep C F' σ' ∧ CF C.D C.κ C.S xv t σ σ' ∧
         ∀ x, (∀ b : SB, b.name ≠ x) → F' x = F x := by
   have hK := C.D.K_pos
-  have ht1 := le_blk (n := C2 C.D) ht
-  have ht2 := le_blk (n := CD C.D) ht
-  have ht3 := le_blk (n := AD C.D) ht
+  have ht1 := mul_add_le_mul (n := C2 C.D) ht
+  have ht2 := mul_add_le_mul (n := CD C.D) ht
+  have ht3 := mul_add_le_mul (n := AD C.D) ht
   have hi : (({ base := .const 0, terms := [("t", .const 1)] } : Index)).eval kA
       (bindVar env "t" t) = t := by
     simp only [Index.eval, Size.eval, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
@@ -270,21 +274,21 @@ theorem bodyC_run (env : String → ℕ) {t xv : ℕ} (ht : t < C.κ) {F : Strin
   have K1 := kst hσ1 rfl K0
   refine sx_outg (so_ScaleG (b0 := .r1) (b1 := .e10) (bo := .g2) (o0 := 0) (o1 := 0) (oo := 0)
     (mm := 1) (monoF C.D C.S xv) (σ .e10) r1 p1 (by ixe) (by bnd) (by ixe) (by bnd) (by ixe)
-    (by bnd) (fun r hr => by rw [Nat.zero_add, hσ1, Function.update_self, upd0 hr])
+    (by bnd) (fun r hr => by rw [Nat.zero_add, hσ1, Function.update_self, upd_all _ _ _ hr])
     (fun r _ => by rw [Nat.zero_add, K1 .e10 rfl])) fun F2 σ2 hσ2 r2 u2 => ?_
   have K2 := kst hσ2 rfl K1
   refine sx_outg (so_RAdd (b0 := .hs0) (b1 := .g2) (bo := .mpk2) (o0 := t * C2 C.D) (o1 := 0)
     (oo := oa C.D + t * C2 C.D) (fun q => σ .hs0 (t * C2 C.D + q))
     (sgF C.D (monoF C.D C.S xv) (σ .e10)) r2 pc (by ixe) (by bnd) (by ixe) (by bnd) (by ixe)
     (by bnd) (fun r _ => by rw [K2 .hs0 rfl])
-    (fun r hr => by rw [Nat.zero_add, hσ2, Function.update_self, upd0 (by lom)]; rfl))
+    (fun r hr => by rw [Nat.zero_add, hσ2, Function.update_self, upd_all _ _ _ (by lom)]; rfl))
     fun F3 σ3 hσ3 r3 u3 => ?_
   have K3 := kst hσ3 rfl K2
   refine sx_outg (so_ScaleG (b0 := .r1) (b1 := .e01) (bo := .g3) (o0 := 0) (o1 := 0) (oo := 0)
     (mm := 1) (monoF C.D C.S xv) (σ .e01) r3 p1 (by ixe) (by bnd) (by ixe) (by bnd) (by ixe)
     (by bnd) (fun r hr => by
       rw [Nat.zero_add, hσ3, Function.update_of_ne (by decide), hσ2,
-        Function.update_of_ne (by decide), hσ1, Function.update_self, upd0 hr])
+        Function.update_of_ne (by decide), hσ1, Function.update_self, upd_all _ _ _ hr])
     (fun r _ => by rw [Nat.zero_add, K3 .e01 rfl])) fun F4 σ4 hσ4 r4 u4 => ?_
   have K4 := kst hσ4 rfl K3
   refine sx_outg (so_RSub (b0 := .hs1) (b1 := .hbz) (bo := .cb) (o0 := t * C2 C.D)
@@ -300,7 +304,7 @@ theorem bodyC_run (env : String → ℕ) {t xv : ℕ} (ht : t < C.κ) {F : Strin
     (o1 := ccb C.D + t * C2 C.D) (oo := 0)
     (fun q => σ .hs1 (t * C2 C.D + q) - σ .hbz (t * C2 C.D + q))
     (fun q => σ .ct2 (ccb C.D + t * C2 C.D + q)) r5 pc (by ixe) (by bnd) (by ixe) (by bnd)
-    (by ixe) (by bnd) (fun r hr => by rw [Nat.zero_add, hσ5, Function.update_self, upd0 hr])
+    (by ixe) (by bnd) (fun r hr => by rw [Nat.zero_add, hσ5, Function.update_self, upd_all _ _ _ hr])
     (fun r _ => by rw [hσ5, Function.update_of_ne (by decide), c4])) fun F6 σ6 hσ6 r6 u6 => ?_
   have K6 := kst hσ6 rfl K5
   refine sx_outg (so_RAdd (b0 := .cb) (b1 := .g3) (bo := .ct2) (o0 := 0) (o1 := 0)
@@ -308,10 +312,10 @@ theorem bodyC_run (env : String → ℕ) {t xv : ℕ} (ht : t < C.κ) {F : Strin
     (fun q => σ .hs1 (t * C2 C.D + q) - σ .hbz (t * C2 C.D + q) +
       σ .ct2 (ccb C.D + t * C2 C.D + q))
     (sgF C.D (monoF C.D C.S xv) (σ .e01)) r6 pc (by ixe) (by bnd) (by ixe) (by bnd) (by ixe)
-    (by bnd) (fun r hr => by rw [Nat.zero_add, hσ6, Function.update_self, upd0 hr])
+    (by bnd) (fun r hr => by rw [Nat.zero_add, hσ6, Function.update_self, upd_all _ _ _ hr])
     (fun r hr => by
       rw [Nat.zero_add, hσ6, Function.update_of_ne (by decide), hσ5,
-        Function.update_of_ne (by decide), hσ4, Function.update_self, upd0 (by lom)]; rfl))
+        Function.update_of_ne (by decide), hσ4, Function.update_self, upd_all _ _ _ (by lom)]; rfl))
     fun F7 σ7 hσ7 r7 u7 => ?_
   have K7 := kst hσ7 rfl K6
   have m3 : σ6 .mpk2 = σ3 .mpk2 := by
@@ -328,7 +332,7 @@ theorem bodyC_run (env : String → ℕ) {t xv : ℕ} (ht : t < C.κ) {F : Strin
     intro r hr
     rw [Nat.zero_add, hσ9, Function.update_self]
     by_cases h : r < C2 C.D
-    · rw [upd_out _ _ (Or.inl h), hσ8, Function.update_self, upd0 h, m7, hσ3,
+    · rw [upd_out _ _ (Or.inl h), hσ8, Function.update_self, upd_all _ _ _ h, m7, hσ3,
         Function.update_self, upd_in _ _ h, CmV, if_pos h]; rfl
     · rw [upd_at (by omega) (by omega), hσ8, Function.update_of_ne (by decide), hσ7,
         Function.update_self, upd_in _ _ (by omega), CmV, if_neg h]; rfl
@@ -337,7 +341,7 @@ theorem bodyC_run (env : String → ℕ) {t xv : ℕ} (ht : t < C.κ) {F : Strin
     fun F10 σ10 hσ10 r10 u10 => ?_
   have K10 := kst hσ10 rfl K9
   have hva : ∀ r < G4 C.D, σ10 .VA (0 + r) = VAV C.D C.S xv t σ r := fun r hr => by
-    rw [Nat.zero_add, hσ10, Function.update_self, upd0 (by lor)]; rfl
+    rw [Nat.zero_add, hσ10, Function.update_self, upd_all _ _ _ (by lor)]; rfl
   refine sx_outg (so_ScaleG (b0 := .VA) (b1 := .e10) (bo := .big2) (o0 := 0) (o1 := 0) (oo := 0)
     (mm := G4 C.D) (VAV C.D C.S xv t σ) (σ .e10) r10 pg (by ixe) (by bnd) (by ixe) (by bnd)
     (by ixe) (by lor) hva (fun r _ => by rw [Nat.zero_add, K10 .e10 rfl]))
@@ -350,7 +354,7 @@ theorem bodyC_run (env : String → ℕ) {t xv : ℕ} (ht : t < C.κ) {F : Strin
     (o1 := 0) (oo := oAin C.D C.κ + t * AD C.D) (fun q => σ .hs0 (oIn C.D C.κ + t * CD C.D + q))
     (sgF C.D (VAV C.D C.S xv t σ) (σ .e10)) r11 pd (by ixe) (by bnd) (by ixe) (by bnd) (by ixe)
     (by lor) (fun r _ => by rw [K11 .hs0 rfl])
-    (fun r hr => by rw [Nat.zero_add, hσ11, Function.update_self, upd0 (by lor)]; rfl))
+    (fun r hr => by rw [Nat.zero_add, hσ11, Function.update_self, upd_all _ _ _ (by lor)]; rfl))
     fun F12 σ12 hσ12 r12 u12 => ?_
   have K12 := kst hσ12 rfl K11
   refine sx_outg (so_ScaleG (b0 := .VA) (b1 := .e01) (bo := .big2) (o0 := 0) (o1 := 0) (oo := 0)
@@ -366,7 +370,7 @@ theorem bodyC_run (env : String → ℕ) {t xv : ℕ} (ht : t < C.κ) {F : Strin
     (fun q => σ .hs1 (oIn C.D C.κ + t * CD C.D + q))
     (sgF C.D (VAV C.D C.S xv t σ) (σ .e01)) r13 pd (by ixe) (by bnd) (by ixe) (by bnd) (by ixe)
     (by lor) (fun r _ => by rw [K13 .hs1 rfl])
-    (fun r hr => by rw [Nat.zero_add, hσ13, Function.update_self, upd0 (by lor)]; rfl))
+    (fun r hr => by rw [Nat.zero_add, hσ13, Function.update_self, upd_all _ _ _ (by lor)]; rfl))
     fun F14 σ14 hσ14 r14 u14 => ?_
   have K14 := kst hσ14 rfl K13
   have c14 : σ14 .ct2 = σ7 .ct2 := by

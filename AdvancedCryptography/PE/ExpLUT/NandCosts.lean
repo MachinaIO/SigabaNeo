@@ -24,7 +24,7 @@ def symbolic : String → Size :=
   dimensions Size.kappa "b" (.var "rotations" + 1) "N" (.var "Kpred" + 1) "Wl"
 
 private def names : List String :=
-  ["b", "W", "N", "K", "mb", "fl", "bxB", "C2", "M4", "G4", "AD", "CD", "J2", "BC", "Tn",
+  ["b", "W", "N", "K", "mb", "fl", "u", "C2", "M4", "G4", "AD", "CD", "J2", "BC", "Tn",
    "KC", "Lmpk", "Lmsk", "Lct", "Lsk", "Lx", "Lt", "Ein", "Kin", "Din", "Wl"]
 
 private def publicDims (s k : ℕ) :=
@@ -66,7 +66,7 @@ private theorem symbolic_exact (s k : ℕ) (x : String) (hx : x ∈ names) :
       env_LT, env_Lmpk, env_RB, env_KC, env_kL, env_kE, env_Cc, env_ccm, env_cc0,
       env_cci, env_ccb, env_cca, env_ch, env_Tn, env_P, env_od, env_oAaut, env_oAin,
       env_oA0, env_oa, env_oH, env_BC, env_J2, env_CD, env_AD, env_G4, env_M4, env_C2,
-      env_bxB, env_fl, env_mb, env_u, envD_W, envD_N, envD_K, envD_b]
+      env_fl, env_mb, env_u, envD_W, envD_N, envD_K, envD_b]
   all_goals rfl
 
 private theorem eval_setup (k : ℕ) (e : String → Size) (f : WiringEnv) :

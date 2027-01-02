@@ -11,6 +11,8 @@ to `(Ā, u)` with uniform `u` by the leftover hash lemma (seed `B̄ = [Ā; B̄�
 `hyb3`: **H3′**: H2 with uniform gadget columns of `B⁽¹⁾`.
 -/
 
+open SigabaNeo.Probability
+
 namespace AdvancedCryptography.ExpLUT
 
 open SigabaNeo.Lattices Matrix Cslib.Probability
@@ -48,7 +50,7 @@ theorem uniform_bg1Of_bind {β : Type} (K : (Fin S.τ → R) → PMF β) :
   have hg : bg1Of (S := S) = (Equiv.subLeft (S.D.g : Fin S.τ → R)) ∘ (fun h i => h i 0) := by
     funext th; rfl
   rw [show (fun th => K (bg1Of th)) = K ∘ bg1Of from rfl, ← PMF.bind_map, hg, ← PMF.map_comp, hrow,
-    uniform_map_equiv]
+    Cslib.Probability.PMF.uniformOfFintype_map_equiv]
 
 /-- **H2 ≈ H3′** (`B⁽¹⁾` uniform), within `deltaT`. -/
 theorem hybrid23_close (x : Pos → ℕ) :

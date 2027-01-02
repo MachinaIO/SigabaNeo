@@ -19,6 +19,8 @@ For the flooding law `floodRing n Q W` (coefficients uniform below `W`, P's `χf
   `ε = floodCount S Pos · n (m̄ B_χ) / W`.
 -/
 
+open SigabaNeo.Probability
+
 namespace AdvancedCryptography.ExpLUT
 
 open SigabaNeo.Lattices Cslib Cslib.Probability Matrix

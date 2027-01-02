@@ -1,3 +1,4 @@
+import SigabaNeoStd.Encode.ListBlocks
 import PE.ExpLUT.ReductionSetupInit
 
 /-!
@@ -16,6 +17,9 @@ set_option linter.unusedSimpArgs false
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red
+
+open SigabaNeo.Encode
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Dim Arch
 open SigabaNeo.Circuit.Ports (byName setAt)
@@ -89,9 +93,9 @@ theorem meaning_parse (inst : Bridge.CInst C.D) (hNx : (iw C inst).length ≤ C.
   have hfit : fit C.Nx (bitsToNats (iw C inst) ++ List.replicate (C.Nx - (iw C inst).length) 0) =
       bitsToNats (iw C inst) ++ List.replicate (C.Nx - (iw C inst).length) 0 := by
     simp only [fit]; rw [List.take_append_of_le_length (le_of_eq hX.symm), List.take_of_length_le (le_of_eq hX)]
-  have hq : qword C.Nx (bitsToNats (iw C inst) ++ List.replicate (C.Nx - (iw C inst).length) 0)
+  have hq : queryWord C.Nx (bitsToNats (iw C inst) ++ List.replicate (C.Nx - (iw C inst).length) 0)
       (iw C inst).length = iw C inst := by
-    rw [qword, hfit]
+    rw [queryWord, hfit]
     simp only [natsToBits, bitsToNats, List.map_append, List.map_map, List.map_replicate]
     rw [show ((fun x : ℕ => x != 0) ∘ Bool.toNat) = id by funext b; cases b <;> rfl, List.map_id]
     simp
@@ -162,14 +166,14 @@ theorem run_parse (inst : Bridge.CInst C.D) (hNx : (iw C inst).length ≤ C.Nx)
     have hB : ∀ (g : BCol (Wb C.D) (setting C.D).τ → Rg C.D),
         ((bcols C.D).flatMap fun c => coefsOf C.D (g c)).length = C.oenv "BC" * C.oenv "N" := by
       intro g
-      rw [length_flatMap_const _ _ C.D.N (fun _ => length_coefsOf _ _), Consts.oenv_BC,
+      rw [length_flatMap_uniform _ (n := C.D.N) (fun _ => length_coefsOf _ _), Consts.oenv_BC,
         Consts.oenv_N, length_bcolsOf, setting_τ]
     have hH : ∀ (g : Jh C.D → Col (setting C.D).τ → Rg C.D),
         ((jhs C.D).flatMap fun k => (cols (setting C.D).τ).flatMap fun c => coefsOf C.D (g k c)).length =
           C.oenv "J2" * C.oenv "C2" * C.oenv "N" := by
       intro g
-      rw [length_flatMap_const _ _ (2 * C.D.K * C.D.N) (fun k => by
-          rw [length_flatMap_const _ _ C.D.N (fun _ => length_coefsOf _ _), length_cols, setting_τ]),
+      rw [length_flatMap_uniform _ (n := 2 * C.D.K * C.D.N) (fun k => by
+          rw [length_flatMap_uniform _ (n := C.D.N) (fun _ => length_coefsOf _ _), length_cols, setting_τ]),
         Consts.oenv_J2, Consts.oenv_C2, Consts.oenv_N, length_jhs]
       ring
     have lB : ∀ (g : BCol (Wb C.D) (setting C.D).τ → Rg C.D),
@@ -350,7 +354,7 @@ theorem run_scaleG (src dst : String) (hs : src ∈ ownNames) (hd : dst ∈ ownN
   have hpv : [(1 : Size), oc C "N", oc C "K"].map (·.eval kA env) = [1, C.D.N, C.D.K] := by
     simp [Size.eval, Consts.oenv_N, Consts.oenv_K]
   have hvf : (v.flatMap (coefsOf C.D)).length = 2 * C.D.N := by
-    rw [length_flatMap_const _ _ C.D.N (fun _ => length_coefsOf _ _), hvl]
+    rw [length_flatMap_uniform _ (n := C.D.N) (fun _ => length_coefsOf _ _), hvl]
   have hm : ScaleG.meaning ([(1 : Size), oc C "N", oc C "K"].map (·.eval kA env))
       [coefsOf C.D 1, v.flatMap (coefsOf C.D)] [] = [gRowD C.D ρ] := by
     rw [hpv, meaning_scaleG C.D ρ v hv]
@@ -379,7 +383,7 @@ theorem run_scaleG (src dst : String) (hs : src ∈ ownNames) (hd : dst ∈ ownN
     subst hp
     dsimp only [fr]
     refine ⟨hd, rfl, ?_, ?_⟩
-    · rw [hlen, gRowD, length_flatMap_const _ _ C.D.N (fun _ => length_coefsOf _ _),
+    · rw [hlen, gRowD, length_flatMap_uniform _ (n := C.D.N) (fun _ => length_coefsOf _ _),
         Consts.oenv_C2, Consts.oenv_N]; simp
     · rw [hwid, Consts.oenv_K]; exact lt_flatMap _ _ _ fun r => coefsOf_lt _ _
 

@@ -2,6 +2,8 @@ import PE.ExpLUT.Direct.TableWords
 
 /-! The table check compares a reconstructed canonical encoding to the bounded input. -/
 namespace AdvancedCryptography.ExpLUT.Arch.NAND
+
+open SigabaNeo.Circuit.Direct.Kernels
 open Cslib SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.Direct
 open SigabaNeo.Lattices SigabaNeo.Lattices.Algo
 open Block Mersenne Compiler

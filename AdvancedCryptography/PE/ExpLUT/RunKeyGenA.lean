@@ -13,6 +13,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
+open SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Matrix
 open AdvancedCryptography.ExpLUT.Arch
 
@@ -24,15 +26,11 @@ theorem keyMidA_eq : keyMidA = [
     .copy { buf := "Acur", idx := { base := 0, terms := [] } } { buf := "mpk", idx := { base := (.mul "oA0" "N"), terms := [] } } (.mul "M4" "N"),
     .loop "i" .kappa stepBody] := rfl
 
-theorem safeAll_append_left {impl : Implementation} {κ : ℕ} {env : String → ℕ} :
-    ∀ (l1 l2 : List Node), SafeAll impl κ (l1 ++ l2) env → SafeAll impl κ l1 env
-  | [], _, _ => trivial
-  | _ :: l1, l2, h => ⟨h.1, safeAll_append_left l1 l2 h.2⟩
-
 theorem safe_A (S κ : ℕ) : SafeAll (explutCircuit S) κ keyMidA (envG S κ) := by
   have h := safe_keyMid S κ
   rw [keyMid_split] at h
-  exact safeAll_append_left _ _ (safeAll_append_left _ _ (safeAll_append_left _ _ h))
+  rw [safeAll_append, safeAll_append, safeAll_append] at h
+  exact h.1.1.1
 
 section Run
 
@@ -46,7 +44,7 @@ theorem partA_gen (F : BP (Pos κ)) (hT : F.T = κ) (hread : ∀ i < κ, (F.read
     (hL : ∀ i < κ, ∀ u < 2 ^ D.b, L.getD (i * 2 ^ D.b + u) 0 = F.table i u)
     {env : String → ℕ} (he : EnvA D κ env) {s : Store}
     (hsafe : SafeAll (explutCircuit S) κ keyMidA env) (hs : Fits (explutCircuit S) κ env s)
-    (hmpk : HasR D.N D.K s "mpk" (oAaut' D κ + D.b * (16 * D.K ^ 3) + 2) (mpkF D mpk))
+    (hmpk : HasR D.N D.K s "mpk" (oAaut D κ + D.b * (16 * D.K ^ 3) + 2) (mpkF D mpk))
     (htab : s.lookup "tab" = some L.toArray) (hmode : s.lookup "mode" = some (modeL κ).toArray)
     (hzbit : s.lookup "zbit" = some #[0])
     (he10 : HasR D.N D.K s "e10" 2 0) (he01 : HasR D.N D.K s "e01" 2 0)
@@ -80,10 +78,10 @@ theorem partA_gen (F : BP (Pos κ)) (hT : F.T = κ) (hread : ∀ i < κ, (F.read
     fun s3 ⟨hs3, hk3, he01'⟩ => ?_
   have he10F : HasR D.N D.K s3 "e10" 2 e10F :=
     hasR_congr (hasR_of_eq he10' (hk3 _ (by decide))) fun r hr => by
-      interval_cases r <;> simp [patch, e10F]
+      interval_cases r <;> simp [upd, e10F]
   have he01F : HasR D.N D.K s3 "e01" 2 e01F :=
     hasR_congr he01' fun r hr => by
-      interval_cases r <;> simp [patch, e01F]
+      interval_cases r <;> simp [upd, e01F]
   rw [Node.runAll_cons]
   refine good_bind NF (call_full _ κ H NF hc h3 hs3
     (sz_full hs3 (nm := "g0") rfl (by simp only [Size.eval, he.C2, he.N])) (r0_idx κ env "g0")
@@ -95,12 +93,12 @@ theorem partA_gen (F : BP (Pos κ)) (hT : F.T = κ) (hread : ∀ i < κ, (F.read
     fun c c1 c2 c3 c4 => (hk4 c c4).trans ((hk3 c c3).trans ((hk2 c c2).trans (hk1 c c1)))
   rw [Node.runAll_cons]
   refine good_bind NF (copy_full _ κ H NF hc h4 hs4
-    (hasR_of_eq hmpk (hk14 _ (by decide) (by decide) (by decide) (by decide))) (o1 := oA0' D κ)
+    (hasR_of_eq hmpk (hk14 _ (by decide) (by decide) (by decide) (by decide))) (o1 := oA0 D κ)
     (by simp only [Index.eval, Size.eval, List.map_nil, List.sum_nil, Nat.add_zero, he.oA0, he.N])
     (sz_full hs4 (nm := "Acur") rfl (by simp only [Size.eval, he.M4, he.N])) (r0_idx κ env "Acur")
     (k := 4 * D.K) (by simp only [Size.eval, he.M4, he.N])
     (by have h' := Nat.zero_le (κ * (16 * D.K ^ 3) + D.b * (16 * D.K ^ 3))
-        simp only [oAaut', oAin']; linarith))
+        simp only [oAaut, AD_pow, oAin, M4]; linarith))
     fun s5 ⟨hs5, hk5, hA5⟩ => ?_
   rw [Node.runAll_cons]
   simp only [Node.runAll_nil, LawfulFailure.pure_eq, bind_pure]
@@ -147,6 +145,7 @@ end AdvancedCryptography.ExpLUT.Arch.KGA
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
+open SigabaNeo.Circuit.Run
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim KGA
 
 /-- **Part A**: `keyMidA` evaluates `A_F`. -/

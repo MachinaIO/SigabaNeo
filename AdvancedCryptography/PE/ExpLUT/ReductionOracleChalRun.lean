@@ -9,24 +9,26 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle.Chal
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Arch Cslib
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) (env : String → ℕ) (s : Store)
 
 /-- The body of the own algorithm `chal`. -/
 def chalBody : Node := .seq [
-  .call ⟨SigabaNeo.Circuit.Ops.EqW, tmEqW⟩ [.const (C.oenv "Wq")] [fr "r.ql", fr "r.oneW"] [fr "r.ok"],
+  .call ⟨SigabaNeo.Circuit.Ops.EqW, Ops.EqW.tm⟩ [.const (C.oenv "Wq")] [fr "r.ql", fr "r.oneW"] [fr "r.ok"],
   .copy (fr "r.mu1") (frc "r.q" 0) (.const 1),
   .call ⟨EncBit, EncBit.tm⟩ [.const (C.oenv "N"), .const (C.oenv "K")] [fr "r.mu1"] [fr "r.acc"],
   .copy (frc "r.ct2" 0) (frc "r.ct" 0) (.mul (.const (C.oenv "Cc")) (.const (C.oenv "N"))),
   .call ⟨RAdd, RAdd.tm⟩ [.const 1, .const (C.oenv "N"), .const (C.oenv "K")]
     [{ buf := "r.ct2", idx := { base := .mul (.const (C.oenv "ccm")) (.const (C.oenv "N")) } }, fr "r.acc"]
     [{ buf := "r.ct2", idx := { base := .mul (.const (C.oenv "ccm")) (.const (C.oenv "N")) } }],
-  .call ⟨Unpack, Unpack.tm⟩ [.mul (.const (C.oenv "Cc")) (.const (C.oenv "N")), .const (C.oenv "K")]
+  .call ⟨Unpack, Unpack.payloadTM⟩ [.mul (.const (C.oenv "Cc")) (.const (C.oenv "N")), .const (C.oenv "K")]
     [fr "r.ct2"] [fr "r.ans"],
-  .call ⟨SigabaNeo.Circuit.Ops.And, tmAnd⟩ [] [fr "r.ok", fr "r.sel"] [fr "r.tt"],
-  .call ⟨SigabaNeo.Circuit.Ops.AndNot, tmAndNot⟩ [] [fr "r.tt", fr "r.used"] [fr "r.go"],
-  .call ⟨SigabaNeo.Circuit.Ops.Or, tmOr⟩ [] [fr "r.used", fr "r.go"] [fr "r.used"],
+  .call ⟨SigabaNeo.Circuit.Ops.And, Ops.And.tm⟩ [] [fr "r.ok", fr "r.sel"] [fr "r.tt"],
+  .call ⟨SigabaNeo.Circuit.Ops.AndNot, Ops.AndNot.tm⟩ [] [fr "r.tt", fr "r.used"] [fr "r.go"],
+  .call ⟨SigabaNeo.Circuit.Ops.Or, Ops.Or.tm⟩ [] [fr "r.used", fr "r.go"] [fr "r.used"],
   .select (fr "r.al") (fr "r.go") (fr "r.Cn") (fr "r.zw")]
 
 theorem ownNode_chal : ownNode C (chanAlg (2 : Fin 3).val) = chalBody C := rfl
@@ -81,7 +83,7 @@ theorem st_unpack' (F : String → List ℕ) (X A0 : List ℕ) (hX : F "r.ct2" =
     (hct2 : X.length = C.oenv "Cc" * C.oenv "N")
     (hw2 : ∀ y ∈ X, y < 2 ^ C.oenv "K")
     (hans : C.oenv "Cc" * C.oenv "N" * C.oenv "K" ≤ A0.length) :
-    Node.run (rcircuit C A kA a) kA HB (.call ⟨Unpack, Unpack.tm⟩
+    Node.run (rcircuit C A kA a) kA HB (.call ⟨Unpack, Unpack.payloadTM⟩
         [.mul (.const (C.oenv "Cc")) (.const (C.oenv "N")), .const (C.oenv "K")] [fr "r.ct2"] [fr "r.ans"]) env
         (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.ans" (spliceAt A0 0

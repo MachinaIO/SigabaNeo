@@ -50,8 +50,8 @@ example : (Regev.data.network 128 "Dec").work = 109910478088 := by decide +kerne
 #guard (Circuit.Direct.Compiler.standard Regev.regev 128 "KeyGen").work == 16044211092113757312
 
 -- Overflow of either population count is allowed, including at width one.
-example (n w eta : Nat) : Circuit.Direct.Certified Regev.CBD [n,w,eta] :=
-  Regev.certified_cbd n w eta
+example (n w eta : Nat) : Circuit.Direct.Certified Circuit.PowerOfTwo.CBD [n,w,eta] :=
+  Circuit.PowerOfTwo.certified_cbd n w eta
 
 -- A logarithm of a word length must not obscure the leading term of the actual program.
 #guard (Regev.regev.report.map fun (n, _, o) => (n, [o.work, o.latency, o.componentSum])) ==
@@ -156,7 +156,7 @@ example (S : ℕ) : AdvancedCryptography.ExpLUT.Red.CostGoal S :=
 
 -- The independent verifier also checks definitions that do not occur in a theorem's proof term.
 run_cmd do
-  let ci ← Lean.getConstInfo ``AdvancedCryptography.ExpLUT.Arch.powsIn
+  let ci ← Lean.getConstInfo ``SigabaNeo.Circuit.Run.powsIn
   if ci.isPartial || ci.isUnsafe then
     throwError "the exponent traversal must be a total definition for kernel replay"
 

@@ -1,4 +1,4 @@
-import PE.ExpLUT.RunCall
+import SigabaNeoStd.Circuit.Run.Call
 import PE.ExpLUT.RunLaw
 
 /-!
@@ -11,6 +11,10 @@ elements into the ciphertext buffer (in the order of `ctUU`), unpacks and frames
 set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch
+
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run SigabaNeo.Probability
 
 open SigabaNeo SigabaNeo.Circuit Cslib Cslib.Probability Dim
 
@@ -27,8 +31,8 @@ noncomputable def simBody : Node := .seq [
     [{ buf := "ct", idx := { base := .mul "cci" "N" } }],
   .call ⟨SampleU, SampleU.tm⟩ [.mul "b" "CD", "N", "K"] []
     [{ buf := "ct", idx := { base := .mul "cca" "N" } }],
-  .call ⟨Unpack, Unpack.tm⟩ [.mul "Cc" "N", "K"] [{ buf := "ct" }] [{ buf := "wC" }],
-  .call ⟨Frame, Frame.tm⟩ ["Lct"] [{ buf := "wC" }] [{ buf := "eout" }]]
+  .call ⟨Unpack, Unpack.payloadTM⟩ [.mul "Cc" "N", "K"] [{ buf := "ct" }] [{ buf := "wC" }],
+  .call ⟨Frame, Frame.payloadTM⟩ ["Lct"] [{ buf := "wC" }] [{ buf := "eout" }]]
 
 /-- The algorithm `Sim`. -/
 noncomputable def simAlg : Algorithm := ⟨"Sim", ["sin"], ["eout"], simBody⟩
@@ -56,26 +60,6 @@ theorem lookup_buffers (b : String) :
     · have h1 : (b == x.name) = false := by simp [h]
       have h2 : (x.name == b) = false := by simp [Ne.symm h]
       simp [h1, h2, ih]
-
-theorem all_lt_wr {a : Array ℕ} {i B : ℕ} {ys : List ℕ} (ha : ∀ x ∈ a.toList, x < B)
-    (hy : ∀ y ∈ ys, y < B) : ∀ x ∈ (wr a i ys).toList, x < B := by
-  intro x hx
-  simp only [wr, List.mem_append] at hx
-  rcases hx with (hx | hx) | hx
-  · exact ha x (List.mem_of_mem_take hx)
-  · exact hy x hx
-  · exact ha x (List.mem_of_mem_drop hx)
-
-theorem length_sampleCoefs (N K n c : ℕ) (f : List Bool → ZMod (modQ K)) (cs : List Bool) :
-    (sampleCoefs N K n c f cs).length = n * N := by
-  simp [sampleCoefs]
-
-theorem sampleCoefs_lt (N K n c : ℕ) (f : List Bool → ZMod (modQ K)) (cs : List Bool) :
-    ∀ y ∈ sampleCoefs N K n c f cs, y < 2 ^ K := by
-  intro y hy
-  simp only [sampleCoefs, List.mem_map] at hy
-  obtain ⟨k, -, rfl⟩ := hy
-  exact Nat.mod_lt _ (Nat.two_pow_pos _)
 
 section Run
 
@@ -113,7 +97,7 @@ theorem run_unpackCt {N K : ℕ} (hN : envG S κ "N" = N) (hK : envG S κ "K" = 
     {s : Store} {a w : Array ℕ} (ha : s.lookup "ct" = some a) (hw : s.lookup "wC" = some w)
     (hsa : a.size = envG S κ "Cc" * N) (hlt : ∀ x ∈ a.toList, x < 2 ^ K)
     (hsw : envG S κ "Cc" * N * K ≤ w.size) :
-    Node.run (explutCircuit S) κ H (.call ⟨Unpack, Unpack.tm⟩ [.mul "Cc" "N", "K"] [{ buf := "ct" }]
+    Node.run (explutCircuit S) κ H (.call ⟨Unpack, Unpack.payloadTM⟩ [.mul "Cc" "N", "K"] [{ buf := "ct" }]
         [{ buf := "wC" }]) (envG S κ) s =
       pure (s.put "wC" (wr w 0 (fit (envG S κ "Cc" * N * K) (bitsToNats (unchunk K a.toList))))) := by
   have hpv : pvOf κ (envG S κ) [.mul "Cc" "N", "K"] = [envG S κ "Cc" * N, K] := by
@@ -126,7 +110,7 @@ theorem run_unpackCt {N K : ℕ} (hN : envG S κ "N" = N) (hK : envG S κ "K" = 
       ((pt "y" "n" "w").count.eval 0 (Unpack.env (pvOf κ (envG S κ) [.mul "Cc" "N", "K"]))) =
       a.toList := by
     rw [hcnt]; simp [Index.eval, Size.eval, ← hsa]
-  have := run_call_1_1 (explutCircuit S) κ H (op := ⟨Unpack, Unpack.tm⟩) (ps := [.mul "Cc" "N", "K"])
+  have := run_call_1_1 (explutCircuit S) κ H (op := ⟨Unpack, Unpack.payloadTM⟩) (ps := [.mul "Cc" "N", "K"])
     (r0 := { buf := "ct" }) (r := { buf := "wC" }) (s := s) (env := envG S κ) (p0 := pt "y" "n" "w")
     (Y := fun _ => fit (envG S κ "Cc" * N * K) (bitsToNats (unchunk K a.toList))) (a0 := a) (a := w)
     (b := ⟨"wC", "Lct", 1⟩) rfl rfl ha
@@ -148,7 +132,7 @@ include hH0 in
 theorem run_frameCt {s : Store} {w e : Array ℕ} (hw : s.lookup "wC" = some w)
     (he : s.lookup "eout" = some e) (hsw : w.size = envG S κ "Lct") (hlt : ∀ x ∈ w.toList, x < 2)
     (hse : 2 * envG S κ "Lct" + 1 ≤ e.size) :
-    Node.run (explutCircuit S) κ H (.call ⟨Frame, Frame.tm⟩ ["Lct"] [{ buf := "wC" }]
+    Node.run (explutCircuit S) κ H (.call ⟨Frame, Frame.payloadTM⟩ ["Lct"] [{ buf := "wC" }]
         [{ buf := "eout" }]) (envG S κ) s =
       pure (s.put "eout" (wr e 0 (bitsToNats (frameBits (natsToBits (fit (envG S κ "Lct")
         w.toList)))))) := by
@@ -160,7 +144,7 @@ theorem run_frameCt {s : Store} {w e : Array ℕ} (hw : s.lookup "wC" = some w)
   have hread : (w.toList.drop (({ buf := "wC" } : Ref).idx.eval κ (envG S κ))).take
       ((pt "x" "n" 1).count.eval 0 (Frame.env (pvOf κ (envG S κ) ["Lct"]))) = w.toList := by
     rw [hcnt]; simp [Index.eval, Size.eval, ← hsw]
-  have := run_call_1_1 (explutCircuit S) κ H (op := ⟨Frame, Frame.tm⟩) (ps := ["Lct"])
+  have := run_call_1_1 (explutCircuit S) κ H (op := ⟨Frame, Frame.payloadTM⟩) (ps := ["Lct"])
     (r0 := { buf := "wC" }) (r := { buf := "eout" }) (s := s) (env := envG S κ) (p0 := pt "x" "n" 1)
     (Y := fun _ => bitsToNats (frameBits (natsToBits (fit (envG S κ "Lct") w.toList)))) (a0 := w)
     (a := e) (b := ⟨"eout", .add (.mul 2 "Lct") 1, 1⟩) rfl rfl hw
@@ -435,31 +419,31 @@ theorem law_h (n : ℕ) (hn : 2 * D.b * (2 * D.K) = n) :
         (fun h => (jhs D).flatMap fun k => rowL (h k)) = lawL U n := by
   rw [map_pi_pi]
   exact lawL_enum U ((enumJhs D).prod (enumCols _))
-    (by rw [← hn]; simp only [Enum.prod, enumJhs, enumCols]; rw [length_sprod]; simp) _
+    (by rw [← hn]; simp +instances only [Enum.prod, enumJhs, enumCols]; rw [List.length_product]; simp) _
     fun v => by simp only [rowL, flatMap_product]; rfl
 
 theorem law_rows {ι : Type} [Fintype ι] [DecidableEq ι] (E : Enum ι) (n : ℕ)
-    (hn : E.l.length * (2 * D.K) = n) :
+    (hn : E.list.length * (2 * D.K) = n) :
     (fam (fam U (Col (setting D).τ)) ι).map
-        (fun h => E.l.flatMap fun k => rowL (h k)) = lawL U n := by
+        (fun h => E.list.flatMap fun k => rowL (h k)) = lawL U n := by
   rw [map_pi_pi]
   exact lawL_enum U (E.prod (enumCols _))
-    (by rw [← hn]; simp only [Enum.prod, enumCols]; rw [length_sprod]; simp) _
+    (by rw [← hn]; simp +instances only [Enum.prod, enumCols]; rw [List.length_product]; simp) _
     fun v => by simp only [rowL, flatMap_product]; rfl
 
 theorem law_row (n : ℕ) (hn : 2 * D.K = n) :
     (fam U (Col (setting D).τ)).map (fun c => rowL c) = lawL U n :=
-  lawL_enum U (enumCols _) (by rw [← hn]; simp [enumCols]) _ fun _ => rfl
+  lawL_enum U (enumCols _) (by rw [← hn]; simp +instances [enumCols]) _ fun _ => rfl
 
 theorem law_digs {ι : Type} [Fintype ι] [DecidableEq ι] (E : Enum ι) (n : ℕ)
-    (hn : E.l.length * (8 * D.K * D.K * D.K) = n) :
+    (hn : E.list.length * (8 * D.K * D.K * D.K) = n) :
     (fam (fam (fam U (Col (setting D).τ)) (Dig (setting D).τ)) ι).map
-        (fun c => E.l.flatMap fun t => cdL (c t)) = lawL U n := by
+        (fun c => E.list.flatMap fun t => cdL (c t)) = lawL U n := by
   rw [map_pi_pi_pi]
   refine lawL_enum U (E.prod ((enumDig _).prod (enumCols _))) ?_ _ fun v => ?_
   · rw [← hn]
-    simp only [Enum.prod, enumCols, enumDig, Enum.map]
-    rw [length_sprod, length_sprod, List.length_map, length_sprod]
+    simp +instances only [Enum.prod, enumCols, enumDig, Enum.map]
+    rw [List.length_product, List.length_product, List.length_map, List.length_product]
     simp only [length_cols, setting_τ]
     ring
   · simp only [cdL_eq, flatMap_product]
@@ -474,23 +458,36 @@ theorem sim_law (D : Dims) (hN : envG S κ "N" = D.N) (hK : envG S κ "K" = D.K)
       (ctUU D κ (Samplers.unifRingLaw D)).map fun c => encodeTuple [ctWord D c] := by
   rw [run_sim S κ hN hK x]
   simp only [sampleCoefs_unif, ← List.flatMap_append]
-  refine (chain7 (coins_law D _ _ (by ring)) (coins_law D _ _ (by ring)) (coins_law D _ _ (by ring))
-    (coins_law D _ _ (by ring)) (coins_law D _ _ (by ring)) (coins_law D _ _ (by ring))
-    (coins_law D _ _ (by ring))
-    (fun l₁ l₂ l₃ l₄ l₅ l₆ l₇ =>
-      encodeTuple [unchunk D.K ((l₁ ++ l₂ ++ l₇ ++ l₄ ++ l₆ ++ l₅ ++ l₃).flatMap (coefsOf D))])).trans ?_
+  let U := Samplers.unifRingLaw D
+  let e := envG S κ
+  trans (lawL U (e "BC")).bind fun l₁ =>
+    (lawL U (e "J2" * e "C2")).bind fun l₂ =>
+    (lawL U 1).bind fun l₃ =>
+    (lawL U (κ * e "C2")).bind fun l₄ =>
+    (lawL U (e "C2")).bind fun l₅ =>
+    (lawL U (κ * e "CD")).bind fun l₆ =>
+    (lawL U (e "b" * e "CD")).map fun l₇ =>
+      encodeTuple [unchunk D.K ((l₁ ++ l₂ ++ l₇ ++ l₄ ++ l₆ ++ l₅ ++ l₃).flatMap (coefsOf D))]
+  · dsimp only [e, U]
+    iterate 6 refine bind_map_congr (coins_law D _ _ (by ring)) fun _ => ?_
+    exact map_map_congr (coins_law D _ _ (by ring)) fun _ => rfl
   symm
   have h1 := law_b D (Samplers.unifRingLaw D) (envG S κ "BC") (by rw [env_BC, hmb, hK])
   have h2 := law_h D (Samplers.unifRingLaw D) (envG S κ "J2" * envG S κ "C2") (by rw [env_J2, env_C2, hb, hK])
   have h3 := lawL_one (Samplers.unifRingLaw D)
-  have h4 := law_rows D (Samplers.unifRingLaw D) (Enum.fin κ) (κ * envG S κ "C2") (by simp [Enum.fin, env_C2, hK])
+  have h4 := law_rows D (Samplers.unifRingLaw D) (Enum.fin κ) (κ * envG S κ "C2") (by simp +instances [Enum.fin, env_C2, hK])
   have h5 := law_row D (Samplers.unifRingLaw D) (envG S κ "C2") (by rw [env_C2, hK])
-  have h6 := law_digs D (Samplers.unifRingLaw D) (Enum.fin κ) (κ * envG S κ "CD") (by simp [Enum.fin, env_CD, hK])
+  have h6 := law_digs D (Samplers.unifRingLaw D) (Enum.fin κ) (κ * envG S κ "CD") (by simp +instances [Enum.fin, env_CD, hK])
   have h7 := law_digs D (Samplers.unifRingLaw D) (Enum.fin (setting D).b) (envG S κ "b" * envG S κ "CD")
-    (by simp [Enum.fin, env_CD, hK, hb])
-  rw [← chain7 h1 h2 h3 h4 h5 h6 h7]
+    (by simp +instances [Enum.fin, env_CD, hK, hb])
   simp only [ctUU, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  rfl
+  refine bind_map_congr h1 fun a₁ => ?_
+  refine bind_map_congr h2 fun a₂ => ?_
+  refine bind_map_congr h3 fun a₃ => ?_
+  refine bind_map_congr h4 fun a₄ => ?_
+  refine bind_map_congr h5 fun a₅ => ?_
+  refine bind_map_congr h6 fun a₆ => ?_
+  exact map_map_congr h7 fun _ => rfl
 
 /-- **`Sim` meets its specification.** -/
 theorem simSpec : SimSpec := fun κ x =>

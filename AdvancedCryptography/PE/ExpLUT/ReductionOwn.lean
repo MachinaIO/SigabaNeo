@@ -6,8 +6,8 @@ import SigabaNeoDSL.Syntax.Circuit
 # The reduction's own code
 
 The attribute-hiding reduction (`PE.ExpLUT.ReductionCircuit`) answers the adversary's three channels
-itself. This file writes that code as an ordinary circuit over the Components of the scheme
-(`PE.ExpLUT.Component`), a few reduction Components (`PE.ExpLUT.ReductionComponent`: `DecodeAttr`, `ParseInst`,
+itself. This file writes that code as an ordinary circuit over the shared ring and word operations,
+a few reduction Components (`PE.ExpLUT.ReductionComponent`: `DecodeAttr`, `ParseInst`,
 `BPRun`) and the shared logic operations (`Mux`, `And`, `Or`, `AndNot`, `EqW`,
 `Const`). The reduction's circuit embeds the four algorithm bodies of `ownRaw`, with every
 subcircuit expanded, every named size replaced by its value and every buffer renamed with the
@@ -34,10 +34,10 @@ depend on the index at which the reduction's circuit runs.
 * `key` (channel 1): parse the table word (`TableParse`), run the program on the attribute
   (`BPRun`); evaluate `A_F = EvalPK(F, mpk)` (`AutPK`, `LutPK`, as `keyGen`) together with the
   simulation matrix `R̂_F = simKey` (`simEval` of `PE.ExpLUT.SimEval`: `SimStep`, `SimAut`,
-  `SimLut`); compute the matrices `V_j` of `vRounds` (`VPK`, `PE.ExpLUT.SimTrap`); draw one
-  proposal `p` from the big box (`SampleBox`, in the order `piL`), `z = dec(d₁ δ₁ − M_F (p, 0))`,
-  `T_sim z = X · gadDec(M_F (0, z) − G z)` (`simTrap`) and the key `(p − T_sim z, z)` when
-  `p − T_sim z` is in the small box, the zero key otherwise (`keyTry`, `keyOfOutput`). The answer
+  `SimLut`); compute the matrices `V_j` of `vRounds` (`VPK`, `PE.ExpLUT.SimTrap`); draw the full
+  Gaussian perturbation `p` and apply the simulated trapdoor to `G⁻¹(d₁ δ₁ − M_F p)`.
+  This uses a single multiplication by the public matrix. The simulated trapdoor has
+  zero gadget rows, so these coordinates retain their perturbation. The answer
   is the secret key word when an attribute was selected, the word is a table word and the
   program outputs `1` on the attribute; the empty word otherwise.
 * `chal` (channel 2): when an attribute was selected, the challenge was not asked yet and the
@@ -54,6 +54,8 @@ matrices `V_j = [V_j.1; V_j.2]` (`nL + 2K` rows, the order of `PIdx`).
 -/
 
 namespace AdvancedCryptography.ExpLUT.Red
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps
 
 open SigabaNeo.Circuit Arch
 
@@ -73,8 +75,6 @@ noncomputable def ownRaw : Implementation := circuit "ExpLUT reduction (own code
     K := 1024 * u * u
     mb := 3 * (N * K) + 408 * u
     fl := 16 * u
-    shB := 128 * u * u
-    bxB := 256 * u * u
     C2 := 2 * K
     M4 := 4 * K
     G4 := 4 * K * K
@@ -133,7 +133,7 @@ noncomputable def ownRaw : Implementation := circuit "ExpLUT reduction (own code
     q : L × 1
     ql al : Wq
     ans : Lans × 1
-    ok go tt vok out bok tok mu1 : 1
+    ok go tt vok out mu1 : 1
     xb2 : kk × 8
     mpk2 : P * N × K
     ct2 : Cc * N × K
@@ -150,15 +150,15 @@ noncomputable def ownRaw : Implementation := circuit "ExpLUT reduction (own code
     zst : kk + 1 × b
     ust : kk × b
     Ar : W * M4 * N × K
-    coef yk yk2 tg tg2 dz gk : W * N × K
-    zk uu : W * K * N × K
+    coef yk tg tg2 gk : W * N × K
+    zk : W * K * N × K
     sv : mb * N × K
     sB : BC * N × K
     R Rp tR : nR * N × K
     Rr : W * nR * N × K
     Vr : W * nV * N × K
     Tx tT : nLp * N × K
-    key key2 : KC * N × K
+    key : KC * N × K
   subcircuit AutPK⟨t j⟩()
     Ak ← Aut.tm⟨M4, N, K, W, 2 ^ t, 0⟩(Ar[j * M4 * N])
     VA ← GInvT.tm⟨C2, N, K⟩(Ak)
@@ -254,13 +254,13 @@ noncomputable def ownRaw : Implementation := circuit "ExpLUT reduction (own code
     e01[N +: N] ← one[0 +: N]
     g0 ← ScaleG.tm⟨1, N, K⟩(one, e10)
     g1 ← ScaleG.tm⟨1, N, K⟩(one, e01)
-    Mn ← tmConst⟨Wq, Lmpk⟩()
-    Cn ← tmConst⟨Wq, Lct⟩()
-    Kn ← tmConst⟨Wq, Lsk⟩()
-    oneW ← tmConst⟨Wq, 1⟩()
+    Mn ← Ops.Const.tm⟨Wq, Lmpk⟩()
+    Cn ← Ops.Const.tm⟨Wq, Lct⟩()
+    Kn ← Ops.Const.tm⟨Wq, Lsk⟩()
+    oneW ← Ops.Const.tm⟨Wq, 1⟩()
   algorithm sel (q ql) → (ans al)
     ok, xb2 ← DecodeAttr.tm⟨kk, L, Wq⟩(q, ql)
-    go ← tmAndNot(ok, sel)
+    go ← Ops.AndNot.tm(ok, sel)
     mpk2[BC * N] ← SampleU.tm⟨BC, N, K⟩()
     hh2 ← SampleU.tm⟨J2 * C2, N, K⟩()
     mpk2[(od + 1) * N] ← SampleU.tm⟨1, N, K⟩()
@@ -314,12 +314,12 @@ noncomputable def ownRaw : Implementation := circuit "ExpLUT reduction (own code
       mpk2[(oAaut + t * AD + CD) * N] ← RAdd.tm⟨CD, N, K⟩(big, big2)
       big ← Aut.tm⟨CD, N, K, W, 2 ^ t, 0⟩(hbz[(oAu + t * CD) * N])
       ct2[(cca + t * CD) * N] ← RAdd.tm⟨CD, N, K⟩(big, ct2[(cca + t * CD) * N])
-    ans ← Unpack.tm⟨P * N, K⟩(mpk2)
-    mpk ← tmMux⟨P * N, K⟩(go, mpk2, mpk)
-    ct ← tmMux⟨Cc * N, K⟩(go, ct2, ct)
-    Zm ← tmMux⟨nP * mb * N, K⟩(go, Z2, Zm)
-    xb ← tmMux⟨kk, 8⟩(go, xb2, xb)
-    sel ← tmOr(sel, go)
+    ans ← Unpack.payloadTM⟨P * N, K⟩(mpk2)
+    mpk ← Ops.Mux.tm⟨P * N, K⟩(go, mpk2, mpk)
+    ct ← Ops.Mux.tm⟨Cc * N, K⟩(go, ct2, ct)
+    Zm ← Ops.Mux.tm⟨nP * mb * N, K⟩(go, Z2, Zm)
+    xb ← Ops.Mux.tm⟨kk, 8⟩(go, xb2, xb)
+    sel ← Ops.Or.tm(sel, go)
     al ← if go then Mn else zw
   algorithm key (q ql) → (ans al)
     vok, tab, mode ← TableParse.tm⟨S, b, kk, L, Wq⟩(q, ql)
@@ -338,44 +338,31 @@ noncomputable def ownRaw : Implementation := circuit "ExpLUT reduction (own code
     loop t < b
       loop j < 2 ^ t
         VPK⟨t, j⟩()
-    loop i < W
-      key[i * BC * N] ← SampleBox.tm⟨mb, N, K, bxB⟩()
-    key[kE * N] ← SampleBox.tm⟨W * J2 * C2 + C2, N, K, bxB⟩()
+    key ← SampleGaussian.tm⟨KC, N, K, 14 * u⟩()
     KMul(key, yk)
     tg[0 +: N] ← mpk[od * N +: N]
     tg ← RSub.tm⟨W, N, K⟩(tg, yk)
     zk ← GDec.tm⟨W, N, K⟩(tg)
     loop i < W
-      key2[(i * BC + mb) * N +: K * N] ← zk[i * K * N +: K * N]
-    KMul(key2, yk2)
-    dz ← RSub.tm⟨W, N, K⟩(yk2, tg)
-    uu ← GDec.tm⟨W, N, K⟩(dz)
-    loop i < W
-      up[0 +: K * N] ← uu[i * K * N +: K * N]
+      up[0 +: K * N] ← zk[i * K * N +: K * N]
       tT ← MatMulT.tm⟨nLp, C2, 1, N, K⟩(Vr[i * nV * N], up)
       Tx ← RAdd.tm⟨nLp, N, K⟩(Tx, tT)
     loop i < W
-      key[i * BC * N] ← RSub.tm⟨mb, N, K⟩(key[i * BC * N], Tx[i * mb * N])
-      key[(i * BC + mb) * N +: K * N] ← zk[i * K * N +: K * N]
-    key[kE * N] ← RSub.tm⟨W * J2 * C2 + C2, N, K⟩(key[kE * N], Tx[W * mb * N])
-    bok ← InBox.tm⟨W * J2 * C2 + C2, N, K, bxB, shB⟩(key[kE * N])
-    loop i < W
-      tok ← InBox.tm⟨mb, N, K, bxB, shB⟩(key[i * BC * N])
-      bok ← if tok then bok else tok
-    key ← Mask.tm⟨KC * N, K⟩(bok, key)
-    ans ← Unpack.tm⟨P * N, K⟩(mpk)
-    ans[Lmpk] ← Unpack.tm⟨KC * N, K⟩(key)
+      key[i * BC * N] ← RAdd.tm⟨mb, N, K⟩(key[i * BC * N], Tx[i * mb * N])
+    key[kE * N] ← RAdd.tm⟨W * J2 * C2 + C2, N, K⟩(key[kE * N], Tx[W * mb * N])
+    ans ← Unpack.payloadTM⟨P * N, K⟩(mpk)
+    ans[Lmpk] ← Unpack.payloadTM⟨KC * N, K⟩(key)
     al ← if vok then Kn else zw
   algorithm chal (q ql) → (ans al)
-    ok ← tmEqW⟨Wq⟩(ql, oneW)
+    ok ← Ops.EqW.tm⟨Wq⟩(ql, oneW)
     mu1 ← q[0]
     acc ← EncBit.tm⟨N, K⟩(mu1)
     ct2[0 +: Cc * N] ← ct[0 +: Cc * N]
     ct2[ccm * N] ← RAdd.tm⟨1, N, K⟩(ct2[ccm * N], acc)
-    ans ← Unpack.tm⟨Cc * N, K⟩(ct2)
-    tt ← tmAnd(ok, sel)
-    go ← tmAndNot(tt, used)
-    used ← tmOr(used, go)
+    ans ← Unpack.payloadTM⟨Cc * N, K⟩(ct2)
+    tt ← Ops.And.tm(ok, sel)
+    go ← Ops.AndNot.tm(tt, used)
+    used ← Ops.Or.tm(used, go)
     al ← if go then Cn else zw
 
 end AdvancedCryptography.ExpLUT.Red

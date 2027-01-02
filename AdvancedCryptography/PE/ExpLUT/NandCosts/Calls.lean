@@ -5,6 +5,8 @@ import SigabaNeoStd.Circuit.Direct.Work.Compiler
 /-! Expose the actual blocks selected by the library at each Component call. -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.NAND
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.Direct
 open Direct.Compiler
 
@@ -26,11 +28,11 @@ theorem work_SampleCBD (m n k e : ℕ) :
 
 theorem work_SampleFlood (m n k b : ℕ) :
     callWork library SampleFlood.name [m, n, k, b] =
-      (Block.sampleWide (m*n) k b false).work := rfl
+      (Block.sampleWide (m*n) k b).work := rfl
 
-theorem work_SampleBox (m n k b : ℕ) :
-    callWork library SampleBox.name [m, n, k, b] =
-      (Block.sampleWide (m*n) k b true).work := rfl
+theorem work_SampleGaussian (m n k x : ℕ) :
+    callWork library SampleGaussian.name [m, n, k, x] =
+      (Block.sampleGaussian (m*n) k x).work := rfl
 
 theorem work_MonoMul (n k e m : ℕ) :
     callWork library MonoMul.name [n, k, e, m] =
@@ -67,10 +69,6 @@ theorem work_GInvT (m n k : ℕ) :
 theorem work_GDec (m n k : ℕ) :
     callWork library GDec.name [m, n, k] =
       (Block.digits m n k false).work := rfl
-
-theorem work_InBox (m n k b c : ℕ) :
-    callWork library InBox.name [m, n, k, b, c] =
-      (Block.inBox (m*n) k b c).work := rfl
 
 theorem work_LutCoefs (n k b e : ℕ) :
     callWork library LutCoefs.name [n, k, b, e] =
@@ -113,9 +111,5 @@ theorem work_EncBit (n k : ℕ) :
 theorem positive_k (s k : ℕ) : 0 < envG s k "K" := by
   rw [env_K, env_u]
   positivity
-
-theorem box_le_k (s k : ℕ) : envG s k "bxB" ≤ envG s k "K" := by
-  rw [env_bxB, env_K]
-  exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by decide))
 
 end AdvancedCryptography.ExpLUT.Arch.NAND

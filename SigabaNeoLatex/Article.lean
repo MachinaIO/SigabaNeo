@@ -34,7 +34,7 @@ private def drawCue : Draws → String
     "Sample the trapdoor and the public data as follows."
   | [(.sbar, _), (.eb, _), (.e, _), (.eaut, _), (.ebot, _), (.ein, _), (.e0, _), (.em, _)] =>
     "Draw the secret and the errors."
-  | [(.p, .unary .uniform (.atom .bigBox))] => "Sample a proposal"
+  | [(.p, .atom .rho)] => "Sample the Gaussian perturbation"
   | [(.b, _), (.h, _), (.cm, _), (.cBot, _), (.c0, _), (.cin, _), (.caut, _)] =>
     "Sample the ciphertext components independently."
   | [_] => "Sample"
@@ -98,9 +98,8 @@ private def legend : List (List Symbol × String) :=
    ([.aut], "form a gadget ciphertext from the helpers"),
    ([.digits], "binary gadget decomposition"),
    ([.F], "the branching program described by the input table"),
-   ([.short, .trap], "the public map and the trapdoor correction"),
+   ([.trap], "the trapdoor correction"),
    ([.target], "the target vector for the key equation"),
-   ([.bigBox, .testBox], "the proposal and acceptance boxes"),
    ([.assemble], "combine the short coordinates and gadget digits into a key"),
    ([.makeY, .makeKappa], "the evaluated ciphertext row and its public offset"),
    ([.decode], "recover a bit from the constant coefficient")]

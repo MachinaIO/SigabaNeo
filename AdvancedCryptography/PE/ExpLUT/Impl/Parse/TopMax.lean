@@ -10,6 +10,8 @@ With `B = R N (K + Kp)` (the ballast) and
 
 namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
+open SigabaNeo.ComponentMachines.RingParser
+
 open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.Circuit
 
 namespace ParseTM

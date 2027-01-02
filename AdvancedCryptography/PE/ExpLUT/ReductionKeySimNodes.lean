@@ -15,6 +15,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Sim
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 

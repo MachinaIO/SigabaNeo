@@ -29,6 +29,8 @@ are the samples of `SigabaNeo.Lattices.CircularRingLWE` at `circP D`:
 
 set_option linter.unusedSectionVars false
 
+open SigabaNeo.Probability
+
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Bridge

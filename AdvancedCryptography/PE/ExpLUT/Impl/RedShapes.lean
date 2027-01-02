@@ -1,9 +1,15 @@
+import SigabaNeoStd.Encode.ListBlocks
 import PE.ExpLUT.ReductionComponent
-import PE.ExpLUT.RunBits
+import SigabaNeoStd.Circuit.Ops.Words
 
 /-! # Output counts and bit widths of the reduction Components -/
 
 namespace AdvancedCryptography.ExpLUT.Red
+
+open SigabaNeo.Encode
+open SigabaNeo.CoinBlocks (slice)
+
+open SigabaNeo.Circuit.Ops
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Dim Arch
 open AdvancedCryptography.PE.BranchingProgram
@@ -14,7 +20,7 @@ theorem DecodeAttr.shaped : DecodeAttr.OutputsShaped := by
   intro ps xs hx _ _
   match ps, hx.1 with
   | [k, L, W], _ =>
-    have byte (bs : List Bool) (i : ℕ) : ofBits (blk bs i 8) < 256 :=
+    have byte (bs : List Bool) (i : ℕ) : ofBits (slice bs i 8) < 256 :=
       (ofBits_lt _).trans_le (Nat.pow_le_pow_right (by decide) (List.length_take_le _ _))
     simp [Component.Shaped, DecodeAttr, Component.env, pt, par, Size.eval, bytesOf,
       bitFits, byte]
@@ -29,12 +35,6 @@ theorem BPRun.shaped : BPRun.OutputsShaped := by
       | succ _ => exact Nat.mod_lt _ (Nat.two_pow_pos _)
     have addr (x : ℕ) : x % 2 ^ b < 2 ^ b := Nat.mod_lt _ (Nat.two_pow_pos _)
     simp [Component.Shaped, BPRun, Component.env, pt, par, Size.eval, List.lookup, bitFits, st, addr]
-
-theorem length_flatMap_const {α : Type} (l : List α) (g : α → List ℕ) (L : ℕ)
-    (h : ∀ x, (g x).length = L) : (l.flatMap g).length = l.length * L := by
-  induction l with
-  | nil => simp
-  | cons x l ih => simp [List.flatMap_cons, ih, h]; ring
 
 theorem lt_flatMap {α : Type} (l : List α) (g : α → List ℕ) (B : ℕ)
     (h : ∀ x, ∀ y ∈ g x, y < B) : ∀ y ∈ l.flatMap g, y < B := by
@@ -56,12 +56,12 @@ private theorem instCoefs_shaped (S k Nx W : ℕ) (D : Dims)
       ParseInst.outputs (instCoefs D x) := by
   have hb (g : BCol (Wb D) (setting D).τ → Rg D) :
       ((bcols D).flatMap fun c => coefsOf D (g c)).length = (D.mb + D.K) * D.N := by
-    rw [length_flatMap_const _ _ D.N (fun _ => length_coefsOf _ _), length_bcolsOf, setting_τ]
+    rw [length_flatMap_uniform _ (n := D.N) (fun _ => length_coefsOf _ _), length_bcolsOf, setting_τ]
   have hh (g : Jh D → Col (setting D).τ → Rg D) :
       ((jhs D).flatMap fun j => (cols (setting D).τ).flatMap fun c =>
         coefsOf D (g j c)).length = 2 * D.b * (2 * D.K) * D.N := by
-    rw [length_flatMap_const _ _ (2 * D.K * D.N) (fun j => by
-      rw [length_flatMap_const _ _ D.N (fun _ => length_coefsOf _ _), length_cols, setting_τ]),
+    rw [length_flatMap_uniform _ (n := 2 * D.K * D.N) (fun j => by
+      rw [length_flatMap_uniform _ (n := D.N) (fun _ => length_coefsOf _ _), length_cols, setting_τ]),
       length_jhs, Nat.mul_assoc]
     ring
   refine ⟨rfl, ?_⟩
@@ -78,7 +78,7 @@ private theorem instCoefs_shaped (S k Nx W : ℕ) (D : Dims)
 
 private theorem parse_meaning (ps : List ℕ) (xs : List (List ℕ)) (cs : List Bool) :
     ParseInst.meaning ps xs cs =
-      (fun D => instCoefs D (Bridge.decode D (qword (par ps 2) (port xs 0) (elem xs 1))))
+      (fun D => instCoefs D (Bridge.decode D (queryWord (par ps 2) (port xs 0) (elem xs 1))))
         (dims (par ps 0) (par ps 1)) := rfl
 
 theorem ParseInst.shaped : ParseInst.OutputsShaped := by
@@ -88,9 +88,9 @@ theorem ParseInst.shaped : ParseInst.OutputsShaped := by
     let D := dims S k
     let pv := [S, k, Nx, W, nb, nh, N, K]
     have he : ParseInst.meaning pv xs cs =
-        instCoefs D (Bridge.decode D (qword (par pv 2) (port xs 0) (elem xs 1))) :=
+        instCoefs D (Bridge.decode D (queryWord (par pv 2) (port xs 0) (elem xs 1))) :=
       (parse_meaning pv xs cs).trans (congrArg
-        (fun d => instCoefs d (Bridge.decode d (qword (par pv 2) (port xs 0) (elem xs 1))))
+        (fun d => instCoefs d (Bridge.decode d (queryWord (par pv 2) (port xs 0) (elem xs 1))))
         (show dims (par pv 0) (par pv 1) = D by rfl))
     rw [he]
     have h : nb = (D.mb + D.K) * D.N ∧ nh = 2 * D.b * (2 * D.K) * D.N ∧

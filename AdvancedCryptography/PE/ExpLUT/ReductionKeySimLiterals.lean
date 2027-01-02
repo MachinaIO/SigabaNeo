@@ -16,6 +16,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Sim
 
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
@@ -36,14 +40,14 @@ theorem meaningMonomial (D : Dims) (v : ℕ) (cs : List Bool) :
     MonoMul.meaning [D.N, D.K, D.b, 1] [[v]] cs =
       [rlist D.N D.K 1 fun _ ↦ (setting D).E.X ^ v] := by
   change [rcoefs D.N D.K ((setting D).E.X ^ (1 * v))] = _
-  rw [Nat.one_mul, EncRun.rlist_one]
+  rw [Nat.one_mul, rlist_one]
 
 def monoWrite (σ : Mem D) (b : KB) (v : ℕ) : Mem D :=
   write σ b 0 1 (fun _ ↦ (setting D).E.X ^ v)
 
 theorem monoRead (σ : Mem D) (b : KB) (v : ℕ) :
     monoWrite σ b v b 0 = (setting D).E.X ^ v := by
-  rw [monoWrite, write_eq, upd0 (by decide : 0 < 1)]
+  rw [monoWrite, write_eq, upd_all _ _ _ (by decide : 0 < 1)]
 
 theorem stepMonomial {x : String} {b : KB} {i v L : ℕ}
     (hf : KFits C F₀) (hx : (oimp C).buffer? x = some ⟨x, .const L, .const (C.oenv "b")⟩)
@@ -123,7 +127,7 @@ theorem meaningCoefficients {κ i : ℕ} (Fb : BP (Pos κ)) (hT : Fb.T = κ) (hi
     unfold t
     rw [KGA.getD_take_drop _ _ hu, hL u hu]
   rw [hm]
-  refine congrArg (fun l ↦ [l]) (EncRun.rlist_congr fun j _ ↦ ?_)
+  refine congrArg (fun l ↦ [l]) (rlist_congr fun j _ ↦ ?_)
   rw [coefs_eq, hT]
   by_cases h : i + 1 < κ
   · rw [ite_eq_left h, ite_eq_left rfl, ite_eq_left h]
@@ -169,7 +173,7 @@ theorem stepCoef {i : ℕ} {Fb : BP (Pos C.κ)}
     · refine ⟨mL, ?_⟩
       change ixL.eval k env + 2 ^ C.D.b ≤ (F "r.tab").length
       rw [hixL, eL, nL]
-      exact le_blk hik
+      exact mul_add_le_mul hik
     · refine ⟨mM, ?_⟩
       change ixM.eval k env + 1 ≤ (F "r.mode").length
       rw [hixM, eM, nM]

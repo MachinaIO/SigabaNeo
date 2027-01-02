@@ -15,6 +15,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 open AdvancedCryptography.PE.BranchingProgram
 
@@ -177,7 +179,7 @@ theorem run_pack {ps : List Size} {n w : ℕ} {b0 bo : String} {B : Buffer} {s :
     (ha0 : s.lookup b0 = some a0) (hz0 : n * w ≤ a0.size) (hlt0 : ∀ x ∈ a0.toList, x < 2)
     (ha : s.lookup bo = some a) (hB : (explutCircuit S).buffer? bo = some B)
     (hBw : B.width.eval κ (envG S κ) = w) (hz : n ≤ a.size) :
-    Node.run (explutCircuit S) κ H (.call ⟨Pack, Pack.tm⟩ ps
+    Node.run (explutCircuit S) κ H (.call ⟨Pack, Pack.payloadTM⟩ ps
         [{ buf := b0, idx := { base := 0, terms := [] } }]
         [{ buf := bo, idx := { base := 0, terms := [] } }]) (envG S κ) s =
       pure (s.put bo (wr a 0 (chunks n w (natsToBits (a0.toList.take (n * w)))))) := by
@@ -188,7 +190,7 @@ theorem run_pack {ps : List Size} {n w : ℕ} {b0 bo : String} {B : Buffer} {s :
       ((pt "x" (.mul "n" "w") 1).count.eval 0 (Pack.env (pvOf κ (envG S κ) ps))) =
       a0.toList.take (n * w) := by
     rw [hc0]; simp [idx00]
-  have := run_call_1_1 (explutCircuit S) κ H (op := ⟨Pack, Pack.tm⟩) (ps := ps)
+  have := run_call_1_1 (explutCircuit S) κ H (op := ⟨Pack, Pack.payloadTM⟩) (ps := ps)
     (r0 := { buf := b0, idx := { base := 0, terms := [] } })
     (r := { buf := bo, idx := { base := 0, terms := [] } }) (s := s) (env := envG S κ)
     (p0 := pt "x" (.mul "n" "w") 1)
@@ -324,7 +326,7 @@ theorem run_pack' {ps : List Size} {n w : ℕ} {b0 bo : String} {B : Buffer} {s 
     (ha0 : s.lookup b0 = some a0) (hz0 : n * w ≤ a0.size) (hlt0 : ∀ x ∈ a0.toList, x < 2)
     (ha : ∃ a, s.lookup bo = some a ∧ a.size = n) (hB : (explutCircuit S).buffer? bo = some B)
     (hBw : B.width.eval κ (envG S κ) = w) :
-    Node.run (explutCircuit S) κ H (.call ⟨Pack, Pack.tm⟩ ps
+    Node.run (explutCircuit S) κ H (.call ⟨Pack, Pack.payloadTM⟩ ps
         [{ buf := b0, idx := { base := 0, terms := [] } }]
         [{ buf := bo, idx := { base := 0, terms := [] } }]) (envG S κ) s =
       pure (s.put bo (chunks n w (natsToBits (a0.toList.take (n * w)))).toArray) := by
@@ -359,7 +361,7 @@ theorem run_monoMul1 {N K : ℕ} (hN : envG S κ "N" = N) (hK : envG S κ "K" = 
       rw [Nat.zero_mul]
       rfl) ha (bufsf_one S)
     (fun cs => by simp [idx00, hb])
-    (fun cs y hy => by simpa [Size.eval, hK] using rcoefs_lt_sf _ _ _ y hy)
+    (fun cs y hy => by simpa [Size.eval, hK] using rcoefs_lt _ _ _ y hy)
   have hr : MonoMul.randAt (pvOf κ (envG S κ) ["N", "K", 1, 0]) = 0 := by rw [hpv]; rfl
   rw [this, hr, hH0]
   simp only [idx00, LawfulFailure.pure_eq, pure_bind]

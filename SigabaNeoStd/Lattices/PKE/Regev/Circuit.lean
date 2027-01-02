@@ -5,7 +5,8 @@ import SigabaNeoDSL.Syntax.Circuit
 # The Regev implementation circuit
 
 One-bit Regev encryption with the public matrix expanded from a seed by the random oracle, as an
-implementation circuit over the Components of `SigabaNeoStd.Lattices.PKE.Regev.Component`.
+implementation circuit over the shared word and power-of-two operations, with the Regev message mask
+and decryption rule.
 
 Sizes: the dimension `d = (κ + 1)³`, the word width `K = 20 + 6 ⌈log₂ (κ + 2)⌉` (the modulus is
 `2^K`), the number of samples `m = (d + 1) K + κ + 8` and the noise parameter `η = κ + 1`
@@ -24,6 +25,8 @@ Words are big-endian. The answer of the random oracle to the seed, `m d K` bits,
 -/
 
 namespace SigabaNeo.Lattices.PKE.Regev
+
+open SigabaNeo.Circuit.PowerOfTwo
 
 open SigabaNeo.Circuit.Ops
 

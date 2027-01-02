@@ -17,7 +17,7 @@ all words, so the time is `Θ(R · B + M + Wl + log S + log b + 1)` with
 namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
-open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
+open SigabaNeo.ComponentMachines.Words SigabaNeo.ComponentMachines.TableLoops
 
 namespace TableTM
 

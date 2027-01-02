@@ -15,6 +15,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Sim
 
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
@@ -30,14 +34,14 @@ private theorem seqAk (ht : env "t" = t) (hj : env "j" = j) (hb : j < 2 ^ C.D.b)
     (p := 2 ^ t) (ox := j * M4 C.D) (by intro; simIx)
     (by intro; simp only [expT, Size.eval, ht])
     (by intro; simp only [block, addr, Index.eval, Size.eval, z, oe_N, oe_M4, hj,
-      List.map_nil, List.sum_nil, add_zero]) (le_blk hb) le_rfl) ?_
+      List.map_nil, List.sum_nil, add_zero]) (mul_add_le_mul hb) le_rfl) ?_
   refine Seq.step (stepGI (x := .Ak) (dst := .VA) le_rfl le_rfl) (Seq.nil ?_)
   refine ⟨(Frame.refl.put (by decide)).put (by decide), ?_⟩
   rw [write_eq]
   apply gAt_write
   rw [write_eq]
   intro a c
-  refine (upd_mid (entry_lt (D := C.D) a c)).trans ?_
+  refine (upd_in _ _ (matEntry_lt (D := C.D) a c)).trans ?_
   exact congrArg ((setting C.D).E.σ ((setting C.D).idx (2 ^ t))) (ha a c)
 
 private theorem seqMid (ht : env "t" = t) (htb : t < C.D.b)
@@ -47,9 +51,9 @@ private theorem seqMid (ht : env "t" = t) (htb : t < C.D.b)
       (fun τ ↦ Frame σ τ [.Mid, .VM] ∧
         GAt C.D (τ .VM) (autMid (setting C.D) ((setting C.D).idx (2 ^ t))
           (m.Aaut ⟨t, htb⟩) A)) := by
-  have hl : EncRun.oAaut C.D C.κ + t * AD C.D + AD C.D ≤ EncRun.P C.D C.κ := by
-    have h := le_blk (n := AD C.D) htb
-    unfold EncRun.P EncRun.od
+  have hl : Arch.oAaut C.D C.κ + t * AD C.D + AD C.D ≤ EncRun.P C.D C.κ := by
+    have h := mul_add_le_mul (n := AD C.D) htb
+    unfold EncRun.P Arch.od
     omega
   refine Seq.cons (runDigit (dst := .Mid) (src := "oAaut") (v := "t")
     (by intro; simp only [atBase, addr, Index.eval, Size.eval, z, oe_N, oe_AD, oe_oAaut,
@@ -75,7 +79,7 @@ theorem seqAutPK (ht : env "t" = t) (hj : env "j" = j) (htb : t < C.D.b)
       MatAtK C.D (τ .Ar) ((2 ^ t + j) * M4 C.D) (autPK (setting C.D)
         ((setting C.D).idx (2 ^ t)) (m.H (⟨t, htb⟩, 0)) (m.Aaut ⟨t, htb⟩) A)) := by
   let k : Jh C.D := (⟨t, htb⟩, 0)
-  have hk : jI C.D k = 2 * t := by simp [jI, k, Nat.mul_comm]
+  have hk : jIdx k = 2 * t := by simp [jIdx, k, Nat.mul_comm]
   have hnext : 2 ^ t + j < 2 ^ C.D.b := by
     have h := Nat.pow_le_pow_right (show 0 < (2 : ℕ) by decide) htb
     rw [pow_succ] at h
@@ -89,13 +93,13 @@ theorem seqAutPK (ht : env "t" = t) (hj : env "j" = j) (htb : t < C.D.b)
   rintro ρ ⟨hf', hvm⟩
   unfold autProd
   refine Seq.step (stepMatProd (x := .mpk) (y := .VM) (dst := .Ar) (m := 2)
-    (ox := EncRun.oH C.D + jI C.D k * M4 C.D) (oo := (2 ^ t + j) * M4 C.D)
+    (ox := Arch.oH C.D + jIdx k * M4 C.D) (oo := (2 ^ t + j) * M4 C.D)
     (by intro; rfl)
     (by intro; simp [Index.eval, helper, addr, Size.eval, z, fwd, ht, hk, oe_oH, oe_N, oe_M4])
     (by rw [twoC2]; exact public_H_le k) le_rfl
     (by intro; simp only [Index.eval, Size.eval, addr, nextBlock, expT, z, ht, hj, oe_N,
       oe_M4, List.map_nil, List.sum_nil, add_zero])
-    (by rw [twoC2]; exact le_blk hnext)) (Seq.nil ?_)
+    (by rw [twoC2]; exact mul_add_le_mul hnext)) (Seq.nil ?_)
   refine ⟨((hf.weaken (by decide)).trans (hf'.weaken (by decide))).put (by decide), ?_, ?_, ?_, ?_⟩
   · intro q hq
     rw [write_eq, upd_lt hq, hf' .Ar (by decide), hf .Ar (by decide)]

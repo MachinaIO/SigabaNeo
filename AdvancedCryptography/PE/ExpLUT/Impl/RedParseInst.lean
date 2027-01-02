@@ -3,7 +3,7 @@ import PE.ExpLUT.Impl.RedParseInstSpec
 import PE.ExpLUT.Impl.RedParseInstDims
 import SigabaNeoStd.Circuit.Ops.Basic
 import PE.ExpLUT.Impl.Parse.TopTime
-import PE.ExpLUT.Impl.Red.Basic
+import SigabaNeoStd.Machines.ComponentMachine.Shift.Basic
 
 /-!
 # `ParseInst` on a Turing machine
@@ -24,8 +24,12 @@ dimensions of `dims S k` (`R` rows) and `Kp` the parameter `K`.
 
 namespace AdvancedCryptography.ExpLUT.Red
 
+open SigabaNeo.Circuit.Ops
+
+open SigabaNeo.ComponentMachines.RingParser
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
-open SigabaNeo.ComponentMachines.ExpLUTParse SigabaNeo.ComponentMachines.ExpLUTRed
+open SigabaNeo.ComponentMachines.ExpLUTParse SigabaNeo.ComponentMachines.Shift
 open AdvancedCryptography.ExpLUT.Arch
 
 namespace ParseInstTM
@@ -70,7 +74,7 @@ theorem run_prog_eq {ps : List ℕ} {xs : List (List ℕ)} (hx : ParseInst.Admis
   rw [inputStore_eq, Ops.flatMap_bitsBE_one hxb, ParseTM.run_prog]
   have hL : bitsVal (Component.bitsBE W l) = l := by rw [bitsVal_bitsBE, Nat.mod_eq_of_lt hl]
   rw [hL]
-  have hw : qword Nx x l = (natsToBits x).take l := by simp [qword, Ops.fit_of_length hxl]
+  have hw : queryWord Nx x l = (natsToBits x).take l := by simp [queryWord, Ops.fit_of_length hxl]
   have hm : ParseInst.meaning [S, k, Nx, W, nb, nh, Np, Kp] [x, [l]] [] =
       instCoefs (Dim.dims S k) (Bridge.decode (Dim.dims S k) ((natsToBits x).take l)) := by
     rw [← hw]
@@ -83,7 +87,7 @@ theorem run_prog_eq {ps : List ℕ} {xs : List (List ℕ)} (hx : ParseInst.Admis
         (par [S, k, Nx, W, nb, nh, Np, Kp] 1))
       (Bridge.decode (Dim.dims (par [S, k, Nx, W, nb, nh, Np, Kp] 0)
         (par [S, k, Nx, W, nb, nh, Np, Kp] 1))
-        (qword (par [S, k, Nx, W, nb, nh, Np, Kp] 2) (port [x, [l]] 0) (elem [x, [l]] 1))) = _
+        (queryWord (par [S, k, Nx, W, nb, nh, Np, Kp] 2) (port [x, [l]] 0) (elem [x, [l]] 1))) = _
     rw [e0, e1, e2, e3, e4]
   rw [hm, instCoefs_decode (Dim.dims S k) ((natsToBits x).take l) ((natsToBits x).drop l)]
   rw [← RF_eq, dims_N, dims_K, dims_mb, dims_b]

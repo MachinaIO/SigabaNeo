@@ -1,6 +1,6 @@
 import SigabaNeoStd.Machines.Prog.ExactBounds
 import SigabaNeoStd.Machines.Prog.ExactFast
-import SigabaNeo.Trusted.Circuit.Component
+import SigabaNeoStd.Encode.Component
 
 /-!
 # Tape programs as machines of Components
@@ -88,8 +88,6 @@ end SigabaNeo.Tape
 namespace SigabaNeo.Circuit.Component
 
 variable (component : Component)
-
-@[simp] theorem length_bitsBE (w x : ℕ) : (bitsBE w x).length = w := by simp [bitsBE]
 
 theorem length_getD_eq (l : List (List Bool)) (i : ℕ) :
     (l.getD i []).length = (l.map List.length).getD i 0 := by

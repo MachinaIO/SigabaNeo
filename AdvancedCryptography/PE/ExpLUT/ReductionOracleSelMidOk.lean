@@ -19,23 +19,17 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Arch Dim
   Arch.EncRun
 
 variable {C : Consts}
 
-/-! ### Lists of ring elements -/
-
-theorem rlist_of_getD (D : Dims) {n : ℕ} {f : ℕ → Rg D} {l : List (Rg D)} (hl : l.length = n)
-    (h : ∀ i < n, f i = l.getD i 0) : rlist D.N D.K n f = l.flatMap (coefsOf D) := by
-  rw [flatMap_rlist, hl]; exact rlist_congr h
-
-theorem nMPK_eq (D : Dims) (κ : ℕ) : nMPK D κ = EncRun.P D κ := by
-  simp only [nMPK, EncRun.P, EncRun.od, EncRun.oAaut, EncRun.oAin, EncRun.oA0, EncRun.oa,
-    EncRun.oH, BC, J2, M4, C2, AD]
-  ring
-
-theorem nCT_eq (D : Dims) (κ : ℕ) : nCT D κ = EncRun.Cc D κ := length_Cc
+private theorem rlist_coefsOf (D : Dims) {n : ℕ} {f : ℕ → Rg D} {l : List (Rg D)}
+    (hl : l.length = n) (h : ∀ i < n, f i = l.getD i 0) :
+    rlist D.N D.K n f = l.flatMap (coefsOf D) :=
+  rlist_of_getD D.N D.K (f := f) (l := l) hl h
 
 /-! ### What the deterministic part keeps -/
 
@@ -151,9 +145,9 @@ theorem selMid_ok' : SelMid' := by
       (hu x hx).trans (sampP_other _ _ _ _ _ _ _ _ _ hx)
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
     · rw [show "r.mpk2" = SB.mpk2.name from rfl, hrep' .mpk2]
-      exact rlist_of_getD C.D (by rw [length_mpkList, nMPK_eq]; rfl) hm
+      exact rlist_coefsOf C.D (by rw [length_mpkList, nMPK_eq]; rfl) hm
     · rw [show "r.ct2" = SB.ct2.name from rfl, hrep' .ct2]
-      exact rlist_of_getD C.D (by rw [length_ctList, nCT_eq]; rfl) hc
+      exact rlist_coefsOf C.D (by rw [length_ctList, length_Cc]; rfl) hc
     · rw [show "r.Z2" = SB.Z2.name from rfl, hrep' .Z2]
       have hk : σ' .Z2 = (selSt C F0 cs).2 .Z2 :=
         det_keep hdf .Z2 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
@@ -161,12 +155,12 @@ theorem selMid_ok' : SelMid' := by
       rw [hk, selSt_Z2]
       have hlenZ : cs.length = offZ C.D C.κ (floodBits C.S C.κ) + nP C.D C.κ * C.D.mb := by
         rw [hcs, selN, sm_length_prL]
-      refine rlist_of_getD C.D ?_ fun i hi => ?_
+      refine rlist_coefsOf C.D ?_ fun i hi => ?_
       · rw [List.length_map, List.length_take, List.length_drop, sm_length_prL]
         show min _ _ = nP C.D C.κ * C.D.mb
         omega
       · change i < nP C.D C.κ * C.D.mb at hi
-        rw [upd0 hi, bitR_eq, ← offZ_eq, sm_length_prL]
+        rw [upd_all _ _ _ hi, bitR_eq, ← offZ_eq, sm_length_prL]
         exact (getD_map_take _ _ hi (by rw [List.length_drop]; omega)).symm
     · intro b _ hb
       by_cases hx : ∃ x : SB, x.name = b

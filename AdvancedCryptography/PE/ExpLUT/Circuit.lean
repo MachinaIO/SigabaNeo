@@ -5,15 +5,15 @@ import SigabaNeoDSL.Syntax.Circuit
 # The ExpLUT implementation circuit
 
 Predicate encryption from lookup tables over exponents (ePrint 2026/2539 §5.1, the scheme of
-`PE.ExpLUT.Scheme`) for the problem `GrowingBranchingPE`, as an implementation circuit over the Components
-of `PE.ExpLUT.Component`. The algorithms are `setup`, `enc`, `keyGen`, `dec` (the algorithms of
+`PE.ExpLUT.Scheme`) for the problem `GrowingBranchingPE`, as an implementation circuit using the shared word and ring
+operations and `TableParse` from `PE.ExpLUT.Component`. The algorithms are `setup`, `enc`, `keyGen`, `dec` (the algorithms of
 `PredicateEncryption`) and `Sim`, the attribute-hiding simulator, which outputs a uniform
 ciphertext (`ctU`) whatever its input.
 
 **Sizes.** Exactly the dimensions of `PE.ExpLUT.Dims` at the width `S` and the index `κ`
 (`Arch.envD_*` in `PE.ExpLUT.Spec`): `b = ⌈log₂ 256 S⌉`, `W = 2^b`, `u = (b + 16)(κ + 1)`,
 `N = 2^e` with `e = b + 1 + 4⌈log₂ (κ + 1)⌉`, `K = 1024 u²` (`q = 2^K − 1`), `m̄ = 3 N K + 408 u`,
-the flooding width `2^fl`, `fl = 16 u`, and the key boxes `shB = 128 u²`, `bxB = 256 u²`. The named
+the flooding width `2^fl`, `fl = 16 u`, and the Gaussian precision `14 u`. The named
 size `S` is the problem's width: `explutCircuit S` replaces the placeholder `S := 1` of the syntax
 by the constant `S`, and every other size refers to it by name. The circuit has no `parallel` node,
 so its validity never needs the value of `S` (`explut_valid`).
@@ -33,10 +33,10 @@ big-endian, in the orders of `PE.ExpLUT.Words`:
   (`m̄` short coordinates, then the `K` gadget coordinates), then `η_{i,k}` for `i < W`, `k < 2b`
   (`2K` each), then the last `2K` columns.
 
-**Key generation** reads `msk` and the predicate, evaluates `A_F = EvalPK(F, mpk)` and draws one
-try of box rejection (`keyLaw` of `PE.ExpLUT.KeyGen` with the real trapdoor): a proposal `p` from
-the big box, `z = G⁻¹(d₁ δ₁ − M_F (p, 0))`, `x = p − T z`; it returns `(mpk, assemble x z)` if `x`
-is in the small box and `(mpk, 0)` otherwise (the zero key, `keyOfOutput none`). A predicate
+**Key generation** evaluates `A_F = EvalPK(F, mpk)` and draws a Gaussian perturbation `p`
+on every column of the key. It adds the trapdoor image of `G⁻¹(d₁ δ₁ − M_F p)`, including
+the identity block on the gadget coordinates, and encodes the resulting key with `mpk`.
+A predicate
 word that is not the table word of a program (or an index `κ = 0`) gives the empty key: the
 output `encodeTuple [[]]`.
 
@@ -46,6 +46,8 @@ is not a table word) gives the bit `0`.
 -/
 
 namespace AdvancedCryptography.ExpLUT.Arch
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps
 
 open SigabaNeo.Circuit
 
@@ -61,8 +63,6 @@ noncomputable def explutRaw : Implementation := circuit "ExpLUT"
     K := 1024 * u * u
     mb := 3 * (N * K) + 408 * u
     fl := 16 * u
-    shB := 128 * u * u
-    bxB := 256 * u * u
     eta := 16
     C2 := 2 * K
     M4 := 4 * K
@@ -113,7 +113,7 @@ noncomputable def explutRaw : Implementation := circuit "ExpLUT"
     din : Din × 1
     dout : 3 × 1
     xlen klen dlen klo flen : Wl
-    fok tok vok bok zbit mu : 1
+    fok tok vok zbit mu : 1
     wM : Lmsk × 1
     wS : Lsk × 1
     wC : Lct × 1
@@ -210,15 +210,15 @@ noncomputable def explutRaw : Implementation := circuit "ExpLUT"
     g0 ← ScaleG.tm⟨1, N, K⟩(one, e10)
     x1 ← VecMat.tm⟨mb, K, N, K⟩(mpk, tr)
     mpk[mb * N] ← RSub.tm⟨K, N, K⟩(g0, x1)
-    wM ← Unpack.tm⟨P * N, K⟩(mpk)
-    wM[Lmpk] ← Unpack.tm⟨Tn * N, K⟩(tr)
-    sout ← Frame.tm⟨Lmpk⟩(wM)
-    sout[2 * Lmpk + 1] ← Frame.tm⟨Lmsk⟩(wM)
+    wM ← Unpack.payloadTM⟨P * N, K⟩(mpk)
+    wM[Lmpk] ← Unpack.payloadTM⟨Tn * N, K⟩(tr)
+    sout ← Frame.payloadTM⟨Lmpk⟩(wM)
+    sout[2 * Lmpk + 1] ← Frame.payloadTM⟨Lmsk⟩(wM)
   algorithm enc (ein xlen) → (eout)
     wM, flen, fok ← Field.tm⟨Ein, Wl, 4, 1, Lmpk, 1⟩(ein, xlen)
-    mpk ← Pack.tm⟨P * N, K⟩(wM)
+    mpk ← Pack.payloadTM⟨P * N, K⟩(wM)
     wX, flen, fok ← Field.tm⟨Ein, Wl, 4, 2, Lx, 1⟩(ein, xlen)
-    xb ← Pack.tm⟨κ, 8⟩(wX)
+    xb ← Pack.payloadTM⟨κ, 8⟩(wX)
     wU, flen, fok ← Field.tm⟨Ein, Wl, 4, 3, 1, 1⟩(ein, xlen)
     mu ← wU
     one ← MonoMul.tm⟨N, K, 1, 0⟩(zbit)
@@ -278,12 +278,12 @@ noncomputable def explutRaw : Implementation := circuit "ExpLUT"
     r1 ← RAdd.tm⟨1, N, K⟩(r1, ct[ccm * N])
     acc ← EncBit.tm⟨N, K⟩(mu)
     ct[ccm * N] ← RAdd.tm⟨1, N, K⟩(r1, acc)
-    wC ← Unpack.tm⟨Cc * N, K⟩(ct)
-    eout ← Frame.tm⟨Lct⟩(wC)
+    wC ← Unpack.payloadTM⟨Cc * N, K⟩(ct)
+    eout ← Frame.payloadTM⟨Lct⟩(wC)
   algorithm keyGen (kin klen) → (kout klo)
     wM, flen, fok ← Field.tm⟨Kin, Wl, 3, 1, Lmsk, 1⟩(kin, klen)
-    mpk ← Pack.tm⟨P * N, K⟩(wM)
-    tr ← Pack.tm⟨Tn * N, K⟩(wM[Lmpk])
+    mpk ← Pack.payloadTM⟨P * N, K⟩(wM)
+    tr ← Pack.payloadTM⟨Tn * N, K⟩(wM[Lmpk])
     wT, flen, tok ← Field.tm⟨Kin, Wl, 3, 2, Lt, 0⟩(kin, klen)
     vok, tab, mode ← TableParse.tm⟨S, b, κ, Lt, Wl⟩(wT, flen)
     vok ← if fok then vok else fok
@@ -295,12 +295,10 @@ noncomputable def explutRaw : Implementation := circuit "ExpLUT"
     Acur[0 +: M4 * N] ← mpk[oA0 * N +: M4 * N]
     loop i < κ
       StepPK⟨i⟩()
+    key ← SampleGaussian.tm⟨KC, N, K, 14 * u⟩()
     loop i < W
-      key[i * BC * N] ← SampleBox.tm⟨mb, N, K, bxB⟩()
-    key[kE * N] ← SampleBox.tm⟨W * J2 * C2 + C2, N, K, bxB⟩()
-    loop i < W
-      sB ← Aut.tm⟨mb, N, K, W, i, 0⟩(mpk)
-      yk[i * N] ← VecMat.tm⟨mb, 1, N, K⟩(sB, key[i * BC * N])
+      sB ← Aut.tm⟨BC, N, K, W, i, 0⟩(mpk)
+      yk[i * N] ← VecMat.tm⟨BC, 1, N, K⟩(sB, key[i * BC * N])
       loop k < J2
         ck ← Aut.tm⟨C2, N, K, W, i, 0⟩(mpk[(oH + k * M4) * N])
         r1 ← VecMat.tm⟨C2, 1, N, K⟩(ck, key[(kE + (i * J2 + k) * C2) * N])
@@ -321,33 +319,28 @@ noncomputable def explutRaw : Implementation := circuit "ExpLUT"
     tg ← RSub.tm⟨W, N, K⟩(tg, yk)
     zk ← GDec.tm⟨W, N, K⟩(tg)
     loop i < W
-      key[(i * BC + mb) * N +: K * N] ← zk[i * K * N +: K * N]
+      key[(i * BC + mb) * N] ← RAdd.tm⟨K, N, K⟩(key[(i * BC + mb) * N], zk[i * K * N])
       sT ← Aut.tm⟨Tn, N, K, W, i, 0⟩(tr)
       sB ← MatMulT.tm⟨mb, K, 1, N, K⟩(sT, zk[i * K * N])
       key[i * BC * N] ← RAdd.tm⟨mb, N, K⟩(key[i * BC * N], sB)
-    bok ← InBox.tm⟨W * J2 * C2 + C2, N, K, bxB, shB⟩(key[kE * N])
-    loop i < W
-      tok ← InBox.tm⟨mb, N, K, bxB, shB⟩(key[i * BC * N])
-      bok ← if tok then bok else tok
-    key ← Mask.tm⟨KC * N, K⟩(bok, key)
-    wS ← Unpack.tm⟨P * N, K⟩(mpk)
-    wS[Lmpk] ← Unpack.tm⟨KC * N, K⟩(key)
-    kout ← Frame.tm⟨Lsk⟩(wS)
+    wS ← Unpack.payloadTM⟨P * N, K⟩(mpk)
+    wS[Lmpk] ← Unpack.payloadTM⟨KC * N, K⟩(key)
+    kout ← Frame.payloadTM⟨Lsk⟩(wS)
     kout ← Mask.tm⟨2 * Lsk + 1, 1⟩(vok, kout)
-    klo ← Const.tm⟨Wl, 2 * Lsk + 1⟩()
-    flen ← Const.tm⟨Wl, 1⟩()
+    klo ← Const.lowBitsTM⟨Wl, 2 * Lsk + 1⟩()
+    flen ← Const.lowBitsTM⟨Wl, 1⟩()
     klo ← if vok then klo else flen
   algorithm dec (din dlen) → (dout)
     wS, flen, fok ← Field.tm⟨Din, Wl, 4, 1, Lsk, 1⟩(din, dlen)
-    mpk ← Pack.tm⟨P * N, K⟩(wS)
-    key ← Pack.tm⟨KC * N, K⟩(wS[Lmpk])
+    mpk ← Pack.payloadTM⟨P * N, K⟩(wS)
+    key ← Pack.payloadTM⟨KC * N, K⟩(wS[Lmpk])
     wT, flen, tok ← Field.tm⟨Din, Wl, 4, 2, Lt, 0⟩(din, dlen)
     vok, tab, mode ← TableParse.tm⟨S, b, κ, Lt, Wl⟩(wT, flen)
     vok ← if fok then vok else fok
     vok ← if tok then vok else tok
     wC, flen, tok ← Field.tm⟨Din, Wl, 4, 3, Lct, 1⟩(din, dlen)
     vok ← if tok then vok else tok
-    ct ← Pack.tm⟨Cc * N, K⟩(wC)
+    ct ← Pack.payloadTM⟨Cc * N, K⟩(wC)
     one ← MonoMul.tm⟨N, K, 1, 0⟩(zbit)
     e10[0 +: N] ← one[0 +: N]
     e01[N +: N] ← one[0 +: N]
@@ -374,7 +367,7 @@ noncomputable def explutRaw : Implementation := circuit "ExpLUT"
     r1 ← RSub.tm⟨1, N, K⟩(r1, acc)
     mu ← Decode.tm⟨N, K⟩(r1)
     mu ← Mask.tm⟨1, 1⟩(vok, mu)
-    dout ← Frame.tm⟨1⟩(mu)
+    dout ← Frame.payloadTM⟨1⟩(mu)
   algorithm Sim (sin) → (eout)
     ct ← SampleU.tm⟨BC, N, K⟩()
     ct[ch * N] ← SampleU.tm⟨J2 * C2, N, K⟩()
@@ -383,8 +376,8 @@ noncomputable def explutRaw : Implementation := circuit "ExpLUT"
     ct[cc0 * N] ← SampleU.tm⟨C2, N, K⟩()
     ct[cci * N] ← SampleU.tm⟨κ * CD, N, K⟩()
     ct[cca * N] ← SampleU.tm⟨b * CD, N, K⟩()
-    wC ← Unpack.tm⟨Cc * N, K⟩(ct)
-    eout ← Frame.tm⟨Lct⟩(wC)
+    wC ← Unpack.payloadTM⟨Cc * N, K⟩(ct)
+    eout ← Frame.payloadTM⟨Lct⟩(wC)
 
 /-- The circuit at the width `S`: the named size `S` is the constant `S`. -/
 noncomputable def explutCircuit (S : ℕ) : Implementation :=

@@ -1,3 +1,4 @@
+import SigabaNeoStd.Encode.ListBlocks
 import PE.ExpLUT.ReductionKeyState
 
 /-!
@@ -10,6 +11,7 @@ last lookup, whose output is a bit even for a program of width one.
 
 namespace AdvancedCryptography.ExpLUT.Red.Key
 
+open SigabaNeo.Encode
 open AdvancedCryptography.PE.BranchingProgram Arch Dim Oracle
 
 variable {S t : ℕ} (hS : 0 < S) (F : LayeredProgram (Symbol w8) S t)
@@ -62,7 +64,7 @@ theorem head_state_eq :
     unfold bpS at ih ⊢
     rw [bpStates, ih, head_byte hS F x hi', Nat.mod_eq_of_lt hu]
     unfold tabOf
-    rw [getD_flatMap_blocks 0 (2 ^ addr S) _ _ (by simp) i (by simpa using hi') _ hu,
+    rw [getD_flatMap_uniform _ (n := 2 ^ addr S) (by simp) 0 (by simpa using hi') hu,
       List.getElem_range, List.getD_eq_getElem _ _ (by simpa using hu),
       List.getElem_map, List.getElem_range]
     rw [Nat.mod_eq_of_lt (head_entry_lt hS F _ _), Nat.mod_eq_of_lt (head_entry_lt hS F _ _)]

@@ -15,6 +15,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
 
 variable {D : Dims} {κ Sw : ℕ} {xb : ℕ → ℕ} {inst : CircInst (setting D) (Wb D) (Jh D)}
@@ -91,7 +95,7 @@ include hV hA hC hD in
 theorem vm_B0 (col : BCol (Wb D) D.K) :
     σ' .mpk2 (bIdx col) = (viewOf D κ Sw xb inst B2 H2 d2 fl zr).1.B 0 col := by
   have hb := bIdx_lt col
-  simp only [nBC] at hb
+  simp only [BC] at hb
   rw [hD.mfr _ (Or.inl (by lom)), hC.mfr _ (Or.inl (by lom)) (Or.inl (by lom)), hA.m1 _ (by lom),
     hV.iaB]
   cases col <;> rfl
@@ -100,42 +104,42 @@ include hV hA hC hD in
 theorem vm_B1 (col : BCol (Wb D) D.K) :
     σ' .mpk2 (BC D + bIdx col) = (viewOf D κ Sw xb inst B2 H2 d2 fl zr).1.B 1 col := by
   have hb := bIdx_lt col
-  simp only [nBC] at hb
+  simp only [BC] at hb
   rw [hD.mfr _ (Or.inl (by lom)), hC.mfr _ (Or.inl (by lom)) (Or.inl (by lom)), hA.m2 _ (by lom),
     hV.b2]
   cases col <;> rfl
 
 include hV hA hC hD in
 theorem vm_H0 (j : Jh D) (col : Col D.K) :
-    σ' .mpk2 (EncRun.oH D + jIdx j * M4 D + colIdx col) =
+    σ' .mpk2 (Arch.oH D + jIdx j * M4 D + colIdx col) =
       (viewOf D κ Sw xb inst B2 H2 d2 fl zr).1.H j 0 col := by
   have hk := jIdx_lt j
   have hc := Arch.colIdx_lt col
-  simp only [nJ2, nC2] at hk hc
-  have h1 := lt_blk (n := M4 D) (c := colIdx col) hk (by lom)
+  simp only [J2, C2] at hk hc
+  have h1 := mul_add_lt_mul (n := M4 D) (j := colIdx col) hk (by lom)
   rw [hD.mfr _ (Or.inl (by lom)), hC.mfr _ (Or.inl (by lom)) (Or.inl (by lom)),
     hA.m3 _ hk _ hc, hV.iaH]
   rfl
 
 include hV hA hC hD in
 theorem vm_H1 (j : Jh D) (col : Col D.K) :
-    σ' .mpk2 (EncRun.oH D + C2 D + jIdx j * M4 D + colIdx col) =
+    σ' .mpk2 (Arch.oH D + C2 D + jIdx j * M4 D + colIdx col) =
       (viewOf D κ Sw xb inst B2 H2 d2 fl zr).1.H j 1 col := by
   have hk := jIdx_lt j
   have hc := Arch.colIdx_lt col
-  simp only [nJ2, nC2] at hk hc
-  have h1 := lt_blk (n := M4 D) (c := C2 D + colIdx col) hk (by lom)
+  simp only [J2, C2] at hk hc
+  have h1 := mul_add_lt_mul (n := M4 D) (j := C2 D + colIdx col) hk (by lom)
   rw [hD.mfr _ (Or.inl (by lor)), hC.mfr _ (Or.inl (by lor)) (Or.inl (by lor)),
     hA.m4 _ hk _ hc, hV.h2]
   rfl
 
 include hV hA hC hD in
-theorem vm_d0 : σ' .mpk2 (EncRun.od D κ) = (viewOf D κ Sw xb inst B2 H2 d2 fl zr).1.d 0 := by
+theorem vm_d0 : σ' .mpk2 (Arch.od D κ) = (viewOf D κ Sw xb inst B2 H2 d2 fl zr).1.d 0 := by
   rw [hD.mfr _ (Or.inr (by lom)), hC.mfr _ (Or.inr (by lom)) (Or.inr (by lom)), hA.m5, hV.iad]
   rfl
 
 include hV hA hC hD in
-theorem vm_d1 : σ' .mpk2 (EncRun.od D κ + 1) = (viewOf D κ Sw xb inst B2 H2 d2 fl zr).1.d 1 := by
+theorem vm_d1 : σ' .mpk2 (Arch.od D κ + 1) = (viewOf D κ Sw xb inst B2 H2 d2 fl zr).1.d 1 := by
   rw [hD.mfr _ (Or.inr (by lom)), hC.mfr _ (Or.inr (by lom)) (Or.inr (by lom)), hA.m6, hV.d2]
   rfl
 
@@ -161,8 +165,7 @@ include hV hA in
 theorem vm_aV (t : Pos κ) (col : Col D.K) :
     aV D Sw (xb t) t σA (colIdx col) = (viewOf D κ Sw xb inst B2 H2 d2 fl zr).1.a t col := by
   have hc := Arch.colIdx_lt col
-  simp only [nC2] at hc
-  have h1 := lt_blk (n := C2 D) (c := colIdx col) t.isLt hc
+  have h1 := mul_add_lt_mul (n := C2 D) (j := colIdx col) t.isLt hc
   unfold aV
   rw [vm_hs0 hV hA (by lom) (.inl (t, col)) (idxOf_ein D κ t col), sgF_eq, scaleGF_col,
     eG0 (vm_e10 hV hA)]
@@ -170,28 +173,25 @@ theorem vm_aV (t : Pos κ) (col : Col D.K) :
 
 include hV hA hC hD in
 theorem vm_a (t : Pos κ) (col : Col D.K) :
-    σ' .mpk2 (EncRun.oa D + t * C2 D + colIdx col) =
+    σ' .mpk2 (Arch.oa D + t * C2 D + colIdx col) =
       (viewOf D κ Sw xb inst B2 H2 d2 fl zr).1.a t col := by
   have hc := Arch.colIdx_lt col
-  simp only [nC2] at hc
-  have h1 := lt_blk (n := C2 D) (c := colIdx col) t.isLt hc
+  have h1 := mul_add_lt_mul (n := C2 D) (j := colIdx col) t.isLt hc
   rw [hD.mfr _ (Or.inl (by lom)), hC.ma _ t.isLt _ hc, vm_aV hV hA]
 
 include hV hA hC hD in
 theorem vm_A00 (col : Col D.K) :
-    σ' .mpk2 (EncRun.oA0 D κ + colIdx col) = (viewOf D κ Sw xb inst B2 H2 d2 fl zr).1.A0 0 col := by
+    σ' .mpk2 (Arch.oA0 D κ + colIdx col) = (viewOf D κ Sw xb inst B2 H2 d2 fl zr).1.A0 0 col := by
   have hc := Arch.colIdx_lt col
-  simp only [nC2] at hc
   rw [hD.mfr _ (Or.inl (by lom)), hC.mfr _ (Or.inr (by lom)) (Or.inl (by lom)), hA.m7 _ hc,
     ← idxOf_r0 D κ col, hs_view0 hV, hV.g0]
   rfl
 
 include hV hA hC hD in
 theorem vm_A01 (col : Col D.K) :
-    σ' .mpk2 (EncRun.oA0 D κ + C2 D + colIdx col) =
+    σ' .mpk2 (Arch.oA0 D κ + C2 D + colIdx col) =
       (viewOf D κ Sw xb inst B2 H2 d2 fl zr).1.A0 1 col := by
   have hc := Arch.colIdx_lt col
-  simp only [nC2] at hc
   rw [hD.mfr _ (Or.inl (by lom)), hC.mfr _ (Or.inr (by lom)) (Or.inl (by lom)), hA.m8 _ hc,
     ← idxOf_r0 D κ col, hs_view1 hV, hV.g1]
   rfl
@@ -201,8 +201,7 @@ theorem vm_cV (t : Pos κ) (col : Col D.K) :
     cV D Sw (xb t) t σA (colIdx col) =
       cb2 Sw (redPub inst B2 H2 d2) (fun t : Pos κ => xb t) zr (redCore inst B2 H2 d2) fl t col := by
   have hc := Arch.colIdx_lt col
-  simp only [nC2] at hc
-  have h1 := lt_blk (n := C2 D) (c := colIdx col) t.isLt hc
+  have h1 := mul_add_lt_mul (n := C2 D) (j := colIdx col) t.isLt hc
   unfold cV
   have hb : σA .hbz (t * C2 D + colIdx col) =
       ∑ w : Wb D, (inst.vB (.inl w) + B2 (.inl w)) * bitVal (zr (.inl (t, col)) w) := by
@@ -227,7 +226,6 @@ theorem vm_CmV (t : Pos κ) (a : Fin 2) (j : Col D.K) :
       cinMat ((viewOf D κ Sw xb inst B2 H2 d2 fl zr).1.a t)
         (cb2 Sw (redPub inst B2 H2 d2) (fun t : Pos κ => xb t) zr (redCore inst B2 H2 d2) fl t) a j := by
   have hj := Arch.colIdx_lt j
-  simp only [nC2] at hj
   unfold CmV
   rcases a with ⟨_ | _ | _, ha⟩
   · rw [show ((⟨0, ha⟩ : Fin 2) : ℕ) * C2 D + colIdx j = colIdx j by simp, if_pos hj,
@@ -238,11 +236,11 @@ theorem vm_CmV (t : Pos κ) (a : Fin 2) (j : Col D.K) :
 
 include hV hA hAf hC hD in
 theorem vm_Ain0 (t : Pos κ) (j ri c : Col D.K) :
-    σ' .mpk2 (EncRun.oAin D κ + t * AD D + cdIdx j ri c) =
+    σ' .mpk2 (Arch.oAin D κ + t * AD D + cdIdx j ri c) =
       (viewOf D κ Sw xb inst B2 H2 d2 fl zr).1.Ain t (ri.1, j, ri.2) 0 c := by
-  have hq := cdIdx_lt' D j ri c
-  have h1 := lt_blk (n := AD D) (c := cdIdx j ri c) t.isLt (by lor)
-  have h2 := lt_blk (n := CD D) (c := cdIdx j ri c) t.isLt hq
+  have hq := cdIdx_lt j ri c
+  have h1 := mul_add_lt_mul (n := AD D) (j := cdIdx j ri c) t.isLt (by lor)
+  have h2 := mul_add_lt_mul (n := CD D) (j := cdIdx j ri c) t.isLt hq
   rw [hD.mfr _ (Or.inl (by lom)), hC.mi0 _ t.isLt _ hq,
     vm_hs0 hV hA (by lom) _ (idxOf_in D κ t j ri c), sgF_eq]
   unfold VAV
@@ -251,11 +249,11 @@ theorem vm_Ain0 (t : Pos κ) (j ri c : Col D.K) :
 
 include hV hA hAf hC hD in
 theorem vm_Ain1 (t : Pos κ) (j ri c : Col D.K) :
-    σ' .mpk2 (EncRun.oAin D κ + t * AD D + CD D + cdIdx j ri c) =
+    σ' .mpk2 (Arch.oAin D κ + t * AD D + CD D + cdIdx j ri c) =
       (viewOf D κ Sw xb inst B2 H2 d2 fl zr).1.Ain t (ri.1, j, ri.2) 1 c := by
-  have hq := cdIdx_lt' D j ri c
-  have h1 := lt_blk (n := AD D) (c := CD D + cdIdx j ri c) t.isLt (by lor)
-  have h2 := lt_blk (n := CD D) (c := cdIdx j ri c) t.isLt hq
+  have hq := cdIdx_lt j ri c
+  have h1 := mul_add_lt_mul (n := AD D) (j := CD D + cdIdx j ri c) t.isLt (by lor)
+  have h2 := mul_add_lt_mul (n := CD D) (j := cdIdx j ri c) t.isLt hq
   rw [hD.mfr _ (Or.inl (by lor)), hC.mi1 _ t.isLt _ hq,
     vm_hs1 hV hA (by lom) _ (idxOf_in D κ t j ri c), sgF_eq]
   unfold VAV
@@ -264,30 +262,30 @@ theorem vm_Ain1 (t : Pos κ) (j ri c : Col D.K) :
 
 include hV hA hC in
 theorem vm_Ha (j : Jh D) (col : Col D.K) :
-    σC .mpk2 (EncRun.oH D + jIdx j * M4 D + colIdx col) = inst.aH j col := by
+    σC .mpk2 (Arch.oH D + jIdx j * M4 D + colIdx col) = inst.aH j col := by
   have hk := jIdx_lt j
   have hc := Arch.colIdx_lt col
-  simp only [nJ2, nC2] at hk hc
-  have h1 := lt_blk (n := M4 D) (c := colIdx col) hk (by lom)
+  simp only [J2, C2] at hk hc
+  have h1 := mul_add_lt_mul (n := M4 D) (j := colIdx col) hk (by lom)
   rw [hC.mfr _ (Or.inl (by lom)) (Or.inl (by lom)), hA.m3 _ hk _ hc, hV.iaH]
 
 include hV hA hC in
 theorem vm_Hb (j : Jh D) (col : Col D.K) :
-    σC .mpk2 (EncRun.oH D + C2 D + jIdx j * M4 D + colIdx col) = H2 j col := by
+    σC .mpk2 (Arch.oH D + C2 D + jIdx j * M4 D + colIdx col) = H2 j col := by
   have hk := jIdx_lt j
   have hc := Arch.colIdx_lt col
-  simp only [nJ2, nC2] at hk hc
-  have h1 := lt_blk (n := M4 D) (c := C2 D + colIdx col) hk (by lom)
+  simp only [J2, C2] at hk hc
+  have h1 := mul_add_lt_mul (n := M4 D) (j := C2 D + colIdx col) hk (by lom)
   rw [hC.mfr _ (Or.inl (by lor)) (Or.inl (by lor)), hA.m4 _ hk _ hc, hV.h2]
 
 include hV hA hC in
 theorem vm_h (j : Jh D) (col : Col D.K) :
-    σC .ct2 (EncRun.ch D + jIdx j * C2 D + colIdx col) =
+    σC .ct2 (Arch.ch D + jIdx j * C2 D + colIdx col) =
       inst.vH j col - (setting D).G 1 col + H2 j col := by
   have hk := jIdx_lt j
   have hc := Arch.colIdx_lt col
-  simp only [nJ2, nC2] at hk hc
-  have h1 := lt_blk (n := C2 D) (c := colIdx col) hk hc
+  simp only [J2, C2] at hk hc
+  have h1 := mul_add_lt_mul (n := C2 D) (j := colIdx col) hk hc
   rw [hC.cfr _ (Or.inl (by lom)) (Or.inl (by lom)), hA.c2 _ hk _ hc, hV.ivH, hV.g1, hV.h2]
 
 include hV hA hC in
@@ -295,9 +293,8 @@ theorem vm_GcV (t : Fin D.b) (a : Fin 2) (j : Col D.K) :
     GcV D t σC (a * C2 D + colIdx j) =
       autGC (helperMap D) (redPub inst B2 H2 d2).H (redCore inst B2 H2 d2).2.1 t a j := by
   have hj := Arch.colIdx_lt j
-  simp only [nC2] at hj
   unfold GcV
-  have e1 : ∀ r, oD1 D t + r = EncRun.oH D + jIdx ((t, 1) : Jh D) * M4 D + r := fun r => by
+  have e1 : ∀ r, oD1 D t + r = Arch.oH D + jIdx ((t, 1) : Jh D) * M4 D + r := fun r => by
     simp only [oD1, jIdx, Fin.val_one]; ring
   rcases a with ⟨_ | _ | _, ha⟩
   · rw [show ((⟨0, ha⟩ : Fin 2) : ℕ) * C2 D + colIdx j = colIdx j by simp, if_pos hj, e1,
@@ -309,10 +306,10 @@ theorem vm_GcV (t : Fin D.b) (a : Fin 2) (j : Col D.K) :
     · exact (sub_zero _).symm
   · rw [show ((⟨1, ha⟩ : Fin 2) : ℕ) * C2 D + colIdx j = C2 D + colIdx j by simp,
       if_neg (by omega), Nat.add_sub_cancel_left, e1,
-      show EncRun.oH D + jIdx ((t, 1) : Jh D) * M4 D + (C2 D + colIdx j) =
-        EncRun.oH D + C2 D + jIdx ((t, 1) : Jh D) * M4 D + colIdx j by ring,
+      show Arch.oH D + jIdx ((t, 1) : Jh D) * M4 D + (C2 D + colIdx j) =
+        Arch.oH D + C2 D + jIdx ((t, 1) : Jh D) * M4 D + colIdx j by ring,
       vm_Hb hV hA hC,
-      show oD2 D t + colIdx j = EncRun.ch D + jIdx ((t, 1) : Jh D) * C2 D + colIdx j by
+      show oD2 D t + colIdx j = Arch.ch D + jIdx ((t, 1) : Jh D) * C2 D + colIdx j by
         simp only [oD2, jIdx, Fin.val_one]; ring,
       vm_h hV hA hC, sgA_eq, sgA_eq]
     show _ = (setting D).E.σ ((setting D).kf t) (H2 (t, 1) j) -
@@ -326,10 +323,10 @@ theorem vm_GcV (t : Fin D.b) (a : Fin 2) (j : Col D.K) :
 
 include hV hA hAf hC hD in
 theorem vm_Aaut0 (t : Fin D.b) (j ri c : Col D.K) :
-    σ' .mpk2 (EncRun.oAaut D κ + t * AD D + cdIdx j ri c) =
+    σ' .mpk2 (Arch.oAaut D κ + t * AD D + cdIdx j ri c) =
       (viewOf D κ Sw xb inst B2 H2 d2 fl zr).1.Aaut t (ri.1, j, ri.2) 0 c := by
-  have hq := cdIdx_lt' D j ri c
-  have h2 := lt_blk (n := CD D) (c := cdIdx j ri c) t.isLt hq
+  have hq := cdIdx_lt j ri c
+  have h2 := mul_add_lt_mul (n := CD D) (j := cdIdx j ri c) t.isLt hq
   rw [hD.m0 _ t.isLt _ hq, hC.keep .hs0 rfl, hC.keep .e10 rfl,
     vm_hs0 hV hA (by lom) _ (idxOf_aut D κ t j ri c), sgF_eq, sgA_eq]
   unfold VDV
@@ -338,10 +335,10 @@ theorem vm_Aaut0 (t : Fin D.b) (j ri c : Col D.K) :
 
 include hV hA hAf hC hD in
 theorem vm_Aaut1 (t : Fin D.b) (j ri c : Col D.K) :
-    σ' .mpk2 (EncRun.oAaut D κ + t * AD D + CD D + cdIdx j ri c) =
+    σ' .mpk2 (Arch.oAaut D κ + t * AD D + CD D + cdIdx j ri c) =
       (viewOf D κ Sw xb inst B2 H2 d2 fl zr).1.Aaut t (ri.1, j, ri.2) 1 c := by
-  have hq := cdIdx_lt' D j ri c
-  have h2 := lt_blk (n := CD D) (c := cdIdx j ri c) t.isLt hq
+  have hq := cdIdx_lt j ri c
+  have h2 := mul_add_lt_mul (n := CD D) (j := cdIdx j ri c) t.isLt hq
   rw [hD.m1 _ t.isLt _ hq, hC.keep .hs1 rfl, hC.keep .e01 rfl,
     vm_hs1 hV hA (by lom) _ (idxOf_aut D κ t j ri c), sgF_eq, sgA_eq]
   unfold VDV
@@ -365,66 +362,64 @@ theorem view_mpk {D : Dims} {κ Sw : ℕ} {xb : ℕ → ℕ} {inst : CircInst (s
   by_cases h1 : i < BC D
   · obtain ⟨col, rfl⟩ := exists_bIdx D h1
     rw [vm_B0 hV hA hC hD, ← getD_mpkList_B m 0 col]; congr 1; simp
-  by_cases h2 : i < EncRun.oH D
+  by_cases h2 : i < Arch.oH D
   · obtain ⟨col, hcol⟩ := exists_bIdx D (show i - BC D < BC D by lom)
     rw [show i = BC D + bIdx col by lom, vm_B1 hV hA hC hD, ← getD_mpkList_B m 1 col]
-    congr 1; simp [nBC, BC]
-  by_cases h3 : i < EncRun.oa D
-  · obtain ⟨k, hk, q, hq, hi'⟩ := exists_blk (show i - EncRun.oH D < J2 D * M4 D by lom)
+    congr 1; simp [BC]
+  by_cases h3 : i < Arch.oa D
+  · obtain ⟨k, hk, q, hq, hi'⟩ := exists_blk (show i - Arch.oH D < J2 D * M4 D by lom)
     obtain ⟨t, ht, n, hn, rfl⟩ := exists_blk (show k < D.b * 2 by simp only [J2] at hk; lom)
     obtain ⟨a, ha, c, hc, rfl⟩ := exists_blk (show q < 2 * C2 D by lom)
     obtain ⟨col, rfl⟩ := exists_colIdx D hc
     have hj : jIdx ((⟨t, ht⟩, ⟨n, hn⟩) : Jh D) = t * 2 + n := rfl
     rcases (show a = 0 ∨ a = 1 by omega) with rfl | rfl
-    · rw [show i = EncRun.oH D + jIdx ((⟨t, ht⟩, ⟨n, hn⟩) : Jh D) * M4 D + colIdx col by
+    · rw [show i = Arch.oH D + jIdx ((⟨t, ht⟩, ⟨n, hn⟩) : Jh D) * M4 D + colIdx col by
           rw [hj]; lor, vm_H0 hV hA hC hD, ← getD_mpkList_H m _ 0 col]
       congr 1; posr
-    · rw [show i = EncRun.oH D + C2 D + jIdx ((⟨t, ht⟩, ⟨n, hn⟩) : Jh D) * M4 D + colIdx col by
+    · rw [show i = Arch.oH D + C2 D + jIdx ((⟨t, ht⟩, ⟨n, hn⟩) : Jh D) * M4 D + colIdx col by
           rw [hj]; lor, vm_H1 hV hA hC hD, ← getD_mpkList_H m _ 1 col]
       congr 1; posr
-  by_cases h4 : i < EncRun.oA0 D κ
-  · obtain ⟨t, ht, c, hc, hi'⟩ := exists_blk (show i - EncRun.oa D < κ * C2 D by lom)
+  by_cases h4 : i < Arch.oA0 D κ
+  · obtain ⟨t, ht, c, hc, hi'⟩ := exists_blk (show i - Arch.oa D < κ * C2 D by lom)
     obtain ⟨col, rfl⟩ := exists_colIdx D hc
-    rw [show i = EncRun.oa D + ((⟨t, ht⟩ : Pos κ) : ℕ) * C2 D + colIdx col by simp only; lom,
+    rw [show i = Arch.oa D + ((⟨t, ht⟩ : Pos κ) : ℕ) * C2 D + colIdx col by simp only; lom,
       vm_a hV hA hC hD, ← getD_mpkList_a m _ col]
-    congr 1
-  by_cases h5 : i < EncRun.oAin D κ
-  · obtain ⟨a, ha, c, hc, hi'⟩ := exists_blk (show i - EncRun.oA0 D κ < 2 * C2 D by lom)
+  by_cases h5 : i < Arch.oAin D κ
+  · obtain ⟨a, ha, c, hc, hi'⟩ := exists_blk (show i - Arch.oA0 D κ < 2 * C2 D by lom)
     obtain ⟨col, rfl⟩ := exists_colIdx D hc
     rcases (show a = 0 ∨ a = 1 by omega) with rfl | rfl
-    · rw [show i = EncRun.oA0 D κ + colIdx col by lom, vm_A00 hV hA hC hD,
+    · rw [show i = Arch.oA0 D κ + colIdx col by lom, vm_A00 hV hA hC hD,
         ← getD_mpkList_A0 m 0 col]
       congr 1; posr
-    · rw [show i = EncRun.oA0 D κ + C2 D + colIdx col by lom, vm_A01 hV hA hC hD,
+    · rw [show i = Arch.oA0 D κ + C2 D + colIdx col by lom, vm_A01 hV hA hC hD,
         ← getD_mpkList_A0 m 1 col]
       congr 1; posr
-  by_cases h6 : i < EncRun.oAaut D κ
-  · obtain ⟨t, ht, q, hq, hi'⟩ := exists_blk (show i - EncRun.oAin D κ < κ * AD D by lom)
+  by_cases h6 : i < Arch.oAaut D κ
+  · obtain ⟨t, ht, q, hq, hi'⟩ := exists_blk (show i - Arch.oAin D κ < κ * AD D by lom)
     obtain ⟨a, ha, q', hq', rfl⟩ := exists_blk (show q < 2 * CD D by lor)
     obtain ⟨j, ri, col, rfl⟩ := exists_cdIdx D hq'
     rcases (show a = 0 ∨ a = 1 by omega) with rfl | rfl
-    · rw [show i = EncRun.oAin D κ + ((⟨t, ht⟩ : Pos κ) : ℕ) * AD D + cdIdx j ri col by
+    · rw [show i = Arch.oAin D κ + ((⟨t, ht⟩ : Pos κ) : ℕ) * AD D + cdIdx j ri col by
           simp only; lor, vm_Ain0 hV hA hAf hC hD, ← getD_mpkList_Ain m _ 0 j ri col]
       congr 1; posr
-    · rw [show i = EncRun.oAin D κ + ((⟨t, ht⟩ : Pos κ) : ℕ) * AD D + CD D + cdIdx j ri col by
+    · rw [show i = Arch.oAin D κ + ((⟨t, ht⟩ : Pos κ) : ℕ) * AD D + CD D + cdIdx j ri col by
           simp only; lor, vm_Ain1 hV hA hAf hC hD, ← getD_mpkList_Ain m _ 1 j ri col]
       congr 1; posr
-  by_cases h7 : i < EncRun.od D κ
-  · obtain ⟨t, ht, q, hq, hi'⟩ := exists_blk (show i - EncRun.oAaut D κ < D.b * AD D by lom)
+  by_cases h7 : i < Arch.od D κ
+  · obtain ⟨t, ht, q, hq, hi'⟩ := exists_blk (show i - Arch.oAaut D κ < D.b * AD D by lom)
     obtain ⟨a, ha, q', hq', rfl⟩ := exists_blk (show q < 2 * CD D by lor)
     obtain ⟨j, ri, col, rfl⟩ := exists_cdIdx D hq'
     rcases (show a = 0 ∨ a = 1 by omega) with rfl | rfl
-    · rw [show i = EncRun.oAaut D κ + ((⟨t, ht⟩ : Fin D.b) : ℕ) * AD D + cdIdx j ri col by
+    · rw [show i = Arch.oAaut D κ + ((⟨t, ht⟩ : Fin D.b) : ℕ) * AD D + cdIdx j ri col by
           simp only; lor, vm_Aaut0 hV hA hAf hC hD, ← getD_mpkList_Aaut m _ 0 j ri col]
       congr 1; posr
-    · rw [show i = EncRun.oAaut D κ + ((⟨t, ht⟩ : Fin D.b) : ℕ) * AD D + CD D + cdIdx j ri col by
+    · rw [show i = Arch.oAaut D κ + ((⟨t, ht⟩ : Fin D.b) : ℕ) * AD D + CD D + cdIdx j ri col by
           simp only; lor, vm_Aaut1 hV hA hAf hC hD, ← getD_mpkList_Aaut m _ 1 j ri col]
       congr 1; posr
-  by_cases h8 : i = EncRun.od D κ
+  by_cases h8 : i = Arch.od D κ
   · subst h8
-    rw [vm_d0 hV hA hC hD, ← getD_mpkList_d0 m]; congr 1; posr
-  · rw [show i = EncRun.od D κ + 1 by lor, vm_d1 hV hA hC hD, ← getD_mpkList_d1 m]
-    congr 1; posr
+    rw [vm_d0 hV hA hC hD, ← getD_mpkList_d0 m]
+  · rw [show i = Arch.od D κ + 1 by lor, vm_d1 hV hA hC hD, ← getD_mpkList_d1 m]
 
 end AdvancedCryptography.ExpLUT.Red.Oracle
 

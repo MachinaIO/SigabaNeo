@@ -14,6 +14,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Sim
 
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
@@ -70,7 +74,7 @@ private theorem lutA (hj : env "j" = j) (hb : j < 2 ^ C.D.b)
     (ox := j * M4 C.D) (oo := 0) (by intro; rfl)
     (by intro; simp only [block, addr, Index.eval, Size.eval, z, oe_N, oe_M4, hj,
       List.map_nil, List.sum_nil, add_zero])
-    (by rw [double_C2]; exact le_blk hb) le_rfl (by intro; simIx)
+    (by rw [double_C2]; exact mul_add_le_mul hb) le_rfl (by intro; simIx)
     (by rw [zero_add, double_C2]; exact le_rfl)) ?_
   refine Seq.step (stepAccum (x := .Acur) (y := .tA) (n := M4 C.D) (ox := 0) (oy := 0)
     (by intro; simIx) (by intro; simIx) (by rw [zero_add]; exact le_rfl)
@@ -89,7 +93,7 @@ private theorem lutR (hj : env "j" = j) (hb : j < 2 ^ C.D.b)
     (ox := j * nR C.D) (oo := 0) (by intro; simIx)
     (by intro; simp only [block, addr, Index.eval, Size.eval, z, oe_N, oe_nR, hj,
       List.map_nil, List.sum_nil, add_zero])
-    (le_blk hb) le_rfl (by intro; simIx) (by rw [zero_add]; exact le_rfl)) ?_
+    (mul_add_le_mul hb) le_rfl (by intro; simIx) (by rw [zero_add]; exact le_rfl)) ?_
   refine Seq.step (stepAccum (x := .R) (y := .tR) (n := nR C.D) (ox := 0) (oy := 0)
     (by intro; simIx) (by intro; simIx) (by rw [zero_add]; exact le_rfl)
     (by intro; simIx) (by rw [zero_add]; exact le_rfl)) (Seq.nil ?_)
@@ -151,11 +155,11 @@ private theorem lutReset (hz : F₀ "r.zbit" = [0])
   refine ⟨(Frame.refl.put (by decide)).put (by decide), ?_, ?_⟩
   · rw [write_ne (by decide), write_eq]
     intro a c
-    have h := matrix_offset_lt (D := C.D) a c
-    exact (upd_mid h).trans (hzr _ (by rw [zero_add]; exact h.trans_le hl))
+    have h := matEntry_lt (D := C.D) a c
+    exact (upd_in _ _ h).trans (hzr _ (by rw [zero_add]; exact h.trans_le hl))
   · rw [write_eq]
     intro l c
-    exact upd_mid (lt_blk (lIdx_lt l) (cIdx_lt c))
+    exact upd_in _ _ (mul_add_lt_mul (lIdx_lt l) (colIdx_lt c))
 
 /-- The two products accumulate over the same range and use the same coefficient tape. -/
 theorem seqLut : LutRun := by

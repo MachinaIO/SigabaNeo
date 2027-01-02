@@ -50,7 +50,7 @@ def dimensions {α : Type} [Add α] [Mul α] [∀ n : ℕ, OfNat α n]
   | "K" => k
   | "mb" => mb
   | "fl" => 16 * u
-  | "bxB" => 256 * u * u
+  | "u" => u
   | "C2" => c
   | "M4" => m
   | "G4" => 4 * k * k

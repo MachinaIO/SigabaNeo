@@ -26,6 +26,8 @@ time depends only on `n` and `w`: `Θ((n w + n + 1) S)` steps for
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
+open SigabaNeo.Circuit.PowerOfTwo
+
 open SigabaNeo.Circuit.Ops
 
 open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines

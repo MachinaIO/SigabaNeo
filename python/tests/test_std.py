@@ -1,5 +1,6 @@
 """Exercise the source layout check without a Lean build."""
 
+import re
 import subprocess
 import sys
 import tempfile
@@ -8,7 +9,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python"))
-from check_layout import check  # noqa: E402
+from check_layout import EXTRA, check  # noqa: E402
+from sigaba_release import strip_comments  # noqa: E402
 
 
 class StandardLibrary(unittest.TestCase):
@@ -21,6 +23,45 @@ class StandardLibrary(unittest.TestCase):
                 path.write_text(source)
                 files[name] = path
             return "\n".join(check(files))
+
+    def test_cuda_local_includes(self):
+        """Check CUDA source dependencies even on runners without nvcc."""
+        gpu = ROOT / "SigabaNeoStd/Lattices/GPU"
+        for src in gpu.rglob("*.cu*"):
+            if src.suffix not in (".cu", ".cuh"):
+                continue
+            for header in re.findall(r'^\s*#\s*include\s*"([^"]+)"', src.read_text(), re.M):
+                self.assertTrue((src.parent / header).is_file(), f"{src}: missing {header}")
+
+    def test_gpu_circuits_do_not_enumerate_inputs(self):
+        """Catch full-domain builders early, even in code used only for proofs."""
+        std = ROOT / "SigabaNeoStd"
+        paths = [std / "GPU/Family.lean", std / "Circuit/IntegerWire.lean",
+                 std / "Circuit/FixedCount.lean", ROOT / "AdvancedCryptography/PE/ExpLUT/GPU.lean"]
+        for directory in ("Circuit/Unsigned", "Circuit/Staged", "GPU/Staged",
+                          "Lattices/GPU/Runtime", "Lattices/GPU/Trapdoor/Circuit"):
+            paths.extend((std / directory).rglob("*.lean"))
+        # The private selector in Lookup is bounded by the public data bus.
+        # Proofs may quantify over Fin (2^n) without generating any gates.
+        enumeration = re.compile(
+            r"\b(?:List|Array|Finset)\.range\s*\(\s*2\s*\^|"
+            r"\b(?:Finset\.univ\.(?:sup|max')|(?:List|Array)\.ofFn)\s*\(?\s*"
+            r"fun\s+\w+\s*:\s*(?:Fin\s*\(\s*2\s*\^|BitVec\b)|"
+            r"\bBitVec\s+\w+\s*→\s*(?:\w+\.)*Word\b"
+        )
+        for path in paths:
+            code = strip_comments(path.read_text(encoding="utf8"))
+            if path != std / "Circuit/Unsigned/Lookup.lean":
+                if re.search(r"\bmuxTree\b", code):
+                    self.fail(f"{path}: use a selector bounded by the public array size")
+            declarations = list(EXTRA.finditer(code))
+            for i, decl in enumerate(declarations):
+                if decl[1] not in ("def", "abbrev"):
+                    continue
+                end = declarations[i + 1].start() if i + 1 < len(declarations) else len(code)
+                match = enumeration.search(code, decl.start(), end)
+                if match:
+                    self.fail(f"{path}: review input enumeration in {match[0]!r}")
 
     def test_declarations(self):
         for kind in ("primitive", "assumption", "oracle", "problem", "submission"):

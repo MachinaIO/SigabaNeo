@@ -1,3 +1,4 @@
+import CslibFrontier.Foundations.Data.Nat.BinarySize
 import PE.ExpLUT.Impl.TablePreTime
 
 /-!
@@ -10,7 +11,7 @@ long words: its time is `Θ(Rm 0 b T · Bm 0 b T M Wl)` (`time_degS0_le`, `time_
 namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
-open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
+open SigabaNeo.ComponentMachines.Words SigabaNeo.ComponentMachines.TableLoops
 open scoped Prog
 
 namespace TableTM

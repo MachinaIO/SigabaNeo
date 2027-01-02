@@ -12,6 +12,8 @@ digits `d` (which depend on the other coins only), as in the real `Setup` (`prog
 (`iidFam_bitLaw`).
 -/
 
+open SigabaNeo.Probability
+
 namespace AdvancedCryptography.ExpLUT
 
 open SigabaNeo.Lattices Matrix Cslib.Probability
@@ -115,11 +117,11 @@ theorem progLaw_eq (P : PubData S Wb J) (x : Pos → ℕ) (r : EncCoins S Wb J P
       (PMF.pi fun _ : Pos × Dig S.τ × Col S.τ => PMF.uniformOfFintype (Fin 2 → R)).bind fun hIn =>
       (PMF.pi fun _ : Fin S.b × Dig S.τ × Col S.τ => PMF.uniformOfFintype (Fin 2 → R)).map
         fun hAut => Sum.elim hA (Sum.elim h0 (Sum.elim hIn hAut)) := by
-    rw [pi_sum']
+    rw [pi_sum_eq]
     congr 1; funext hA
-    rw [pi_sum', PMF.map_bind]
+    rw [pi_sum_eq, PMF.map_bind]
     congr 1; funext h0
-    rw [pi_sum', PMF.map_bind, PMF.map_bind]
+    rw [pi_sum_eq, PMF.map_bind, PMF.map_bind]
     congr 1; funext hIn
     rw [PMF.map_comp, PMF.map_comp]
     rfl
@@ -141,7 +143,7 @@ theorem progLaw_eq (P : PubData S Wb J) (x : Pos → ℕ) (r : EncCoins S Wb J P
         (Equiv.curry Pos (Col S.τ) R) ∘ (fun h i => h i 0) := by
       funext hA; rfl
     rw [show (fun hA => K (aOfH w x hA)) = K ∘ aOfH w x from rfl, ← PMF.bind_map, hshift,
-      ← PMF.map_comp, ← PMF.map_comp, hrow, uniform_map_equiv, PMF.bind_map]
+      ← PMF.map_comp, ← PMF.map_comp, hrow, Cslib.Probability.PMF.uniformOfFintype_map_equiv, PMF.bind_map]
     exact uniform_bind_add _ K
   rw [hsplit]
   simp only [Cslib.Probability.PMF.pi_uniformOfFintype, PMF.map_bind, PMF.map_comp,

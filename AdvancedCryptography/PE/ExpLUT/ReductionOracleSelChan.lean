@@ -1,3 +1,4 @@
+import SigabaNeoStd.Encode.ListBlocks
 import PE.ExpLUT.ReductionOracleSelChanLaw
 
 /-!
@@ -18,6 +19,11 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Encode
+open AdvancedCryptography.PE.Game
+
+open SigabaNeo.Circuit.Ops
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch Dim
 open AdvancedCryptography.PE AdvancedCryptography.PE.BranchingProgram
 
@@ -25,7 +31,7 @@ variable (C : Consts) (inst : Bridge.CInst C.D) (il : ℕ) (st : St C.κ) (w : L
 
 theorem length_mpkWord (m : MPKt C.D C.κ) : (mpkWord C.D m).length = C.Lmpk := by
   rw [mpkWord, ringsWord, length_unchunk,
-    length_flatMap_const' _ _ C.D.N (fun _ => length_coefsOf _ _), length_mpkList, Consts.Lmpk,
+    length_flatMap_uniform _ (n := C.D.N) (fun _ => length_coefsOf _ _), length_mpkList, Consts.Lmpk,
     oenv_Lmpk, oenv_RB, oenv_P_eq, oenv_N_eq, oenv_K_eq]
   ring
 
@@ -105,8 +111,8 @@ theorem selFin_kept (G : List Bool → String → List ℕ) (cs : List Bool) (b 
 /-- **The selection channel**: from `SelMid'`, channel `0` does what the experiment's oracle
 does. -/
 theorem chanOK_sel (S : ℕ) (hS : 0 < S)
-    (keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)) (hM : SelMid') :
-    ChanOK S hS keyW 0 := by
+    (keyR : ∀ κ, KeyR S κ hS) (hM : SelMid') :
+    ChanOK S hS keyR 0 := by
   intro C hC A kA a inst il env st s w hκ hW hG _ hw
   subst hC
   have e : chanAlg (0 : Fin 3).val = "sel" := rfl
@@ -123,13 +129,13 @@ theorem chanOK_sel (S : ℕ) (hS : 0 < S)
     have hsv : svOf C st = 0 := by simp [svOf, ha]
     have hgv : goV C.κ w (svOf C st) = 1 := by simp [goV, hsv, okV_eq C w hl]
     set x := attrOfWord C.κ w with hx
-    have horc : oracleR (specC C.S C.κ hS (keyW C.κ) inst) (0, w) st =
+    have horc : oracleR (specK C.S C.κ hS (keyR C.κ) inst) (0, w) st =
         ((BitString.uniformList (selN C.D C.κ (floodBits C.S C.κ))).map fun cs => (x, cs)).map
           fun σ => (mpkWord C.D (view C.S C.κ inst σ).1,
             { st with attr := some x, sec := some σ }) := by
       simp only [oracleR, if_pos (show ((0 : Fin 3), w).1 = selectOp from rfl), ha, hdec,
         if_pos hl]
-      simp only [specC]
+      simp only [specK]
     have h10 : ((1 : ℕ) != 0) = true := rfl
     have hattr : Predicate.attr x = fun t : Pos C.κ => (bytesOf C.κ w).getD t 0 :=
       attr_bytes C.κ w hl
@@ -183,7 +189,7 @@ theorem chanOK_sel (S : ℕ) (hS : 0 < S)
         simp [hl]
       · have : st.attr.isSome = true := Option.isSome_iff_ne_none.mpr ha
         simp [this]
-    have horc : oracleR (specC C.S C.κ hS (keyW C.κ) inst) (0, w) st = PMF.pure ([], st) := by
+    have horc : oracleR (specK C.S C.κ hS (keyR C.κ) inst) (0, w) st = PMF.pure ([], st) := by
       simp only [oracleR, if_pos (show ((0 : Fin 3), w).1 = selectOp from rfl), hdec]
       by_cases ha : st.attr = none
       · have hl : ¬ w.length = 8 * C.κ := fun h => hgo ⟨ha, h⟩

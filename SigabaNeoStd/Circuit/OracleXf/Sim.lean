@@ -1,4 +1,5 @@
 import SigabaNeoStd.Circuit.OracleXf.Expand
+import SigabaNeoStd.Circuit.Run.Handler
 import SigabaNeoStd.Circuit.Hom
 
 /-!
@@ -34,8 +35,8 @@ open SigabaNeo.Circuit Cslib
 /-- The monad of the adversary's run against a stateful oracle with states `St`. -/
 abbrev NA (St : Type) := OptionT (StateT St PMF)
 
-/-- The monad of the host's run. -/
-abbrev NB := OptionT PMF
+export SigabaNeo.Circuit.Run (NB HB HB_coins_zero runB_bind runB_pure runB_failure
+  pmf_bind_congr get_prefixed' readRef_prefixed')
 
 section Monads
 
@@ -74,14 +75,6 @@ noncomputable def ψ : FailHom NB (NA St) where
     show (PMF.pure none).map (·, st) = PMF.pure (none, st)
     simp
 
-theorem runB_bind {α β : Type} (x : NB α) (f : α → NB β) :
-    (x >>= f).run = x.run.bind fun o => match o with
-      | some a => (f a).run
-      | none => PMF.pure none := by
-  simp only [OptionT.run_bind, Option.elimM]
-  show x.run.bind _ = _
-  congr 1; funext o; cases o <;> rfl
-
 theorem runA_bind {α β : Type} (x : NA St α) (f : α → NA St β) (st : St) :
     (x >>= f).run.run st = (x.run.run st).bind fun q => match q.1 with
       | some a => (f a).run.run q.2
@@ -90,21 +83,10 @@ theorem runA_bind {α β : Type} (x : NA St α) (f : α → NA St β) (st : St) 
   show (x.run.run st).bind _ = _
   congr 1; funext q; obtain ⟨o, st'⟩ := q; cases o <;> rfl
 
-theorem runB_pure {α : Type} (a : α) : (pure a : NB α).run = PMF.pure (some a) := rfl
 theorem runA_pure {α : Type} (a : α) (st : St) :
     (pure a : NA St α).run.run st = PMF.pure (some a, st) := rfl
-theorem runB_failure {α : Type} : (failure : NB α).run = PMF.pure none := rfl
 theorem runA_failure {α : Type} (st : St) :
     (failure : NA St α).run.run st = PMF.pure (none, st) := rfl
-
-theorem pmf_bind_congr {α β : Type} (p : PMF α) {f g : α → PMF β}
-    (h : ∀ a ∈ p.support, f a = g a) : p.bind f = p.bind g := by
-  ext x
-  simp only [PMF.bind_apply]
-  refine tsum_congr fun a => ?_
-  by_cases ha : a ∈ p.support
-  · rw [h a ha]
-  · rw [PMF.mem_support_iff, not_not] at ha; simp [ha]
 
 end Monads
 
@@ -211,19 +193,6 @@ theorem Sim.bool {α β α' β' : Type} {enc : St → α → β} {enc' : St → 
 end SimDef
 
 /-! ### Nodes -/
-
-theorem get_prefixed' {m : Type → Type} [Monad m] [Alternative m] {p : String} {sW : Store}
-    (hW : ∀ e ∈ sW, Fresh p e.1) (sA : Store) (b : String) :
-    (Store.get (sW ++ sA.prefixed p) (p ++ b) : m (Array ℕ)) = Store.get sA b := by
-  simp only [Store.get, Store.lookup_append_prefixed hW]
-
-theorem readRef_prefixed' {m : Type → Type} [Monad m] [Alternative m] {p : String} {sW : Store}
-    (hW : ∀ e ∈ sW, Fresh p e.1) (κ : ℕ) (sA : Store) (env : String → ℕ) (r : Ref) (c : ℕ) :
-    (readRef κ (sW ++ sA.prefixed p) env (r.prefixed p) c : m (List ℕ)) = readRef κ sA env r c := by
-  unfold readRef
-  simp only [Ref.prefixed]
-  rw [get_prefixed' hW]
-  rfl
 
 /-- A call uses only the coins of the handler. -/
 theorem run_call_coins {m : Type → Type} [Monad m] [Alternative m] (impl : Implementation)

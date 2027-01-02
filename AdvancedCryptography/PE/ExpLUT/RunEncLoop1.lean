@@ -11,6 +11,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
@@ -113,10 +115,10 @@ theorem ex_halfL1 {k : ℕ} (hk : k < (dims S κ).b) {neg : ℕ} (hneg : neg < 2
     (scaleGF (dims S κ) (oneF (dims S κ)) sw) hrep4
     (by simp [pvOf, Size.eval, hN, hK, hC2]) hK (idx0L1 κ _ _) (by elay) (idx0L1 κ _ _) (by elay)
     (idx0L1 κ _ _) (by elay)
-    (fun r hr => by simp only [Function.update_self]; exact upd_mid hr)
+    (fun r hr => by simp only [Function.update_self]; exact upd_in _ _ hr)
     (fun r hr => by
       rw [Function.update_of_ne (by decide), Function.update_self]
-      exact upd_mid (by simp only [C2] at hr; omega))) fun s5 hrep5 hlk5 => ?_
+      exact upd_in _ _ (by simp only [C2] at hr; omega))) fun s5 hrep5 hlk5 => ?_
   -- RAdd
   refine ex_out (out_RAdd (n := C2 (dims S κ)) (b0 := .x1) (b1 := .ct) (bo := .ct) (o0 := 0)
     (o1 := ch (dims S κ) + (2 * k + neg) * C2 (dims S κ)) (oo := ch (dims S κ) + (2 * k + neg) * C2 (dims S κ)) hH0
@@ -124,7 +126,7 @@ theorem ex_halfL1 {k : ℕ} (hk : k < (dims S κ).b) {neg : ℕ} (hneg : neg < 2
       scaleGF (dims S κ) (oneF (dims S κ)) sw c)
     (fun c => ct (ch (dims S κ) + (2 * k + neg) * C2 (dims S κ) + c)) hrep5
     (by simp [pvOf, Size.eval, hN, hK, hC2]) hK (idx0L1 κ _ _) (by elay) hiC hctb hiC hctb
-    (fun r hr => by simp only [Function.update_self]; exact upd_mid hr)
+    (fun r hr => by simp only [Function.update_self]; exact upd_in _ _ hr)
     (fun r _ => by simp [hct])) fun s6 hrep6 hlk6 => ?_
   refine hcont s6 ⟨_, hrep6, ?_, ?_, ?_, ?_, fun x hx => (hlk6 x hx).trans ((hlk5 x hx).trans
     ((hlk4 x hx).trans ((hlk3 x hx).trans ((hlk2 x hx).trans ((hlk1 x hx).trans (hlk x hx))))))⟩

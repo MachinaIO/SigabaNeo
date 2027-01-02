@@ -45,4 +45,11 @@ def ringEnc (N K : ℕ) : FixedEnc (Negacyclic (ZMod (2 ^ K)) N) (N * K) := by
     Negacyclic.coeffsEquiv.injective
   simpa [Enum.list] using e
 
+/-- `|ℤ_q[X]/(X^n + 1)| ≤ 2^{Kn}` for `q ≤ 2^K`. -/
+theorem card_negacyclic_le {q : ℕ} [NeZero q] (n K : ℕ) (hq : q ≤ 2 ^ K) :
+    Fintype.card (Cslib.Negacyclic (ZMod q) n) ≤ 2 ^ (K * n) := by
+  rw [Fintype.card_congr (Cslib.Negacyclic.coeffsEquiv (R := ZMod q) (n := n)), Fintype.card_fun,
+    ZMod.card, Fintype.card_fin, pow_mul]
+  exact Nat.pow_le_pow_left hq _
+
 end SigabaNeo.Encode

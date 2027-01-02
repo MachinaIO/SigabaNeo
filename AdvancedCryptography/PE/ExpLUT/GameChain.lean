@@ -26,6 +26,8 @@ uniform ciphertext).
 
 set_option linter.unusedSectionVars false
 
+open SigabaNeo.Probability
+
 namespace AdvancedCryptography.ExpLUT
 
 open SigabaNeo.Lattices Matrix Cslib Cslib.Probability AdvancedCryptography.PE

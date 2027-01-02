@@ -1,3 +1,4 @@
+import SigabaNeoStd.Circuit.Ops.Framing
 import SigabaNeoStd.Lattices.PKE.Regev.RunBase
 import SigabaNeoStd.Lattices.PKE.Regev.Noise
 
@@ -13,6 +14,8 @@ Helpers for `SigabaNeoStd.Lattices.PKE.Regev.Run`:
 -/
 
 namespace SigabaNeo.Lattices.PKE.Regev
+
+open SigabaNeo.Circuit.PowerOfTwo
 
 open SigabaNeo.Circuit.Ops
 
@@ -124,14 +127,6 @@ theorem take_drop_errEquiv {m n : ℕ} (D : Fin m → Coins n) (k : Fin m) :
 theorem chunks_one_of_length' {n : ℕ} {bs : List Bool} (h : bs.length = n) :
     chunks n 1 bs = bitsToNats bs := by
   subst h; exact chunks_one bs
-
-theorem sumRange_eq (n : ℕ) (f : ℕ → ℕ) : sumRange n f = ∑ i ∈ Finset.range n, f i := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    simp only [sumRange, List.range_succ, List.map_append, List.sum_append, List.map_cons,
-      List.map_nil, List.sum_cons, List.sum_nil, add_zero] at ih ⊢
-    rw [ih, Finset.sum_range_succ]
 
 theorem cast_toNat_emod (K : ℕ) (z : ℤ) : (((z % (2 ^ K : ℤ)).toNat : ℕ) : Zq K) = (z : Zq K) := by
   have h : 0 ≤ z % (2 ^ K : ℤ) := Int.emod_nonneg _ (by positivity)
@@ -245,14 +240,6 @@ theorem wordOf_single (xs : List ℕ) (w : ℕ) : Program.wordOf [(xs, w)] = xs.
 theorem chunks_one_of_length {n : ℕ} {bs : List Bool} (h : bs.length = n) :
     chunks n 1 bs = bitsToNats bs :=
   chunks_one_of_length' h
-
-theorem fit_bitsToNats {n : ℕ} {bs : List Bool} (h : bs.length = n) :
-    fit n (bitsToNats bs) = bitsToNats bs :=
-  fit_of_length (by simpa using h)
-
-theorem bitsToNats_append (xs ys : List Bool) :
-    bitsToNats xs ++ bitsToNats ys = bitsToNats (xs ++ ys) := by
-  simp [bitsToNats]
 
 /-- The bits of a framed word, read at the odd positions of its frame. -/
 theorem read_frame (pre w post : List Bool) (N B : ℕ) (hN : N = (pre ++ frameBits w ++ post).length)

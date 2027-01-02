@@ -12,6 +12,8 @@ uses of the helpers and of the bottom rows in encryption share their respective 
 The two algorithms accepting a nonempty table have the positive parameter domain.
 -/
 
+open SigabaNeo.Probability
+
 namespace AdvancedCryptography.ExpLUT.Arch.Paper
 
 open SigabaNeo SigabaNeo.Paper Cslib Cslib.Probability Dim Matrix
@@ -264,7 +266,6 @@ def encPage : Page explut 0 where
     exact encStable (Dk κ) (Dk 0) κ 0 [.atom .mpk, .atom .x, .atom .m]
   valid := by decide +kernel
 
-abbrev Short (D : Dims) := Samplers.PI D → Rg D
 abbrev Gadget (D : Dims) := Samplers.ZI D → Rg D
 abbrev Target (D : Dims) := Fin (setting D).E.W → Rg D
 abbrev Table (t : ℕ) := Growing.Program Sw (t + 1)
@@ -277,67 +278,44 @@ def sampleTable (t : ℕ) : Table t :=
   (⟨fun _ i _ ↦ i, fun _ _ ↦ false⟩ : LayeredProgram (PE.BranchingProgram.Symbol w8) Sw t)
 
 def keyScope (D : Dims) (κ : ℕ) : Scope :=
-  [(.mpk, MPKt D κ), (.p, Short D), (.target, Target D), (.short, Short D → Target D),
-    (.digits, Target D → Gadget D), (.trap, Gadget D → Short D), (.testBox, Finset (Short D)),
-    (.assemble, (Short D × Gadget D) → Keyt D)]
+  [(.mpk, MPKt D κ), (.p, Keyt D), (.target, Target D), (.A, Keyt D → Target D),
+    (.digits, Target D → Gadget D), (.trap, Gadget D → Keyt D)]
 
 def keyBody (D : Dims) (κ : ℕ) :
     Calculation (keyScope D κ) (MPKt D κ × Keyt D) :=
-  .bind .z (.app (.var .digits) (.sub (.var .target) (.app (.var .short) (.var .p)))) <|
-  .bind .x (.sub (α := Short D) (.var .p) (.app (.var .trap) (.var .z))) <|
-  .bind .kF (.branch (.mem (α := Short D) (.var .x) (.var .testBox))
-      (.app (.var .assemble) (.pair (.var .x) (.var .z))) (.zero (α := Keyt D))) <|
+  .bind .z (.app (.var .digits) (.sub (.var .target) (.app (.var .A) (.var .p)))) <|
+  .bind .kF (.add (α := Keyt D) (.var .p) (.app (.var .trap) (.var .z))) <|
   .output .skF (.pair (.var .mpk) (.var .kF))
 
-def keyContext (D : Dims) (κ : ℕ) (msk : MSKt D κ) (F : BP (Pos κ)) (box : Finset (Short D))
-    (dec : Target D → Gadget D) (p : Short D) : Values (keyScope D κ) :=
-  (msk.mpk, p, keyTarget msk.mpk, (fun v ↦ pubShort (helperMap D) msk.mpk F v),
-   dec, realTrap (S := setting D) (J := Jh D) msk.T, box, (fun v ↦ assemble (S := setting D) v.1 v.2), ())
+def keyContext (D : Dims) (κ : ℕ) (msk : MSKt D κ) (F : BP (Pos κ)) (p : Keyt D) :
+    Values (keyScope D κ) :=
+  (msk.mpk, p, keyTarget msk.mpk, (fun v ↦ keyMat (helperMap D) msk.mpk F *ᵥ v),
+    Samplers.decK D, (fun z ↦ MP12.realX (J := Jh D) msk.T *ᵥ z), ())
 
 abbrev keyModel (t : ℕ) : Model where
   Input := KeyInput t
-  Draw := Short (Dk (t + 1))
+  Draw := Keyt (Dk (t + 1))
   ctx := keyScope (Dk (t + 1)) (t + 1)
   Result := MPKt (Dk (t + 1)) (t + 1) × Keyt (Dk (t + 1))
   arguments := .framed (given (t + 1))
     [(.name .msk, fun a ↦ mskWord (Dk (t + 1)) a.1),
      (.name .F, fun a ↦ Growing.tableWord Growing.width_pos (t + 1) a.2)]
   bind a := keyContext (Dk (t + 1)) (t + 1) a.1 (program t a.2)
-    (Samplers.Small Sw (t + 1)) (Samplers.dec Sw (t + 1))
   body := keyBody (Dk (t + 1)) (t + 1)
   pack out := encodeTuple [skWord (Dk (t + 1)) out.1 out.2]
 
 def keyDraw (t : ℕ) (_ : KeyInput t) :=
-  Sampler.last .p (.box .bigBox (Samplers.Big Sw (t + 1)) (Samplers.Big_nonempty Sw (t + 1))) id
-
-theorem keyBranch (D : Dims) (x : Short D) (z : Gadget D) (box : Finset (Short D)) :
-    keyOfOutput (S := setting D) (Wb := Wb D) (J := Jh D)
-        (if x ∈ box then some (x, z) else none) =
-      (if decide (x ∈ box) then assemble (S := setting D) x z else 0) := by
-  by_cases hx : x ∈ box <;> simp [hx, keyOfOutput] <;> rfl
+  Sampler.last .p (.named .rho (MP12.perturb (Dk (t + 1)) (MP12.level Sw (t + 1)))) id
 
 private theorem keyStable (D E : Dims) (k l : ℕ) (args : List Formula) :
     shape (keyBody D k) args = shape (keyBody E l) args := rfl
 
-theorem keyEval (D : Dims) (κ : ℕ) (msk : MSKt D κ) (F : BP (Pos κ))
-    (box : Finset (Short D)) (dec : Target D → Gadget D) (p : Short D) :
-    (keyBody D κ).eval (keyContext D κ msk F box dec p) =
-      let z := dec (keyTarget msk.mpk - pubShort (helperMap D) msk.mpk F p)
-      let x := p - realTrap msk.T z
-      (msk.mpk, keyOfOutput (S := setting D) (Wb := Wb D) (J := Jh D)
-        (if x ∈ box then some (x, z) else none)) := by
-  dsimp only
-  rw [keyBranch]
-  rfl
-
-theorem keyOutput (t : ℕ) (a : KeyInput t) (p : Short (Dk (t + 1))) :
-    (keyModel t).output a p = encodeTuple [skWord (Dk (t + 1)) a.1.mpk
-      (keyOfOutput (boxOut Sw (t + 1) a.1 (program t a.2) p))] := by
-  simp only [Model.output, keyModel, keyEval, KGB.boxOut_def]
+theorem keyEval (D : Dims) (κ : ℕ) (msk : MSKt D κ) (F : BP (Pos κ)) (p : Keyt D) :
+    (keyBody D κ).eval (keyContext D κ msk F p) =
+      (msk.mpk, MP12.finish D msk.mpk F (MP12.realX msk.T) p) := by rfl
 
 theorem keyDraw_eq (t : ℕ) (a : KeyInput t) :
-    (keyDraw t a).run =
-      PMF.uniformOfFinset (Samplers.Big Sw (t + 1)) (Samplers.Big_nonempty Sw (t + 1)) := by
+    (keyDraw t a).run = MP12.perturb (Dk (t + 1)) (MP12.level Sw (t + 1)) := by
   rw [keyDraw, Sampler.run, Source.law, PMF.map_id]
 
 private theorem mapCongr {α β : Type} {p q : PMF α} {f g : α → β}
@@ -356,7 +334,9 @@ theorem keyLaw_eq (t : ℕ) (a : KeyInput t) :
   refine (keyGenSpec t a.1 a.2).trans ?_
   refine (KGB.law_final Sw (t + 1) a.1 (program t a.2)).symm.trans ?_
   refine mapCongr (keyDraw_eq t a).symm ?_
-  exact fun p ↦ (keyOutput t a p).symm
+  intro p
+  simp only [Model.output, keyModel, keyEval]
+  rfl
 
 def keyPage : Page explut 0 where
   algorithm := "keyGen"

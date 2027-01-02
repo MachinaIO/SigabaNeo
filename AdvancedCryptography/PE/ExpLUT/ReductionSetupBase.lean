@@ -1,6 +1,6 @@
 import PE.ExpLUT.ReductionGoals
 import PE.ExpLUT.RunSizes
-import PE.ExpLUT.RunCall
+import SigabaNeoStd.Circuit.Run.Call
 import SigabaNeoStd.Circuit.Ports.Run
 
 /-!
@@ -8,13 +8,12 @@ import SigabaNeoStd.Circuit.Ports.Run
 
 Tools for `PE.ExpLUT.ReductionSetup`:
 
-* the named sizes of the own code (`oenv_*`, through `Arch.sizeEnv_of_lookup`);
+* the named sizes of the own code (`oenv_*`, through `sizeEnv_of_lookup`);
 * the reduction's store as a function on the names of its own buffers followed by the adversary's
   store renamed (`Stp.own`), with its lookups and writes;
 * single nodes run on such a store (`Stp.run_const_own`, `Stp.run_copy_own`, …).
 
-The handler `Red.HB` is the shared port handler (`HB_eq`), so the generic run lemmas of
-`SigabaNeoStd.Circuit.Ports.Run` apply.
+The reduction uses the shared port handler and the run lemmas of `SigabaNeoStd.Circuit.Ports.Run`.
 -/
 
 set_option linter.overlappingInstances false
@@ -25,17 +24,9 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red
 
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Dim Arch
-
-/-- The reduction uses the standard port handler. -/
-theorem HB_eq : (HB : Handler NB) = SigabaNeo.Circuit.Ports.HB := rfl
-
-theorem HB_coins_zero : (HB : Handler NB).coins 0 = (pure [] : NB (List Bool)) := by
-  rw [HB_eq]; exact SigabaNeo.Circuit.Ports.HB_coins_zero
-
-theorem oConst_eq : oConst = SigabaNeo.Circuit.Ports.oConst := rfl
-theorem oPW_eq : oPW = SigabaNeo.Circuit.Ports.oPW := rfl
-theorem oLR_eq : oLR = SigabaNeo.Circuit.Ports.oLR := rfl
 
 /-! ### The named sizes of the own code -/
 
@@ -288,7 +279,7 @@ theorem run_const_own (w c : ℕ) (r : Ref) (hx : r.buf ∈ ownNames)
     Node.run (rcircuit C A kA a) kA HB (.call oConst [cs w, cs c] [] [r]) env (own C f Z) =
       pure (own C (Function.update f r.buf (setAt (f r.buf) (r.idx.eval kA env) [c % 2 ^ w])) Z) := by
   obtain ⟨b, hb, hbw⟩ := buffer?_own_width C A kA a r.buf hx env
-  rw [HB_eq, oConst_eq, SigabaNeo.Circuit.Ports.run_const _ _ _ _ w c r (f r.buf) b
+  rw [SigabaNeo.Circuit.Ports.run_const _ _ _ _ w c r (f r.buf) b
     (lookup_own C f Z _ hx) hb hsz (by rw [hbw]; exact hw), put_own C f Z _ hx]
 
 theorem run_copy_own (d src : Ref) (c : Size) (hxd : d.buf ∈ ownNames)

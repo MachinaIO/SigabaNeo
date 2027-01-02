@@ -1,3 +1,4 @@
+import SigabaNeoStd.Encode.ListBlocks
 import PE.ExpLUT.RunKeyGenA4
 
 /-!
@@ -12,13 +13,16 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
+open SigabaNeo.Encode
+open SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Matrix
 open AdvancedCryptography.ExpLUT.Arch
 
 theorem getD_tabL (S κ : ℕ) (F : BP (Pos κ)) {i u : ℕ} (hi : i < κ) (hu : u < 2 ^ (dims S κ).b) :
     (tabL S κ F).getD (i * 2 ^ (dims S κ).b + u) 0 = F.table i u := by
   unfold tabL
-  rw [getD_flatMap_const 0 (2 ^ (dims S κ).b) _ _ (fun _ => by simp) i (by simpa using hi) u hu]
+  rw [getD_flatMap_uniform _ (n := 2 ^ (dims S κ).b) (fun _ => by simp) 0 (by simpa using hi) hu]
   simp [List.getD_eq_getElem?_getD, hu]
 
 theorem getD_modeL {κ i : ℕ} (hi : i < κ) : (modeL κ).getD i 0 = if i + 1 < κ then 0 else 1 := by
@@ -91,7 +95,7 @@ theorem copy_patch {d src : Ref} {c : Size} {env : String → ℕ} {s : Store}
     (h2 : HasR N K s d.buf n2 f2) (hi2 : d.idx.eval κ env = o2 * N) (hk : c.eval κ env = k * N)
     (hk1 : o1 + k ≤ n1) (hk2 : o2 + k ≤ n2) :
     Good NF (fun s' => Fits impl κ env s' ∧ (∀ x, x ≠ d.buf → s'.lookup x = s.lookup x) ∧
-      HasR N K s' d.buf n2 (patch f2 o2 k fun q => f1 (o1 + q)))
+      HasR N K s' d.buf n2 (upd f2 o2 k fun q => f1 (o1 + q)))
       (Node.run impl κ H (.copy d src c) env s) := by
   refine good_mono NF ?_ (copy_vals impl κ H NF hc hsafe hs)
   rintro s' ⟨hs', hk', hw⟩

@@ -1,7 +1,7 @@
 import PE.ExpLUT.ReductionComponent
 import PE.ExpLUT.Component
 import SigabaNeoStd.Circuit.Ops.Basic
-import PE.ExpLUT.Impl.Red.Blocks
+import SigabaNeoStd.Machines.ComponentMachine.Shift.Blocks
 import SigabaNeoStd.Machines.ComponentMachine.Unary
 
 /-!
@@ -32,7 +32,7 @@ of bit branches between programs of the same skeleton.
 namespace AdvancedCryptography.ExpLUT.Red
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
-open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTRed SigabaNeo.ComponentMachines.ExpLUTArith
+open SigabaNeo.ComponentMachines.Words SigabaNeo.ComponentMachines.Shift SigabaNeo.ComponentMachines.RingArithmetic
 
 namespace BPRunTM
 

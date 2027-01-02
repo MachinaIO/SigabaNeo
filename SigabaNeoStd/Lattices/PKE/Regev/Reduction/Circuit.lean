@@ -50,6 +50,8 @@ input word `input κ` into `A`'s input regions, as `Program.wordIn` does (`PortW
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
+open SigabaNeo.Circuit.PowerOfTwo
+
 open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
 namespace Red

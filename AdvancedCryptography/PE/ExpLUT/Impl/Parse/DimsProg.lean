@@ -1,4 +1,4 @@
-import PE.ExpLUT.Impl.Parse.DimsLoop
+import SigabaNeoStd.Machines.ComponentMachine.RingParser.DimsLoop
 import PE.ExpLUT.Impl.Parse.Dims
 
 /-!
@@ -28,6 +28,8 @@ public its time depends on the parameters only (`obp_dimsP`, `P = Finset.univ`).
 -/
 
 namespace SigabaNeo.ComponentMachines.ExpLUTParse
+
+open SigabaNeo.ComponentMachines.RingParser
 
 open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.Circuit
 

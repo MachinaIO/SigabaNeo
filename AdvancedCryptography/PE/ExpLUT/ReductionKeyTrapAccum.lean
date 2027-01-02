@@ -16,6 +16,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
 
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
@@ -30,7 +34,7 @@ theorem read_V {v : ℕ → Rg D} {o : ℕ} {V : VMat (Wb D) (Jh D) (setting D)}
     (hv : VAt D v o V) (x : PI D) (c : Fin (setting D).τ) :
     v (o + (pPos D x * C2 D + c)) =
       pOf (S := setting D) (fun l ↦ V.1 l (0, c)) (fun r ↦ V.2 r (0, c)) x := by
-  have he : cIdx (0, c) = c.val := by simp [cIdx]
+  have he : colIdx (0, c) = c.val := by simp [colIdx]
   rcases x with ⟨i, w⟩ | ⟨i, j, r⟩ | r
   · have h := hv.1 (.inl (i, w)) (0, c)
     rw [he] at h
@@ -41,7 +45,7 @@ theorem read_V {v : ℕ → Rg D} {o : ℕ} {V : VMat (Wb D) (Jh D) (setting D)}
       ring
     rw [hp, ← he]
     exact h
-  · have hp : pPos D (.inr (.inr r)) = nL D + cIdx r := by
+  · have hp : pPos D (.inr (.inr r)) = nL D + colIdx r := by
       rw [pPos, tailPos, nL]
       ring
     rw [hp, ← he]
@@ -84,7 +88,7 @@ theorem padded_dot (v u : ℕ → Rg D) (i : ℕ) (x : PI D) {up : ℕ → Rg D}
   rw [dot, show C2 D = D.K + D.K from two_mul _, Finset.sum_range_add]
   refine (congrArg₂ (· + ·) ?_ (show _ = (0 : Rg D) from ?_)).trans (add_zero _)
   · exact Finset.sum_congr rfl fun c hc ↦ by
-      rw [Nat.zero_add, upd0 (Finset.mem_range.mp hc), ← two_mul D.K]
+      rw [Nat.zero_add, upd_all _ _ _ (Finset.mem_range.mp hc), ← two_mul D.K]
   · refine Finset.sum_eq_zero fun c hc ↦ ?_
     have hc' := Finset.mem_range.mp hc
     rw [Nat.zero_add, upd_ge (by omega), h _ (by omega) (by unfold C2; omega), mul_zero]
@@ -93,19 +97,19 @@ def accRegs : List KB := [.up, .tT, .Tx]
 
 def AccInv (σ : Registers D) (i : ℕ) (τ : Registers D) : Prop :=
   Keeps accRegs σ τ ∧ UpperZero D (τ .up) ∧
-  ∀ x : PI D, τ .Tx (pPos D x) = ∑ j ∈ Finset.range i, term D (σ .Vr) (σ .uu) j x
+  ∀ x : PI D, τ .Tx (pPos D x) = ∑ j ∈ Finset.range i, term D (σ .Vr) (σ .zk) j x
 
 theorem accStep {i : ℕ} (hi : i < 2 ^ C.D.b) (h : AccInv σ i τ) :
     ∃ υ, Step C (.seq (accumulate C)) (bindVar env "i" i) τ υ ∧ AccInv σ (i + 1) υ := by
   obtain ⟨hu, h0, ht⟩ := h
   refine stepSeq ?_
   unfold accumulate
-  refine runsWrite (stepCopy (b0 := .uu) (bo := .up) (m := C.D.K) (o0 := i * C.D.K) (oo := 0)
-    (by intro; trap_sizes) (by intro; trap_idx) (le_blk hi) (by intro; trap_idx)
+  refine runsWrite (stepCopy (b0 := .zk) (bo := .up) (m := C.D.K) (o0 := i * C.D.K) (oo := 0)
+    (by intro; trap_sizes) (by intro; trap_idx) (mul_add_le_mul hi) (by intro; trap_idx)
     (by change _ ≤ 2 * C.D.K; omega)) fun σ1 f1 v1 ↦ ?_
   refine runsWrite (stepMM (b0 := .Vr) (b1 := .up) (bo := .tT) (l := nLp C.D)
     (m := C2 C.D) (o0 := i * nV C.D) (o1 := 0) (oo := 0) (by intro; trap_sizes)
-    (by intro; trap_idx) (le_blk hi) (by intro; trap_idx) (by rw [Nat.zero_add]; exact le_rfl)
+    (by intro; trap_idx) (mul_add_le_mul hi) (by intro; trap_idx) (by rw [Nat.zero_add]; exact le_rfl)
     (by intro; trap_idx) (by rw [Nat.zero_add]; exact le_rfl)) fun σ2 f2 v2 ↦ ?_
   refine runsWrite (stepAdd (b0 := .Tx) (b1 := .tT) (bo := .Tx) (m := nLp C.D)
     (o0 := 0) (o1 := 0) (oo := 0) (by intro; trap_sizes)
@@ -117,13 +121,13 @@ theorem accStep {i : ℕ} (hi : i < 2 ^ C.D.b) (h : AccInv σ i τ) :
     exact h0.copy _
   · intro x
     have hx := pPos_lt C.D x
-    rw [v3, upd0 hx, Nat.zero_add, f2 .Tx (by decide), f1 .Tx (by decide), ht,
-      Finset.sum_range_succ, v2, upd0 hx, v1, f1 .Vr (by decide), hu .Vr (by decide),
-      hu .uu (by decide), padded_dot _ _ _ _ h0]
+    rw [v3, upd_all _ _ _ hx, Nat.zero_add, f2 .Tx (by decide), f1 .Tx (by decide), ht,
+      Finset.sum_range_succ, v2, upd_all _ _ _ hx, v1, f1 .Vr (by decide), hu .Vr (by decide),
+      hu .zk (by decide), padded_dot _ _ _ _ h0]
 
 theorem accRun {m : MPKt C.D C.κ} {Fb : BP (Pos C.κ)}
     {Rh : SimMat (Wb C.D) (Jh C.D) (setting C.D)} {u : ZI C.D → Rg C.D}
-    (hv : VBlocks C.D m Fb Rh (σ .Vr)) (hu : σ .uu = zF C.D u)
+    (hv : VBlocks C.D m Fb Rh (σ .Vr)) (hu : σ .zk = zF C.D u)
     (ht : ZeroAt C.D (σ .Tx) (nLp C.D)) (h0 : ZeroAt C.D (σ .up) (C2 C.D)) :
     ∃ τ, Step C (.loop "i" (oc C "W") (.seq (accumulate C))) env σ τ ∧
       Keeps accRegs σ τ ∧ ∀ x : PI C.D, τ .Tx (pPos C.D x) =

@@ -1,0 +1,7 @@
+# Preserve the CUDA source hashes and the exact compiler output, including the final blank line.
+**/GPU/cuda/**/*.cu text eol=lf
+**/GPU/cuda/**/*.cuh text eol=lf
+**/GPU/cuda/generated/*.ptx -text linguist-generated=true whitespace=-blank-at-eof
+**/GPU/Trapdoor/cuda/*.cu text eol=lf
+**/GPU/Trapdoor/cuda/*.cuh text eol=lf
+**/GPU/Trapdoor/cuda/generated/*.ptx -text linguist-generated=true -whitespace

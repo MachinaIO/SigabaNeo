@@ -55,6 +55,7 @@ WEIGHT = {
     "test_project.External": 130,
     "test_project.Approved": 95,
     "test_project.Setup": 12,
+    "test_gpu_audit": 56,
     "test_distribution": 110,
     "test_migration": 60,
     "test_submission": 90,
@@ -106,7 +107,7 @@ MEMORY = {"test_benchmark.Certificates": 10, "test_benchmark.Sampling": 10,
           "test_lwemodel_misc": 2, "test_submission": 12,
           "test_project.Binding": 8, "test_project.Approved": 8,
           "test_project.External": 8, "test_project.Setup": 4, "test_distribution": 8,
-          "test_migration": 8, "test_ledger": 6}
+          "test_migration": 8, "test_ledger": 6, "test_gpu_audit": 22}
 INNER = {"test_benchmark.Certificates", "test_benchmark.Sampling", "test_benchmark.Solutions",
          "test_benchmark.Linking", "test_check.Cases.test_cases"}
 

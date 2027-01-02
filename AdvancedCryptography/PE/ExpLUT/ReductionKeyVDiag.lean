@@ -15,6 +15,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key
 
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Matrix
 open Arch Dim Arch.EncRun Oracle
 
@@ -156,7 +160,7 @@ theorem vDiag_sub_index (C : Consts) (env : String → ℕ) (kA : ℕ)
   simp only [Index.eval, Size.eval, List.map_cons, List.map_nil,
     List.sum_cons, List.sum_nil, oe_nV, oe_N, oe_W, oe_mb, oe_J2, oe_C2, bindVar,
     show ("t" : String) ≠ "c" by decide, show ("t" : String) ≠ "j" by decide,
-    show ("j" : String) ≠ "c" by decide, ite_true, ite_false, ηRow, jI, helperMap, Fin.val_zero]
+    show ("j" : String) ≠ "c" by decide, ite_true, ite_false, ηRow, jIdx, helperMap, Fin.val_zero]
   ring
 
 theorem vDiag_sub (env : String → ℕ)
@@ -173,7 +177,7 @@ theorem vDiag_sub (env : String → ℕ)
   let pos := off + ηRow C.D j ((helperMap C.D).fwd t) * C2 C.D + i * (C2 C.D + 1)
   have hb := vDiag_lt (o := off) hi
     ((ηRow_lt j ((helperMap C.D).fwd t) hi).trans_le (Nat.le_add_right _ _))
-  have hpos : pos + 1 ≤ KB.Vr.len C.D C.κ := hb.trans_le (le_blk hj)
+  have hpos : pos + 1 ≤ KB.Vr.len C.D C.κ := hb.trans_le (mul_add_le_mul hj)
   have he := vDiag_sub_index C env kA t j i
   refine vDiag_write (ko_RSub (b0 := .Vr) (b1 := .one) (bo := .Vr) (o1 := 0) (n := 1)
     (fun r ↦ τ .Vr (pos + r)) (fun r ↦ τ .one (0 + r)) hτ (by pse) he hpos

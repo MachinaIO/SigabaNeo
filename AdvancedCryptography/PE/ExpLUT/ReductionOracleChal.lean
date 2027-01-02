@@ -21,27 +21,31 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle.Chal
 
+open AdvancedCryptography.PE.Game
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Arch Cslib Dim
 open AdvancedCryptography.PE AdvancedCryptography.PE.BranchingProgram
 
 /-- `ChanOK` with the query bound `1 ≤ C.L`. -/
 def ChanOKL (S : ℕ) (hS : 0 < S)
-    (keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)) (i : Fin 3) : Prop :=
+    (keyR : ∀ κ, KeyR S κ hS) (i : Fin 3) : Prop :=
   ∀ (C : Consts) (hC : C.S = S) (A : Implementation) (kA : ℕ) (a : Algorithm)
     (inst : Bridge.CInst C.D) (il : ℕ) (env : String → ℕ) (st : St C.κ) (s : Store)
     (w : List Bool),
-    1 ≤ C.L → 1 ≤ C.κ → WideEnough C → Good C st → KeyLaw S hS keyW → w.length ≤ C.L →
+    1 ≤ C.L → 1 ≤ C.κ → WideEnough C → Good C st → KeyLaw S hS keyR → w.length ≤ C.L →
     ∃ X : List Bool × St C.κ → PMF (Option Store),
       (Node.run (rcircuit C A kA a) kA HB (.seq [ownNode C (chanAlg i.val), clear1 C]) env
           (Eg C (qk C (fE C inst il st) w) ++ s.prefixed ap)).run =
-        (oracleR (specC S C.κ hS (keyW C.κ) (hC ▸ inst)) (i, w) st).bind X ∧
-      ∀ q ∈ (oracleR (specC S C.κ hS (keyW C.κ) (hC ▸ inst)) (i, w) st).support,
+        (oracleR (specK S C.κ hS (keyR C.κ) (hC ▸ inst)) (i, w) st).bind X ∧
+      ∀ q ∈ (oracleR (specK S C.κ hS (keyR C.κ) (hC ▸ inst)) (i, w) st).support,
         ∀ o ∈ (X q).support, ∃ F, o = some (Eg C F ++ s.prefixed ap) ∧ Post C inst il q.1 q.2 F
 
 /-- `ChanOKL` is `ChanOK` for the constants with `1 ≤ C.L`. -/
 theorem chanOK_of_L (S : ℕ) (hS : 0 < S)
-    (keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)) (i : Fin 3)
-    (h : ChanOK S hS keyW i) : ChanOKL S hS keyW i :=
+    (keyR : ∀ κ, KeyR S κ hS) (i : Fin 3)
+    (h : ChanOK S hS keyR i) : ChanOKL S hS keyR i :=
   fun C hC A kA a inst il env st s w _ => h C hC A kA a inst il env st s w
 
 variable (C : Consts) (inst : Bridge.CInst C.D) (il : ℕ) (st : St C.κ)
@@ -122,8 +126,8 @@ theorem natsToBits_splice_take (R U : List ℕ) (n : ℕ) (hU : U.length = n) :
 set_option maxHeartbeats 1000000 in
 /-- **The challenge channel** (`ChanOK` for channel 2, with `1 ≤ C.L`). -/
 theorem chanOKL_chal (S : ℕ) (hS : 0 < S)
-    (keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)) :
-    ChanOKL S hS keyW 2 := by
+    (keyR : ∀ κ, KeyR S κ hS) :
+    ChanOKL S hS keyR 2 := by
   intro C hC A kA a inst il env st s w hL hκ hW hG _ hw
   subst hC
   have hW8 : 8 < 2 ^ C.W := by unfold WideEnough at hW; omega
@@ -284,7 +288,7 @@ theorem chanOKL_chal (S : ℕ) (hS : 0 < S)
   obtain ⟨μ, rfl⟩ : ∃ μ, w = [μ] := by
     match w, hw1 with
     | [μ], _ => exact ⟨μ, rfl⟩
-  simp [oracleR, selectOp, keyGenOp, hA, hs, hM, decode_msg, specC] at hq
+  simp [oracleR, selectOp, keyGenOp, hA, hs, hM, decode_msg, specK] at hq
   subst hq
   have hgo1 : go = 1 := by simp [hgoD, goOf, hA, hM, hwW, hWpos]
   have hct0 : F0 "r.ct" = coefsL C (ctList (redView C.D C.κ C.S (floodBits C.S C.κ) inst

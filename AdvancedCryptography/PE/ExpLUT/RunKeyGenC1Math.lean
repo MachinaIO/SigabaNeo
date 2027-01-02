@@ -1,9 +1,9 @@
 import PE.ExpLUT.RunKeyGenC1Idx
 
 /-!
-# The public map on the short part, in the order of `keyMidC1`
+# The public map on a key, in the order of `keyMidC1`
 
-`pubShort_eq`: row `r` of `M_F (p, 0)` is the sum `Yfin r` that `keyMidC1` computes: the blocks
+`keyMat_eq`: row `r` of `M_F p` is the sum `Yfin r` that `keyMidC1` computes: the blocks
 `β_r` (`Yb`), the blocks `η_{r,k}` (`Yh`), minus the gadget terms of the blocks `η_{i,k}` with
 `i · k = r` (`rot`), plus the last columns at `r = 0` (`Lt`).
 -/
@@ -13,11 +13,13 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGC1
 
-open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
+open SigabaNeo.Circuit.RingOps
+
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Matrix
 
 noncomputable section
 
-variable (D : Dims) {κ : ℕ} (mpk : MPKt D κ) (F : BP (Pos κ)) (p : Samplers.PI D → Rg D)
+variable (D : Dims) {κ : ℕ} (mpk : MPKt D κ) (F : BP (Pos κ)) (p : Keyt D)
 
 /-- The ring elements, as the Components compute with them. -/
 abbrev RD := RR D.N D.K
@@ -28,8 +30,8 @@ abbrev sg (r : ℕ) (a : RD D) : RD D := sigmaE D.N D.K (2 ^ D.b) r a
 /-- The public key as a function. -/
 def mpR : ℕ → RD D := mpkF D mpk
 
-/-- The key `(p, 0)` as a function. -/
-def ky : ℕ → RD D := keyF D (assemble p 0)
+/-- The key `p` as a function. -/
+def ky : ℕ → RD D := keyF D p
 
 /-- The first row of the gadget. -/
 def g0R : ℕ → RD D := g0F D
@@ -39,7 +41,7 @@ def matR : ℕ → RD D := matF D (keyPK (helperMap D) mpk F)
 
 /-- The blocks `β_r`. -/
 def Yb (r : ℕ) : RD D :=
-  ∑ a ∈ Finset.range D.mb, sg D r (mpR D mpk a) * ky D p (r * (D.mb + D.K) + a)
+  ∑ a ∈ Finset.range (D.mb + D.K), sg D r (mpR D mpk a) * ky D p (r * (D.mb + D.K) + a)
 
 /-- The block `η_{r,k}`, its `σ_r(H_k)` part. -/
 def Yh (r k : ℕ) : RD D :=
@@ -61,7 +63,7 @@ def Lt : RD D :=
   ∑ c ∈ Finset.range (2 * D.K), matR D mpk F c *
     ky D p (2 ^ D.b * (D.mb + D.K) + (2 ^ D.b * (2 * D.b * (2 * D.K)) + c))
 
-/-- Row `r` of `M_F (p, 0)`. -/
+/-- Row `r` of `M_F p`. -/
 def Yfin (r : ℕ) : RD D :=
   Yb D mpk p r + ∑ k ∈ Finset.range (2 * D.b), Yh D mpk p r k - ∑ t ∈ Finset.range D.b, rot D p t r +
     if r = 0 then Lt D mpk F p else 0
@@ -93,25 +95,24 @@ theorem mulRow_iff (D : Dims) (i r : Fin (setting D).E.W) (k : Jh D) :
 
 section Parts
 
-variable (D : Dims) {κ : ℕ} (mpk : MPKt D κ) (F : BP (Pos κ)) (p : Samplers.PI D → Rg D)
+variable (D : Dims) {κ : ℕ} (mpk : MPKt D κ) (F : BP (Pos κ)) (p : Keyt D)
   (r : Fin (setting D).E.W)
 
 theorem part1 :
     ∑ x : Fin (setting D).E.W × BCol (Wb D) (setting D).τ,
-      keyMat (helperMap D) mpk F r (Sum.inl x) * assemble p 0 (Sum.inl x) = Yb D mpk p r := by
+      keyMat (helperMap D) mpk F r (Sum.inl x) * p (Sum.inl x) = Yb D mpk p r := by
   rw [Fintype.sum_prod_type, Finset.sum_eq_single r (fun i _ hi => by
     simp only [keyMat, Matrix.of_apply]
     exact Finset.sum_eq_zero fun c _ => by rw [if_neg (Ne.symm hi), zero_mul])
     (fun h => absurd (Finset.mem_univ _) h)]
-  simp only [keyMat, Matrix.of_apply, if_true, Fintype.sum_sum_type]
-  have h0 : ∀ c : Fin (setting D).τ, assemble p 0 (Sum.inl (r, Sum.inr c)) = 0 := fun _ => rfl
-  simp only [h0, mul_zero, Finset.sum_const_zero, add_zero]
-  rw [Yb, ← Fin.sum_univ_eq_sum_range]
-  refine Finset.sum_congr rfl fun w _ => ?_
+  simp only [keyMat, Matrix.of_apply, if_true]
+  rw [Yb]
+  refine sum_bcol_eq_range _ (fun a => sg D r (mpR D mpk a) * ky D p (r * (D.mb + D.K) + a))
+    fun c => ?_
   rw [σ_bridge, ky]
   congr 1
-  · exact congrArg _ (mpkF_B0 D mpk w).symm
-  · exact (keyF_short D _ r w).symm
+  · exact congrArg _ (mpkF_B0 D mpk c)
+  · exact keyF_blk D _ r c
 
 theorem sum_pair' {R : Type*} [AddCommMonoid R] (n L : ℕ) (f : ℕ → R) :
     ∑ a : Fin n, ∑ b : Fin L, f (a * L + b) = ∑ q ∈ Finset.range (n * L), f q := by
@@ -120,7 +121,7 @@ theorem sum_pair' {R : Type*} [AddCommMonoid R] (n L : ℕ) (f : ℕ → R) :
 theorem part2H :
     ∑ t : Fin D.b, ∑ s : Fin 2, ∑ c1 : Fin 2, ∑ c2 : Fin (setting D).τ,
       (setting D).E.σ ((setting D).idx r) (mpk.H (t, s) 0 (c1, c2)) *
-        assemble p 0 (Sum.inr (Sum.inl (r, (t, s), (c1, c2)))) =
+        p (Sum.inr (Sum.inl (r, (t, s), (c1, c2)))) =
       ∑ k ∈ Finset.range (2 * D.b), Yh D mpk p r k := by
   rw [show 2 * D.b = D.b * 2 by ring, ← sum_pair' D.b 2]
   refine Finset.sum_congr rfl fun t _ => Finset.sum_congr rfl fun s _ => ?_
@@ -151,7 +152,7 @@ theorem g0_eq (c1 : Fin 2) (c2 : Fin (setting D).τ) :
 theorem part2G (t : Fin D.b) (s : Fin 2) :
     ∑ i : Fin (setting D).E.W, ∑ c1 : Fin 2, ∑ c2 : Fin (setting D).τ,
       (if r = (helperMap D).mulRow i (t, s) then (setting D).G 0 (c1, c2) else 0) *
-        assemble p 0 (Sum.inr (Sum.inl (i, (t, s), (c1, c2)))) =
+        p (Sum.inr (Sum.inl (i, (t, s), (c1, c2)))) =
       gv D p s t (((r : ℕ) + 2 ^ D.b - je D (t, s) % 2 ^ D.b) % 2 ^ D.b) := by
   rw [Finset.sum_eq_single (⟨((r : ℕ) + 2 ^ D.b - je D (t, s) % 2 ^ D.b) % 2 ^ D.b,
       Nat.mod_lt _ (by positivity)⟩ : Fin (setting D).E.W)
@@ -166,7 +167,7 @@ theorem part2G (t : Fin D.b) (s : Fin 2) :
 
 theorem part2 :
     ∑ x : Fin (setting D).E.W × Jh D × Col (setting D).τ,
-      keyMat (helperMap D) mpk F r (Sum.inr (Sum.inl x)) * assemble p 0 (Sum.inr (Sum.inl x)) =
+      keyMat (helperMap D) mpk F r (Sum.inr (Sum.inl x)) * p (Sum.inr (Sum.inl x)) =
       ∑ k ∈ Finset.range (2 * D.b), Yh D mpk p r k - ∑ t ∈ Finset.range D.b, rot D p t r := by
   simp only [Fintype.sum_prod_type]
   simp only [keyMat, Matrix.of_apply, sub_mul, Finset.sum_sub_distrib]
@@ -179,15 +180,18 @@ theorem part2 :
     exact part2H D mpk p r
   · rw [← Fin.sum_univ_eq_sum_range (fun t => rot D p t r), Finset.sum_comm]
     refine Finset.sum_congr rfl fun t _ => ?_
-    rw [Finset.sum_comm, Fin.sum_univ_two, rot, part2G, part2G]
+    rw [Finset.sum_comm, Fin.sum_univ_two, rot]
     have h0 : je D (t, 0) = 2 ^ (t : ℕ) := by simp [je]
     have h1 : je D (t, 1) = 2 ^ D.b - 2 ^ (t : ℕ) := by simp [je]
-    rw [h0, h1]
-    rfl
+    have e0 := part2G D p r t 0
+    have e1 := part2G D p r t 1
+    rw [h0] at e0
+    rw [h1] at e1
+    exact congrArg₂ (· + ·) e0 e1
 
 theorem part3 :
     ∑ c : Col (setting D).τ,
-      keyMat (helperMap D) mpk F r (Sum.inr (Sum.inr c)) * assemble p 0 (Sum.inr (Sum.inr c)) =
+      keyMat (helperMap D) mpk F r (Sum.inr (Sum.inr c)) * p (Sum.inr (Sum.inr c)) =
       if (r : ℕ) = 0 then Lt D mpk F p else 0 := by
   simp only [Fintype.sum_prod_type]
   simp only [keyMat, Matrix.of_apply]
@@ -204,11 +208,12 @@ theorem part3 :
   · have h : r ≠ (setting D).row0 := fun h => hr (by rw [h]; rfl)
     simp only [if_neg h, zero_mul, Finset.sum_const_zero, if_neg hr]
 
-/-- **Row `r` of `M_F (p, 0)`.** -/
-theorem pubShort_eq : pubShort (helperMap D) mpk F p r = Yfin D mpk F p r := by
-  show ∑ c, keyMat (helperMap D) mpk F r c * assemble p 0 c = _
-  rw [Fintype.sum_sum_type, Fintype.sum_sum_type, part1, part2, part3, Yfin]
-  abel
+/-- **Row `r` of `M_F p`.** -/
+theorem keyMat_eq : (keyMat (helperMap D) mpk F *ᵥ p) r = Yfin D mpk F p r := by
+  show ∑ c, keyMat (helperMap D) mpk F r c * p c = _
+  rw [Fintype.sum_sum_type, Fintype.sum_sum_type, Yfin]
+  exact (congrArg₂ (· + ·) (part1 D mpk F p r)
+    (congrArg₂ (· + ·) (part2 D mpk F p r) (part3 D mpk F p r))).trans (by abel)
 
 end Parts
 

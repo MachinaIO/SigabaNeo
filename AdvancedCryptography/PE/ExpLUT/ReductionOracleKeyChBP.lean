@@ -1,3 +1,5 @@
+import SigabaNeoStd.Circuit.Run.Update
+import SigabaNeoStd.Encode.ListBlocks
 import PE.ExpLUT.ReductionOracleSizes
 
 /-!
@@ -14,33 +16,9 @@ set_option linter.unusedSectionVars false
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Circuit.Run
+open SigabaNeo.Encode
 open AdvancedCryptography.PE.BranchingProgram Arch
-
-/-- The iterates of a family of maps. -/
-def iterN {α : Type} (g : ℕ → α → α) (a : α) : ℕ → α
-  | 0 => a
-  | n + 1 => g n (iterN g a n)
-
-theorem foldl_iterN {α : Type} (g : ℕ → α → α) (a : α) :
-    ∀ n : ℕ, Fin.foldl n (fun z (i : Fin n) => g i.val z) a = iterN g a n
-  | 0 => by simp [iterN]
-  | n + 1 => by
-    rw [Fin.foldl_succ_last]
-    simp only [Fin.val_castSucc, Fin.val_last, iterN]
-    rw [foldl_iterN g a n]
-
-theorem getD_flatMap_blocks {α β : Type} (d : β) (L : ℕ) :
-    ∀ (l : List α) (g : α → List β), (∀ x, (g x).length = L) →
-      ∀ i (hi : i < l.length) j, j < L → (l.flatMap g).getD (i * L + j) d = (g l[i]).getD j d
-  | [], _, _, i, hi, _, _ => by simp at hi
-  | x :: l, g, hg, 0, _, j, hj => by
-    simp only [List.flatMap_cons, Nat.zero_mul, Nat.zero_add, List.getElem_cons_zero]
-    rw [List.getD_append _ _ _ _ (by rw [hg]; exact hj)]
-  | x :: l, g, hg, i + 1, hi, j, hj => by
-    simp only [List.flatMap_cons, List.getElem_cons_succ]
-    rw [List.getD_append_right _ _ _ _ (by rw [hg]; nlinarith), hg,
-      show (i + 1) * L + j - L = i * L + j by rw [Nat.succ_mul]; omega]
-    exact getD_flatMap_blocks d L l g hg i (by simp at hi; omega) j hj
 
 section Run
 
@@ -97,7 +75,7 @@ theorem bp_step (b t : ℕ) (hb : S * 256 ≤ 2 ^ b) (F : LayeredProgram (Symbol
       Growing.tableIndex (iterN (preStep t F x) ⟨0, hS⟩ i) (x ⟨i, hi⟩) by
     unfold Growing.tableIndex; ring, Nat.mod_eq_of_lt hu]
   unfold tabOf
-  rw [getD_flatMap_blocks 0 (2 ^ b) _ _ (by simp) i (by simpa using hi) _ hu]
+  rw [getD_flatMap_uniform _ (n := 2 ^ b) (by simp) 0 (by simpa using hi) hu]
   simp [List.getD_eq_getElem?_getD, hu]
 
 theorem bpStates_eq (b t : ℕ) (hb : S * 256 ≤ 2 ^ b) (F : LayeredProgram (Symbol w8) S t)

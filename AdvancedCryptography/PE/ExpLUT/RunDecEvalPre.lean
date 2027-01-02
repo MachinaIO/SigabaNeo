@@ -1,3 +1,4 @@
+import SigabaNeoStd.Encode.ListBlocks
 import PE.ExpLUT.RunDecEvalBase
 
 /-!
@@ -14,6 +15,9 @@ set_option linter.unusedSectionVars false
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
+open SigabaNeo.Encode
+open SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Matrix Dim
 open AdvancedCryptography.PE.BranchingProgram
 
@@ -21,11 +25,11 @@ open AdvancedCryptography.PE.BranchingProgram
 structure eval_EnvOK (D : Dims) (κ : ℕ) (env : String → ℕ) : Prop where
   N : env "N" = D.N
   K : env "K" = D.K
-  C2 : env "C2" = nC2 D
-  M4 : env "M4" = nM4 D
-  G4 : env "G4" = nC2 D * nC2 D
-  AD : env "AD" = nAD D
-  CD : env "CD" = nCD D
+  C2 : env "C2" = C2 D
+  M4 : env "M4" = M4 D
+  G4 : env "G4" = Arch.C2 D * Arch.C2 D
+  AD : env "AD" = AD D
+  CD : env "CD" = CD D
   oAin : env "oAin" = oAin D κ
   oa : env "oa" = oa D
   ccb : env "ccb" = ccb D
@@ -60,42 +64,42 @@ section Bounds
 
 variable {D : Dims} {κ : ℕ}
 
-theorem eval_nMPK_eq : nMPK D κ = oAin D κ + κ * nAD D + (D.b * nAD D + 2) := by
-  simp only [nMPK, oAin, oA0, oa, oH, nBC, nJ2, nM4, nC2, nAD]; ring
+theorem eval_nMPK_eq : nMPK D κ = oAin D κ + κ * AD D + (D.b * AD D + 2) := by
+  simp only [nMPK, oAin, oA0, oa, oH, BC, J2, M4, C2, AD]; ring
 
-theorem eval_nMPK_eq' : nMPK D κ = oa D + κ * nC2 D + (nM4 D + κ * nAD D + D.b * nAD D + 2) := by
-  simp only [nMPK, oa, oH, nBC, nJ2, nM4, nC2, nAD]; ring
+theorem eval_nMPK_eq' : nMPK D κ = oa D + κ * C2 D + (M4 D + κ * AD D + D.b * AD D + 2) := by
+  simp only [nMPK, oa, oH, BC, J2, M4, C2, AD]; ring
 
-theorem eval_nCT_eq : nCT D κ = ccb D + κ * nC2 D + (κ * nCD D + nC2 D + 1) := by
-  simp only [nCT, ccb, cca, ch, nBC, nJ2, nC2, nCD]; ring
+theorem eval_length_Cc : nCT D κ = ccb D + κ * C2 D + (κ * CD D + C2 D + 1) := by
+  simp only [nCT, ccb, cca, ch, BC, J2, C2, CD]; ring
 
-theorem eval_nCT_eq' : nCT D κ = cci D κ + κ * nCD D + (nC2 D + 1) := by
-  simp only [nCT, cci, ccb, cca, ch, nBC, nJ2, nC2, nCD]; ring
+theorem eval_length_Cc' : nCT D κ = cci D κ + κ * CD D + (C2 D + 1) := by
+  simp only [nCT, cci, ccb, cca, ch, BC, J2, C2, CD]; ring
 
-theorem eval_lt_Ain {i r : ℕ} (hi : i < κ) (hr : r < nAD D) :
-    oAin D κ + i * nAD D + r < nMPK D κ := by
+theorem eval_lt_Ain {i r : ℕ} (hi : i < κ) (hr : r < AD D) :
+    oAin D κ + i * AD D + r < nMPK D κ := by
   have := mul_add_lt_mul hi hr
   rw [eval_nMPK_eq]; omega
 
-theorem eval_lt_a {i r : ℕ} (hi : i < κ) (hr : r < nC2 D) :
-    oa D + i * nC2 D + r < nMPK D κ := by
+theorem eval_lt_a {i r : ℕ} (hi : i < κ) (hr : r < C2 D) :
+    oa D + i * C2 D + r < nMPK D κ := by
   have := mul_add_lt_mul hi hr
   rw [eval_nMPK_eq']; omega
 
-theorem eval_lt_cinBot {i r : ℕ} (hi : i < κ) (hr : r < nC2 D) :
-    ccb D + i * nC2 D + r < nCT D κ := by
+theorem eval_lt_cinBot {i r : ℕ} (hi : i < κ) (hr : r < C2 D) :
+    ccb D + i * C2 D + r < nCT D κ := by
   have := mul_add_lt_mul hi hr
-  rw [eval_nCT_eq]; omega
+  rw [eval_length_Cc]; omega
 
-theorem eval_lt_cin {i r : ℕ} (hi : i < κ) (hr : r < nCD D) :
-    cci D κ + i * nCD D + r < nCT D κ := by
+theorem eval_lt_cin {i r : ℕ} (hi : i < κ) (hr : r < CD D) :
+    cci D κ + i * CD D + r < nCT D κ := by
   have := mul_add_lt_mul hi hr
-  rw [eval_nCT_eq']; omega
+  rw [eval_length_Cc']; omega
 
 end Bounds
 
 theorem eval_sum_col {D : Dims} {M : Type*} [AddCommMonoid M] (g : ℕ → M) :
-    ∑ u ∈ Finset.range (nC2 D), g u = ∑ c : Col D.K, g (colIdx c) :=
+    ∑ u ∈ Finset.range (C2 D), g u = ∑ c : Col D.K, g (colIdx c) :=
   (sum_col_eq_range (D := D) _ g fun _ => rfl).symm
 
 theorem eval_fin2 (a : Fin 2) : a = 0 ∨ a = 1 := by
@@ -145,20 +149,20 @@ theorem eval_pre {D : Dims} {env : String → ℕ} (he : eval_EnvOK D κ env) {i
     fun s1 ⟨hs1, hk1, hVA1, _⟩ => ?_
   -- `Ar = A^in_i · VA`
   refine good_bind NF (matMulT_ring impl κ H NF hc hK0 h2 hs1
-    (mm := nM4 D) (n := nC2 D * nC2 D) (p := 1) (ox := oAin D κ + i * nAD D) (oy := 0) (oz := 0)
+    (mm := M4 D) (n := C2 D * C2 D) (p := 1) (ox := oAin D κ + i * AD D) (oy := 0) (oz := 0)
     (by simp only [List.map_cons, List.map_nil, Size.eval, size_eval_lit, hM4, hG4, hN, hK])
     (by simp only [Index.eval, Size.eval, List.map_nil, List.sum_nil, Nat.add_zero, hoAin,
       hienv, hAD, hN]) i0 i0)
     fun s2 ⟨hs2, hk2, hv2, _⟩ => ?_
   -- `Cm = [a_i; cinBot_i]`
-  refine good_bind NF (copy_ring impl κ H NF hc h3 hs2 (N := D.N) (K := D.K) (n := nC2 D)
-    (os := oa D + i * nC2 D) (od := 0)
+  refine good_bind NF (copy_ring impl κ H NF h3 hs2 (N := D.N) (K := D.K) (n := C2 D)
+    (os := oa D + i * C2 D) (od := 0)
     (by simp only [Size.eval, hC2, hN])
     (by simp only [Index.eval, Size.eval, List.map_nil, List.sum_nil, Nat.add_zero, hoa,
       hienv, hC2, hN]) i0)
     fun s3 ⟨hs3, hk3, hv3, _⟩ => ?_
-  refine good_bind NF (copy_ring impl κ H NF hc h4 hs3 (N := D.N) (K := D.K) (n := nC2 D)
-    (os := ccb D + i * nC2 D) (od := nC2 D)
+  refine good_bind NF (copy_ring impl κ H NF h4 hs3 (N := D.N) (K := D.K) (n := C2 D)
+    (os := ccb D + i * C2 D) (od := C2 D)
     (by simp only [Size.eval, hC2, hN])
     (by simp only [Index.eval, Size.eval, List.map_nil, List.sum_nil, Nat.add_zero, hccb,
       hienv, hC2, hN])
@@ -166,7 +170,7 @@ theorem eval_pre {D : Dims} {env : String → ℕ} (he : eval_EnvOK D κ env) {i
     fun s4 ⟨hs4, hk4, hv4, hp4⟩ => ?_
   -- `x2 = c^in_i · VA`
   refine good_bind NF (matMulT_ring impl κ H NF hc hK0 h5 hs4
-    (mm := nC2 D) (n := nC2 D * nC2 D) (p := 1) (ox := cci D κ + i * nCD D) (oy := 0) (oz := 0)
+    (mm := C2 D) (n := C2 D * C2 D) (p := 1) (ox := cci D κ + i * CD D) (oy := 0) (oz := 0)
     (by simp only [List.map_cons, List.map_nil, Size.eval, size_eval_lit, hC2, hG4, hN, hK])
     (by simp only [Index.eval, Size.eval, List.map_nil, List.sum_nil, Nat.add_zero, hcci,
       hienv, hCD, hN]) i0 i0)
@@ -175,16 +179,16 @@ theorem eval_pre {D : Dims} {env : String → ℕ} (he : eval_EnvOK D κ env) {i
   have hCm : MatAt D s4 "Cm" 0 (cinMat (mpk.a ⟨i, hi⟩) (ct.cinBot ⟨i, hi⟩)) := by
     intro a c
     rcases eval_fin2 a with rfl | rfl
-    · have hc' := colIdx_lt c
-      rw [show (0 : ℕ) + (((0 : Fin 2) : ℕ) * nC2 D + colIdx c) = colIdx c by simp,
+    · have hc' : colIdx c < C2 D := colIdx_lt c
+      rw [show (0 : ℕ) + (((0 : Fin 2) : ℕ) * C2 D + colIdx c) = colIdx c by simp,
         hp4 _ (Or.inl (by omega)), show colIdx c = 0 + colIdx c by simp, hv3 _ hc',
         rv_congr (hk2 "mpk" (by decide)), rv_congr (hk1 "mpk" (by decide)),
         hw.1 _ (by have := eval_lt_a hi hc'; omega)]
       have := getD_mpkList_a mpk ⟨i, hi⟩ c
       rw [show ((⟨i, hi⟩ : Fin κ) : ℕ) = i from rfl] at this
       exact this
-    · have hc' := colIdx_lt c
-      rw [show (0 : ℕ) + (((1 : Fin 2) : ℕ) * nC2 D + colIdx c) = nC2 D + colIdx c by simp,
+    · have hc' : colIdx c < C2 D := colIdx_lt c
+      rw [show (0 : ℕ) + (((1 : Fin 2) : ℕ) * C2 D + colIdx c) = C2 D + colIdx c by simp,
         hv4 _ hc', rv_congr (hk3 "ct" (by decide)), rv_congr (hk2 "ct" (by decide)),
         rv_congr (hk1 "ct" (by decide)), hw.2.2 _ (by have := eval_lt_cinBot hi hc'; omega)]
       have := getD_ctList_cinBot ct ⟨i, hi⟩ c
@@ -197,11 +201,11 @@ theorem eval_pre {D : Dims} {env : String → ℕ} (he : eval_EnvOK D κ env) {i
     fun s6 ⟨hs6, hk6, hVC6, _⟩ => ?_
   -- `x3 = VC · ccur`
   refine good_bind NF (matMulT_ring impl κ H NF hc hK0 h7 hs6
-    (mm := nC2 D) (n := nC2 D) (p := 1) (ox := 0) (oy := 0) (oz := 0)
+    (mm := C2 D) (n := C2 D) (p := 1) (ox := 0) (oy := 0) (oz := 0)
     (by simp only [List.map_cons, List.map_nil, Size.eval, size_eval_lit, hC2, hN, hK]) i0 i0 i0)
     fun s7 ⟨hs7, hk7, hv7, _⟩ => ?_
   -- `cr = x2 + x3`
-  refine good_bind NF (radd_ring impl κ H NF hc hK0 h8 hs7 (n := nC2 D) (ox := 0) (oy := 0) (oz := 0)
+  refine good_bind NF (radd_ring impl κ H NF hc hK0 h8 hs7 (n := C2 D) (ox := 0) (oy := 0) (oz := 0)
     (by simp only [List.map_cons, List.map_nil, Size.eval, hC2, hN, hK]) i0 i0 i0)
     fun s8 ⟨hs8, hk8, hv8, _⟩ => ?_
   -- the coefficients
@@ -212,29 +216,29 @@ theorem eval_pre {D : Dims} {env : String → ℕ} (he : eval_EnvOK D κ env) {i
     (by simp only [Index.eval, Size.eval, List.map_nil, List.sum_nil, Nat.add_zero, hienv]) i0)
   rintro s9 ⟨hs9, hk9, hv9, -⟩
   -- the values
-  have hVA1' : ∀ ri x, rv D.N D.K s1 "VA" (colIdx ri * nC2 D + colIdx x) =
+  have hVA1' : ∀ ri x, rv D.N D.K s1 "VA" (colIdx ri * C2 D + colIdx x) =
       (setting D).ginv A x ri := by
     intro ri x
     have h := hVA1 ri x
     rwa [Nat.zero_add] at h
-  have hVA : ∀ ri x, rv D.N D.K s4 "VA" (colIdx ri * nC2 D + colIdx x) = (setting D).ginv A x ri := by
+  have hVA : ∀ ri x, rv D.N D.K s4 "VA" (colIdx ri * C2 D + colIdx x) = (setting D).ginv A x ri := by
     intro ri x
     rw [rv_congr (hk4 "VA" (by decide)), rv_congr (hk3 "VA" (by decide)),
       rv_congr (hk2 "VA" (by decide))]
     exact hVA1' ri x
   have hAr : MatAt D s2 "Ar" 0 (mulPK (setting D) A (mpk.Ain ⟨i, hi⟩)) := by
     intro a j
-    rw [hv2 _ (by have := eval_mat_lt a j; omega)]
+    rw [hv2 _ (by have := matEntry_lt a j; omega)]
     simp only [Nat.div_one, Nat.mod_one, Nat.zero_mul, Nat.zero_add]
-    rw [eval_sum_col2]
+    rw [sum_col_pairs_eq_range]
     simp only [mulPK, Matrix.of_apply, Matrix.mul_apply]
     refine Finset.sum_congr rfl fun ri _ => Finset.sum_congr rfl fun x _ => ?_
-    have hm1 : rv D.N D.K s1 "mpk" (oAin D κ + i * nAD D + ((↑a * nC2 D + colIdx j) *
-        (nC2 D * nC2 D) + (colIdx ri * nC2 D + colIdx x))) = mpk.Ain ⟨i, hi⟩ (ri.1, j, ri.2) a x := by
+    have hm1 : rv D.N D.K s1 "mpk" (oAin D κ + i * AD D + ((↑a * C2 D + colIdx j) *
+        (C2 D * C2 D) + (colIdx ri * C2 D + colIdx x))) = mpk.Ain ⟨i, hi⟩ (ri.1, j, ri.2) a x := by
       have := getD_mpkList_Ain mpk ⟨i, hi⟩ a j ri x
       rw [show ((⟨i, hi⟩ : Fin κ) : ℕ) = i from rfl] at this
-      rw [show oAin D κ + i * nAD D + ((↑a * nC2 D + colIdx j) * (nC2 D * nC2 D) +
-          (colIdx ri * nC2 D + colIdx x)) = oAin D κ + i * nAD D + adIdx a j ri x by
+      rw [show oAin D κ + i * AD D + ((↑a * C2 D + colIdx j) * (C2 D * C2 D) +
+          (colIdx ri * C2 D + colIdx x)) = oAin D κ + i * AD D + adIdx a j ri x by
         simp only [adIdx]; ring, rv_congr (hk1 "mpk" (by decide)),
         hw.1 _ (eval_lt_Ain hi (adIdx_lt a j ri x))]
       exact this
@@ -242,17 +246,17 @@ theorem eval_pre {D : Dims} {env : String → ℕ} (he : eval_EnvOK D κ env) {i
   have hx2 : ∀ j : Col D.K, rv D.N D.K s5 "x2" (colIdx j) =
       ∑ ri : Col D.K, (ct.cin ⟨i, hi⟩ (ri.1, j, ri.2) ᵥ* (setting D).ginv A) ri := by
     intro j
-    rw [show colIdx j = 0 + colIdx j by simp, hv5 _ (by have := colIdx_lt j; omega)]
+    rw [show colIdx j = 0 + colIdx j by simp, hv5 _ (by have : colIdx j < C2 D := colIdx_lt j; omega)]
     simp only [Nat.div_one, Nat.mod_one, Nat.zero_mul, Nat.zero_add]
-    rw [eval_sum_col2]
+    rw [sum_col_pairs_eq_range]
     simp only [Matrix.vecMul, dotProduct]
     refine Finset.sum_congr rfl fun ri _ => Finset.sum_congr rfl fun x _ => ?_
-    have hc1 : rv D.N D.K s4 "ct" (cci D κ + i * nCD D + (colIdx j * (nC2 D * nC2 D) +
-        (colIdx ri * nC2 D + colIdx x))) = ct.cin ⟨i, hi⟩ (ri.1, j, ri.2) x := by
+    have hc1 : rv D.N D.K s4 "ct" (cci D κ + i * CD D + (colIdx j * (C2 D * C2 D) +
+        (colIdx ri * C2 D + colIdx x))) = ct.cin ⟨i, hi⟩ (ri.1, j, ri.2) x := by
       have := getD_ctList_cin ct ⟨i, hi⟩ j ri x
       rw [show ((⟨i, hi⟩ : Fin κ) : ℕ) = i from rfl] at this
-      rw [show cci D κ + i * nCD D + (colIdx j * (nC2 D * nC2 D) + (colIdx ri * nC2 D + colIdx x)) =
-          cci D κ + i * nCD D + cdIdx j ri x by simp only [cdIdx]; ring,
+      rw [show cci D κ + i * CD D + (colIdx j * (C2 D * C2 D) + (colIdx ri * C2 D + colIdx x)) =
+          cci D κ + i * CD D + cdIdx j ri x by simp only [cdIdx]; ring,
         rv_congr (hk4 "ct" (by decide)), rv_congr (hk3 "ct" (by decide)),
         rv_congr (hk2 "ct" (by decide)), rv_congr (hk1 "ct" (by decide)),
         hw.2.2 _ (eval_lt_cin hi (cdIdx_lt j ri x))]
@@ -262,7 +266,7 @@ theorem eval_pre {D : Dims} {env : String → ℕ} (he : eval_EnvOK D κ env) {i
       ∑ ri : Col D.K, digits (setting D) (cinMat (mpk.a ⟨i, hi⟩) (ct.cinBot ⟨i, hi⟩))
         (ri.1, j, ri.2) * cv ri := by
     intro j
-    rw [show colIdx j = 0 + colIdx j by simp, hv7 _ (by have := colIdx_lt j; omega)]
+    rw [show colIdx j = 0 + colIdx j by simp, hv7 _ (by have : colIdx j < C2 D := colIdx_lt j; omega)]
     simp only [Nat.div_one, Nat.mod_one, Nat.zero_mul, Nat.zero_add]
     rw [eval_sum_col]
     refine Finset.sum_congr rfl fun ri _ => ?_

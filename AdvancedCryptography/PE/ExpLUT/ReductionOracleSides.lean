@@ -4,7 +4,7 @@ import SigabaNeoStd.Circuit.Hom
 /-!
 # The replaced oracle nodes: the adversary's side of an oracle node
 
-The run of an oracle node of the adversary against the handler `HA` of the experiment's oracle
+The run of an oracle node of the adversary against the handler `HAof` of the experiment's oracle
 (`run_A_ch`, `run_A_bad`), split at the reads of the input regions (`rdA`). The shared port laws apply to the experiment state `St κ`.
 -/
 
@@ -88,13 +88,13 @@ theorem run_A_ch (A : Implementation) (kA : ℕ) {κ : ℕ}
     (O : Fin 3 × List Bool → StateT (St κ) PMF (List Bool))
     (o : String) (i : ℕ) (hi : i < 3) (ho : o.toNat? = some i)
     (ins outs : List (Ref × Size)) (env : String → ℕ) (s : Store) :
-    Node.run A kA (HA O) (.oracle o ins outs) env s =
+    Node.run A kA (HAof O) (.oracle o ins outs) env s =
       liftA (ins.mapM (rdA A kA env s)) >>= fun xs =>
         (OptionT.lift (O (⟨i, hi⟩, Program.wordOf xs)) : NA κ (List Bool)) >>= fun ans =>
           liftA (WR A kA env outs s ans) := by
   rw [run_oracle_A]
   congr 1; funext xs
-  simp only [HA, ho, dif_pos hi, bind_assoc, pure_bind]
+  simp only [HAof, ho, dif_pos hi, bind_assoc, pure_bind]
   congr 1; funext ans
   rw [length_wordIn', shOut, List.length_map]
   simp [WR, shOut]
@@ -103,12 +103,12 @@ theorem run_A_bad (A : Implementation) (kA : ℕ) {κ : ℕ}
     (O : Fin 3 × List Bool → StateT (St κ) PMF (List Bool))
     (o : String) (ho : ∀ i, o.toNat? = some i → 3 ≤ i)
     (ins outs : List (Ref × Size)) (env : String → ℕ) (s : Store) :
-    Node.run A kA (HA O) (.oracle o ins outs) env s =
+    Node.run A kA (HAof O) (.oracle o ins outs) env s =
       liftA (ins.mapM (rdA A kA env s)) >>= fun _ => failure := by
   rw [run_oracle_A]
   congr 1; funext xs
-  have : (HA O).oracle o xs (shOut A kA env outs) = failure := by
-    simp only [HA]
+  have : (HAof O).oracle o xs (shOut A kA env outs) = failure := by
+    simp only [HAof]
     split
     · rename_i i hi; rw [dif_neg (by have := ho i hi; omega)]
     · rfl

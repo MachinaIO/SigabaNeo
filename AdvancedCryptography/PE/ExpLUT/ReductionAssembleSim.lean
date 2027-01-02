@@ -24,17 +24,12 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red
 
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Dim Arch
 open AdvancedCryptography.PE AdvancedCryptography.PE.BranchingProgram
 
 namespace Asm
-
-/-! ### The handlers are the generic ones -/
-
-theorem HA_eq {κ : ℕ} (O : Fin 3 × List Bool → StateT (St κ) PMF (List Bool)) :
-    (HA O : Handler (Red.NA κ)) = HAof O := rfl
-
-theorem HB_eq' : (HB : Handler Red.NB) = HBof := rfl
 
 /-! ### The circuit -/
 
@@ -187,11 +182,11 @@ section Good
 
 variable (S κ : ℕ) (hS : 0 < S)
 
-theorem oracleR_good (keyW : MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool))
+theorem oracleR_good (keyR : KeyR S κ hS)
     (inst : Bridge.CInst (dims S κ)) (q : Fin 3 × List Bool) :
     ∀ st : St κ, (st.attr.isSome = st.sec.isSome ∧ ∀ σ, st.sec = some σ →
         st.attr = some σ.1 ∧ σ.2.length = selCoins S κ) →
-      ∀ p ∈ (oracleR (specC S κ hS keyW inst) q st).support,
+      ∀ p ∈ (oracleR (specK S κ hS keyR inst) q st).support,
         p.2.attr.isSome = p.2.sec.isSome ∧ ∀ σ, p.2.sec = some σ →
           p.2.attr = some σ.1 ∧ σ.2.length = selCoins S κ := by
   intro st hst p hp

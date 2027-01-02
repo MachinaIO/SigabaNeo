@@ -46,6 +46,7 @@ Start with [SigabaNeoStd.lean](SigabaNeoStd.lean) or import just the module you 
 | [Primitives](SigabaNeoStd/Primitives.lean) | One `sigaba primitive` declaration per file |
 | [Oracles](SigabaNeoStd/Oracles.lean) | Oracle definitions and separate implementations |
 | [Crypto](SigabaNeoStd/Crypto.lean) | Shared parameters, constructions and proofs |
+| [Probability](SigabaNeoStd/Probability/) | Products of discrete laws, finite enumerations and fair-coin tapes |
 | [Lattices](SigabaNeoStd/Lattices.lean) | Lattice algorithms and [Regev PKE](SigabaNeoStd/Lattices/PKE/README.md) |
 | [Codes](SigabaNeoStd/Codes.lean) | Code-based assumptions such as [decision LPN](SigabaNeoStd/Codes/LPN.lean) |
 | [Circuit](SigabaNeoStd/Circuit.lean) | Reusable operations, circuit composition, proofs and reports |
@@ -340,11 +341,19 @@ An optional documentation skill is available at [plugin/skills/sigaba/SKILL.md](
 | Primitives, assumptions & costs | [Primitives](docs/PRIMITIVES.md), [Assumptions](docs/ASSUMPTIONS.md), [Asymptotics](docs/ASYMPTOTIC.md), [Standings](SigabaNeo/Standings.lean) |
 | Implementation circuits, programs, cost & Component diffs | [Circuits](docs/CIRCUIT.md), [schoolbook vs NTT](SigabaNeoStd/Circuit/Examples/PolyMul.lean), `sigaba circuit report` |
 | NAND circuits, subcircuits and machine games | [Fixed circuits](docs/FIXED.md) |
+| CUDA implementations of lattice subcircuits and PTX replay | [GPU verification](docs/GPU.md) |
 | Mathematical presentations | [Author and check a paper](docs/PAPER.md), [SigabaNeoLatex](SigabaNeoLatex.lean), [checked formula language](SigabaNeo/Trusted/Paper.lean) |
 | Standard library & implementations | [SigabaNeoStd](SigabaNeoStd.lean), [Regev one-bit PKE](SigabaNeoStd/Lattices/PKE/Regev.lean), [ExpLUT predicate encryption](AdvancedCryptography/README.md) |
 | Verification & trust boundary | [Verification guide](docs/VERIFICATION.md), [Design](docs/DESIGN.md), [pinned dependencies](docs/M0.md), [benchmarks](docs/LEARNING.md) |
 
 ## Tests
+
+Every test run requires the [ExpLUT GPU certificate](docs/GPU.md#certifying-a-submission)
+for the full submitted family. A missing proof source or a failed audit
+causes the suite to fail. The suite also checks the [runtime PTX execution
+and distribution proofs](docs/GPU.md#execution-proofs-for-the-runtime-entries).
+The [runtime checks](docs/GPU.md#running-the-explut-component-tests)
+can also send the same Lean component calls to a CUDA device.
 
 ```sh
 cd "$CORE"

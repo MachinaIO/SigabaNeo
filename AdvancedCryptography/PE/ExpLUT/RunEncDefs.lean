@@ -1,3 +1,5 @@
+import PE.ExpLUT.RunLayout
+import SigabaNeoStd.Circuit.Run.Update
 import PE.ExpLUT.RunLaw
 
 /-!
@@ -21,37 +23,17 @@ function `ℕ → Rg D` (only its values below `n` matter), and a write of `n` e
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 open AdvancedCryptography.PE.BranchingProgram
-
-/-- `f` with `g 0, …, g (n − 1)` written at `o, …, o + n − 1`. -/
-def upd {α : Type*} (f : ℕ → α) (o n : ℕ) (g : ℕ → α) : ℕ → α :=
-  fun r => if o ≤ r ∧ r < o + n then g (r - o) else f r
 
 variable (D : Dims) (κ : ℕ)
 
 /-! ### The layout (the sizes of the circuit at `D`) -/
 
-abbrev C2 : ℕ := 2 * D.K
-abbrev M4 : ℕ := 4 * D.K
 abbrev G4 : ℕ := 4 * D.K * D.K
-abbrev CD : ℕ := 8 * D.K * D.K * D.K
-abbrev AD : ℕ := 16 * D.K * D.K * D.K
-abbrev J2 : ℕ := 2 * D.b
-abbrev BC : ℕ := D.mb + D.K
-abbrev oH : ℕ := 2 * BC D
-abbrev oa : ℕ := oH D + J2 D * M4 D
-abbrev oA0 : ℕ := oa D + κ * C2 D
-abbrev oAin : ℕ := oA0 D κ + M4 D
-abbrev oAaut : ℕ := oAin D κ + κ * AD D
-abbrev od : ℕ := oAaut D κ + D.b * AD D
 abbrev P : ℕ := od D κ + 2
-abbrev ch : ℕ := BC D
-abbrev cca : ℕ := ch D + J2 D * C2 D
-abbrev ccb : ℕ := cca D + D.b * CD D
-abbrev cci : ℕ := ccb D + κ * C2 D
-abbrev cc0 : ℕ := cci D κ + κ * CD D
-abbrev ccm : ℕ := cc0 D κ + C2 D
 abbrev Cc : ℕ := ccm D κ + 1
 
 /-! ### The computation -/

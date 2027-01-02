@@ -1,15 +1,17 @@
-import SigabaNeoStd.Lattices.PKE.Regev.Component
+import SigabaNeoStd.Circuit.PowerOfTwo.Framing
 import SigabaNeoStd.Lattices.PKE.Regev.Registry
 
 /-!
 # Parsing the Regev instance word
 
-`parseSample` (`SigabaNeoStd.Lattices.PKE.Regev.Component`) recovers the public pair from the LWE instance
+`parseSample` (`SigabaNeoStd.Circuit.PowerOfTwo.Framing`) recovers the public pair from the LWE instance
 word `Regev.Math.instanceWord` (`parseSample_instanceWord`), and the instance word has an explicit
 polynomial length bound (`instanceWord_length_le`).
 -/
 
 namespace SigabaNeo.Lattices.PKE.Regev
+
+open SigabaNeo.Circuit.PowerOfTwo
 
 open SigabaNeo.Circuit.Ops
 
@@ -22,36 +24,6 @@ def matEntries {m n K : ℕ} (A : Regev.Math.Mat m n K) : List ℕ :=
 
 /-- An explicit polynomial bound on the length of the instance word. -/
 def instanceBound (m n K : ℕ) : ℕ := 8 * (m + 1) * (n + 1) * (K + 2)
-
-/-! ### Framing -/
-
-theorem unframeW_frame_append (x y : List Bool) : unframeW (frame x ++ y) = (x, y) := by
-  induction x with
-  | nil => simp [frame, unframeW]
-  | cons b x ih =>
-    have h : frame (b :: x) ++ y = true :: b :: (frame x ++ y) := by simp [frame]
-    rw [h, unframeW, ih]
-
-theorem unframeN_encList_append {α : Type*} (enc : α ↪ List Bool) (l : List α)
-    (y : List Bool) : unframeN l.length (encList enc l ++ y) = l.map enc := by
-  induction l with
-  | nil => simp [unframeN]
-  | cons a l ih =>
-    simp only [List.length_cons, encList_cons, List.append_assoc, unframeN,
-      unframeW_frame_append, ih, List.map_cons]
-
-theorem unframeN_encList {α : Type*} (enc : α ↪ List Bool) (l : List α) :
-    unframeN l.length (encList enc l) = l.map enc := by
-  simpa using unframeN_encList_append enc l []
-
-theorem ofBitsLE_bits (v : ℕ) : ofBitsLE v.bits = v := by
-  induction v using Nat.binaryRec' with
-  | zero => simp [ofBitsLE]
-  | bit b v h ih =>
-    rw [Nat.bits_append_bit _ _ h]
-    simp only [ofBitsLE, List.foldr_cons] at ih ⊢
-    rw [ih, Nat.bit_val]
-    ring
 
 /-! ### The instance word -/
 

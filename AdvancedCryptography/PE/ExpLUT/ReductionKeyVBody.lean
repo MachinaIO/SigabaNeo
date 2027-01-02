@@ -15,6 +15,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key
 
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Matrix
 open Arch Dim Arch.EncRun Oracle
 
@@ -105,30 +109,30 @@ theorem vBody_run (env : String → ℕ)
     intro r h
     rw [hgt, upd_out _ _ (Or.inr (by omega)), k₁ .Gt (by decide)]
     exact hz r h
-  have hy (c : Col C.D.K) : σ₂ .Gt (cIdx c) =
+  have hy (c : Col C.D.K) : σ₂ .Gt (colIdx c) =
       ((setting C.D).E.σ ((setting C.D).idx j) ∘ h1Of mpk ((helperMap C.D).fwd t)) c := by
-    rw [hgt, upd0 (cIdx_lt c), Nat.zero_add, hck, upd0 (cIdx_lt c)]
+    rw [hgt, upd_all _ _ _ (colIdx_lt c), Nat.zero_add, hck, upd_all _ _ _ (colIdx_lt c)]
     exact vAut_col hm t j c
   refine v_out (ko_GInvT (b0 := .Gt) (bo := .VY) (o0 := 0) (oo := 0) (n := C2 C.D)
     (σ₂ .Gt) r₂ (by pse) (by rw [Nat.zero_mul]; rfl)
     (by rw [Nat.zero_add, hc]; exact le_rfl) (by rw [Nat.zero_mul]; rfl)
     (by rw [Nat.zero_add]; exact hb.le) (fun _ _ ↦ by rw [Nat.zero_add]))
     fun F₃ σ₃ r₃ u₃ k₃ hgy ↦ ?_
-  have hg (c x : Col C.D.K) : σ₃ .VY (cIdx c * C2 C.D + cIdx x) =
+  have hg (c x : Col C.D.K) : σ₃ .VY (colIdx c * C2 C.D + colIdx x) =
       ginvTop (S := setting C.D)
         ((setting C.D).E.σ ((setting C.D).idx j) ∘ h1Of mpk ((helperMap C.D).fwd t)) x c := by
-    have hlt := lt_blk (cIdx_lt c) (cIdx_lt x)
-    rw [hgy, upd0 hlt]
+    have hlt := mul_add_lt_mul (colIdx_lt c) (colIdx_lt x)
+    rw [hgy, upd_all _ _ _ hlt]
     exact v_ginv_top hy hz₂ c x
   refine v_out (ko_MatMulT (b0 := .Vr) (b1 := .VY) (bo := .Vr) (o0 := src) (o1 := 0)
     (oo := dst) (mm := nLp C.D) (n := C2 C.D) (p := C2 C.D) r₃
     (by simp only [List.map_cons, List.map_nil, Size.eval, oe_nLp, oe_C2, oe_N, oe_K])
     (by simp only [Index.eval, Size.eval, List.map_nil, List.sum_nil, Nat.add_zero, oe_N,
-      oe_nV, bindVar, ite_true, src]) (le_blk (show j.val < 2 ^ C.D.b from j.isLt))
+      oe_nV, bindVar, ite_true, src]) (mul_add_le_mul (show j.val < 2 ^ C.D.b from j.isLt))
     (by rw [Nat.zero_mul]; rfl) (by rw [Nat.zero_add]; exact hb.le)
     (by simp only [Index.eval, Size.eval, List.map_nil, List.sum_nil, Nat.add_zero, oe_N,
       oe_nV, bindVar, show ("t" : String) ≠ "j" by decide, ite_false, ite_true, dst])
-    (le_blk hj)) fun F₄ σ₄ r₄ u₄ k₄ hvr ↦ ?_
+    (mul_add_le_mul hj)) fun F₄ σ₄ r₄ u₄ k₄ hvr ↦ ?_
   have h₁ : σ₄ .one 0 = 1 := by
     rw [k₄ _ (by decide), k₃ _ (by decide), k₂ _ (by decide), k₁ _ (by decide), h1]
   refine kx_node (vDiag_sub env t j hj r₄ h₁) ?_

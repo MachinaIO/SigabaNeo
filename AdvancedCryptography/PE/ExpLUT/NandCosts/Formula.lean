@@ -1,4 +1,4 @@
-import SigabaNeoStd.Circuit.Direct.Work.Ring
+import SigabaNeoStd.Circuit.Direct.Work.Gaussian
 import SigabaNeoStd.Circuit.Direct.Work.Parser
 
 /-!
@@ -87,9 +87,7 @@ def keyCost (κ : α) (e : String → α) (p layers rotations : α) :=
   let c := e "C2"
   let j := e "J2"
   let m := e "mb"
-  let d := w*j*c + c
-  let box := fun i => Cost.box (i*n) k p (e "bxB")
-  let test := fun i => Cost.inBox (i*n) k p
+  let bc := e "BC"
   let aut := fun i => Cost.aut i n k p
   let vec := fun i => Cost.vecMat i 1 n k
   let add := fun i => Cost.ringAdd (i*n) k
@@ -98,10 +96,11 @@ def keyCost (κ : α) (e : String → α) (p layers rotations : α) :=
   Cost.field (e "Kin") v (e "Lmsk") true + Cost.field (e "Kin") v (e "Lt") false +
     Cost.table (e "Lt") v b w layers + 4 + 4 +
     Cost.monomial n k p 1 + Cost.scaleG 1 n k + κ * stepCost e p rotations false +
-    w * box m + box d + w * (aut m + vec m + j * (aut c + vec c + add 1)) +
+    Cost.gaussian (e "KC"*n) k p (14*e "u") +
+    w * (aut bc + vec bc + j * (aut c + vec c + add 1)) +
     b * (rotate + rotate) + vec c + add 1 + sub + w*n * Cost.canon k +
-    w * (aut (e "Tn") + Cost.matMulT m k 1 n k + add m) +
-    test d + w * (test m + 4) + (e "KC" * n * k)*2 + ((2*e "Lsk" + 1)*1)*2 + v*4
+    w * (add k + aut (e "Tn") + Cost.matMulT m k 1 n k + add m) +
+    ((2*e "Lsk" + 1)*1)*2 + v*4
 
 def decCost (κ : α) (e : String → α) (p layers rotations : α) :=
   let n := e "N"

@@ -2,6 +2,12 @@ name = "SigabaNeo"
 version = "0.1.0"
 defaultTargets = ["SigabaNeo", "SigabaNeoDSL", "SigabaNeoStd", "SigabaNeoLatex"]
 
+# The PTX model and parser. FloatLib is pinned by the Lachesis package.
+[[require]]
+name = "lachesis"
+git = "https://github.com/MachinaIO/Lachesis"
+rev = "6accf87c32bc8a0a18c333435df9778cd9040dc9"
+
 # Keep the toolchain aligned with this exact cslib-frontier commit. Its manifest
 # also pins Mathlib and cslib. See docs/M0.md for the dependency policy.
 [[require]]

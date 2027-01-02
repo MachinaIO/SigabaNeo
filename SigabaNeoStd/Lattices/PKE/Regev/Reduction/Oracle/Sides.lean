@@ -87,7 +87,7 @@ theorem run_fin (A : Implementation) (kA : ℕ) (a : Algorithm) (env : String �
     (scratchLen_lUpd C A kA env F outs ans hS),
     E_of_agree C p ρ il _ st (agree_lUpd C A kA env p ρ il F st outs ans hag)]
 
-theorem liftB_eq {α : Type} (x : NB α) : liftB x = ψ.f x := rfl
+theorem liftB_eq {α : Type} (x : NB α) : liftB (St := SimState) x = (ψ (St := SimState)).f x := rfl
 
 theorem run_oracle_A (A : Implementation) (kA : ℕ) (H : Handler NA) (o : String)
     (ins outs : List (Ref × Size)) (env : String → ℕ) (s : Store) :
@@ -98,20 +98,20 @@ theorem run_oracle_A (A : Implementation) (kA : ℕ) (H : Handler NA) (o : Strin
             guardM (y.length = c.eval kA env)
             writeRef A kA s env r y) s) := by
   rw [Node.run_oracle, ← bind_pure (ins.mapM (rdA A kA env s)), ← reads_eq]
-  simp only [liftB_eq, ψ.map_bind, ψ.map_mapM, ψ.map_readRef, ψ.map_pureM, ψ.map_guardM,
-    ψ.map_foldlM, ψ.map_writeRef, bind_assoc, pure_bind]
+  simp only [liftB_eq, (ψ (St := SimState)).map_bind, (ψ (St := SimState)).map_mapM, (ψ (St := SimState)).map_readRef, (ψ (St := SimState)).map_pureM, (ψ (St := SimState)).map_guardM,
+    (ψ (St := SimState)).map_foldlM, (ψ (St := SimState)).map_writeRef, bind_assoc, pure_bind]
   rfl
 
 theorem run_A_ch (A : Implementation) (kA : ℕ) (O : Fin 5 × List Bool → StateT SimState PMF (List Bool))
     (o : String) (i : ℕ) (hi : i < 5) (ho : o.toNat? = some i)
     (ins outs : List (Ref × Size)) (env : String → ℕ) (s : Store) :
-    Node.run A kA (HA O) (.oracle o ins outs) env s =
+    Node.run A kA (HAof O) (.oracle o ins outs) env s =
       liftB (ins.mapM (rdA A kA env s)) >>= fun xs =>
         (OptionT.lift (O (⟨i, hi⟩, Program.wordOf xs)) : NA (List Bool)) >>= fun ans =>
           liftB (WR A kA env outs s ans) := by
   rw [run_oracle_A]
   congr 1; funext xs
-  simp only [HA, ho, dif_pos hi, bind_assoc, pure_bind]
+  simp only [HAof, ho, dif_pos hi, bind_assoc, pure_bind]
   congr 1; funext ans
   rw [length_wordIn', shOut, List.length_map]
   simp [WR, shOut]
@@ -119,12 +119,12 @@ theorem run_A_ch (A : Implementation) (kA : ℕ) (O : Fin 5 × List Bool → Sta
 theorem run_A_bad (A : Implementation) (kA : ℕ) (O : Fin 5 × List Bool → StateT SimState PMF (List Bool))
     (o : String) (ho : ∀ i, o.toNat? = some i → 5 ≤ i)
     (ins outs : List (Ref × Size)) (env : String → ℕ) (s : Store) :
-    Node.run A kA (HA O) (.oracle o ins outs) env s =
+    Node.run A kA (HAof O) (.oracle o ins outs) env s =
       liftB (ins.mapM (rdA A kA env s)) >>= fun _ => failure := by
   rw [run_oracle_A]
   congr 1; funext xs
-  have : (HA O).oracle o xs (shOut A kA env outs) = failure := by
-    simp only [HA]
+  have : (HAof O).oracle o xs (shOut A kA env outs) = failure := by
+    simp only [HAof]
     split
     · rename_i i hi; rw [dif_neg (by have := ho i hi; omega)]
     · rfl

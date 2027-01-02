@@ -1,3 +1,4 @@
+import SigabaNeoStd.Probability.Enumeration
 import PE.ExpLUT.ReductionComponent
 
 /-!
@@ -6,76 +7,42 @@ import PE.ExpLUT.ReductionComponent
 The reduction draws its own randomness from the selection coins `cs` (`Red.selView`): `B⁽²⁾`,
 `H⁽²⁾`, `d₂` with `unifRing`, the flooding errors with `floodRingOf`, and the programming bits.
 This file computes the law of `selView` on fair coins (`selView_law`: the blocks of coins are
-independent, `coins_map_famOf`, `coins_map_zr`) and bounds the distance of the reduction's view
+independent, `coins_map_famOf`, `coins_map_bits`) and bounds the distance of the reduction's view
 `red` (exactly uniform `B⁽²⁾`, `H⁽²⁾`, `d₂`) to the view the reduction computes from its coins
 (`closeTo_red_redView`), at `(|BCol| + |J| |Col| + 1) N / 2^K`.
 -/
 
+open SigabaNeo.Probability
+
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Hide
+
+open SigabaNeo.CoinBlocks (slice famOf slice_take famOf_take famOf_take_drop coins_map_famOf coins_step coins_map_bits)
 
 open SigabaNeo SigabaNeo.Lattices Cslib Cslib.Probability Dim Arch Samplers Red
 open scoped ENNReal
 
 /-! ### Complete enumerations -/
 
-/-- `l` lists every element of `ι` exactly once. -/
-def Enum {ι : Type} (l : List ι) : Prop := l.Nodup ∧ ∀ i, i ∈ l
+open SigabaNeo.Encode
 
-theorem enum_fins (n : ℕ) : Enum (fins n) := ⟨List.nodup_finRange n, List.mem_finRange⟩
-
-theorem enum_prodL {α β : Type} {l₁ : List α} {l₂ : List β} (h₁ : Enum l₁) (h₂ : Enum l₂) :
-    Enum (prodL l₁ l₂) := by
-  refine ⟨?_, fun p => ?_⟩
-  · unfold prodL
-    rw [List.nodup_flatMap]
-    refine ⟨fun a _ => h₂.1.map (fun _ _ h => (Prod.mk.inj h).2), ?_⟩
-    refine h₁.1.pairwise_of_forall_ne fun a _ b _ hab => ?_
-    rw [Function.onFun, List.disjoint_left]
-    intro p hp hq
-    simp only [List.mem_map] at hp hq
-    obtain ⟨_, -, rfl⟩ := hp
-    obtain ⟨_, -, h⟩ := hq
-    exact hab (Prod.mk.inj h).1.symm
-  · simp only [prodL, List.mem_flatMap, List.mem_map]
-    exact ⟨p.1, h₁.2 _, p.2, h₂.2 _, rfl⟩
-
-theorem enum_sum {α β : Type} {l₁ : List α} {l₂ : List β} (h₁ : Enum l₁) (h₂ : Enum l₂) :
-    Enum (l₁.map Sum.inl ++ l₂.map Sum.inr) := by
-  refine ⟨?_, fun p => ?_⟩
-  · rw [List.nodup_append]
-    refine ⟨h₁.1.map Sum.inl_injective, h₂.1.map Sum.inr_injective, ?_⟩
-    intro a ha b hb
-    simp only [List.mem_map] at ha hb
-    obtain ⟨_, -, rfl⟩ := ha
-    obtain ⟨_, -, rfl⟩ := hb
-    simp
-  · rcases p with a | b
-    · simp [h₁.2 a]
-    · simp [h₂.2 b]
-
-/-- The enumeration `l` as an equivalence: an element goes to its index. -/
-def enumEquiv {ι : Type} [BEq ι] [LawfulBEq ι] (l : List ι) (h : Enum l) : ι ≃ Fin l.length where
-  toFun i := ⟨l.idxOf i, List.idxOf_lt_length_of_mem (h.2 i)⟩
-  invFun j := l[j]
-  left_inv i := List.getElem_idxOf _
-  right_inv j := Fin.ext (h.1.idxOf_getElem _ _)
+theorem enum_fins (n : ℕ) : IsEnumeration (fins n) := (Enum.fin n).isEnumeration
 
 section Lists
 
 variable (D : Dims) (κ : ℕ)
 
-theorem enum_cols (τ : ℕ) : Enum (cols τ) := enum_prodL (enum_fins 2) (enum_fins τ)
+theorem enum_cols (τ : ℕ) : IsEnumeration (cols τ) := IsEnumeration.product (enum_fins 2) (enum_fins τ)
 
-theorem enum_bcols : Enum (bcols D) := enum_sum (enum_fins _) (enum_fins _)
+theorem enum_bcols : IsEnumeration (bcols D) := IsEnumeration.sum (enum_fins _) (enum_fins _)
 
-theorem enum_jhs : Enum (jhs D) := enum_prodL (enum_fins _) (enum_fins 2)
+theorem enum_jhs : IsEnumeration (jhs D) := IsEnumeration.product (enum_fins _) (enum_fins 2)
 
-theorem enum_hcoords : Enum (hcoords D) := enum_prodL (enum_jhs D) (enum_cols _)
+theorem enum_hcoords : IsEnumeration (hcoords D) := IsEnumeration.product (enum_jhs D) (enum_cols _)
 
-theorem enum_digs : Enum (digs D) := by
-  have h := enum_prodL (enum_cols (setting D).τ) (enum_prodL (enum_fins 2) (enum_fins (setting D).τ))
+theorem enum_digs : IsEnumeration (digs D) := by
+  have h := IsEnumeration.product (enum_cols (setting D).τ) (IsEnumeration.product (enum_fins 2) (enum_fins (setting D).τ))
   refine ⟨h.1.map fun a b hab => ?_, fun d => ?_⟩
   · obtain ⟨a1, a2, a3⟩ := a
     obtain ⟨b1, b2, b3⟩ := b
@@ -85,142 +52,25 @@ theorem enum_digs : Enum (digs D) := by
   · obtain ⟨r, j, i⟩ := d
     exact List.mem_map.mpr ⟨(j, r, i), h.2 _, rfl⟩
 
-theorem enum_eautL : Enum (eautL D) :=
-  enum_prodL (enum_fins _) (enum_prodL (enum_digs D) (enum_cols _))
+theorem enum_eautL : IsEnumeration (eautL D) :=
+  IsEnumeration.product (enum_fins _) (IsEnumeration.product (enum_digs D) (enum_cols _))
 
-theorem enum_einL : Enum (einL D κ) := enum_prodL (enum_fins _) (enum_cols _)
+theorem enum_einL : IsEnumeration (einL D κ) := IsEnumeration.product (enum_fins _) (enum_cols _)
 
-theorem enum_edinL : Enum (edinL D κ) :=
-  enum_prodL (enum_fins _) (enum_prodL (enum_digs D) (enum_cols _))
+theorem enum_edinL : IsEnumeration (edinL D κ) :=
+  IsEnumeration.product (enum_fins _) (IsEnumeration.product (enum_digs D) (enum_cols _))
 
 theorem prL_eq : prL D κ = (einL D κ).map Sum.inl ++ ((cols (setting D).τ).map Sum.inl ++
     ((edinL D κ).map Sum.inl ++ (eautL D).map Sum.inr).map Sum.inr).map Sum.inr := by
   simp only [prL, List.map_append, List.map_map, List.append_assoc]
   rfl
 
-theorem enum_prL : Enum (prL D κ) := by
+theorem enum_prL : IsEnumeration (prL D κ) := by
   rw [prL_eq]
-  exact enum_sum (enum_einL D κ) (enum_sum (enum_cols _)
-    (enum_sum (enum_edinL D κ) (enum_eautL D)))
+  exact IsEnumeration.sum (enum_einL D κ) (IsEnumeration.sum (enum_cols _)
+    (IsEnumeration.sum (enum_edinL D κ) (enum_eautL D)))
 
 end Lists
-
-/-! ### Blocks of coins -/
-
-section Blocks
-
-theorem blk_eq_block (cs : List Bool) (j k : ℕ) (h : j * k + k ≤ cs.length) :
-    blk cs (j * k) k = block k cs j := by
-  unfold blk block
-  apply List.ext_getElem
-  · simp; omega
-  · intro i h1 h2
-    simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn, bit]
-    simp only [List.length_take, List.length_drop] at h1
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [mul_comm]; omega)]
-    simp only [Option.getD_some]
-    congr 1
-    ring
-
-theorem blk_take (cs : List Bool) {o r n : ℕ} (h : o + r ≤ n) :
-    blk (cs.take n) o r = blk cs o r := by
-  unfold blk
-  rw [List.drop_take, List.take_take]
-  congr 1
-  omega
-
-variable {ι α : Type} [DecidableEq ι]
-
-theorem famOf_take {l : List ι} (hl : ∀ i, i ∈ l) {k n : ℕ} (hn : l.length * k ≤ n)
-    (g : List Bool → α) (cs : List Bool) : famOf l k g (cs.take n) = famOf l k g cs := by
-  funext i
-  unfold famOf
-  have := List.idxOf_lt_length_of_mem (hl i)
-  rw [blk_take]
-  have : (l.idxOf i + 1) * k ≤ l.length * k := Nat.mul_le_mul_right _ this
-  nlinarith
-
-theorem famOf_take_drop {l : List ι} (hl : ∀ i, i ∈ l) {k off n : ℕ}
-    (hn : off + l.length * k ≤ n) (g : List Bool → α) (cs : List Bool) :
-    famOf l k g ((cs.take n).drop off) = famOf l k g (cs.drop off) := by
-  rw [List.drop_take]
-  exact famOf_take hl (by omega) g _
-
-/-- **The blocks of a complete enumeration are independent.** -/
-theorem coins_map_famOf [Fintype ι] [Finite α] (l : List ι) (hl : Enum l) (k : ℕ)
-    (g : List Bool → α) :
-    (coins (l.length * k)).map (famOf l k g) = PMF.pi fun _ : ι => (coins k).map g := by
-  rw [← coins_map_blocksE (enumEquiv l hl) k g]
-  refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun cs hcs => ?_
-  have hlen := BitString.length_of_mem_support_uniformList hcs
-  funext i
-  unfold famOf
-  congr 1
-  have := List.idxOf_lt_length_of_mem (hl.2 i)
-  refine blk_eq_block cs _ _ ?_
-  have : (l.idxOf i + 1) * k ≤ l.length * k := Nat.mul_le_mul_right _ this
-  nlinarith
-
-/-- **Splitting fair coins**: a prefix and the rest are independent. -/
-theorem coins_split {γ : Type} (a b : ℕ) (F : List Bool → List Bool → γ) :
-    (coins (a + b)).map (fun cs => F (cs.take a) (cs.drop a)) =
-      (coins a).bind fun s => (coins b).map (F s) := by
-  have h := BitString.uniformList_bind_split a b fun s t => PMF.pure (F s t)
-  simp only [← PMF.bind_pure_comp] at h ⊢
-  exact h
-
-/-- **One more block of coins**: a function of the prefix and a function of the rest. -/
-theorem coins_step {β γ : Type} (X a : ℕ) (P : List Bool → β) (Q : List Bool → γ)
-    (Q' : List Bool → γ) (hP : ∀ s, P (s.take X) = P s) (hQ : ∀ s, Q s = Q' (s.drop X)) :
-    (coins (X + a)).map (fun s => (P s, Q s)) =
-      ((coins X).map P).bind fun p => ((coins a).map Q').map fun q => (p, q) := by
-  have e : (fun s => (P s, Q s)) = fun s => (fun u v => (P u, Q' v)) (s.take X) (s.drop X) := by
-    funext s; dsimp only; rw [hP, hQ]
-  refine (congrArg (fun f => PMF.map f (coins (X + a))) e).trans
-    ((coins_split X a fun u v => (P u, Q' v)).trans ?_)
-  rw [PMF.bind_map]
-  refine congrArg _ (funext fun u => ?_)
-  simp only [Function.comp_apply, PMF.map_comp]
-  rfl
-
-end Blocks
-
-/-! ### Independent families -/
-
-theorem pi_curry {α β γ : Type} [Fintype α] [Fintype β] [Finite γ] (d : PMF γ) :
-    (PMF.pi fun _ : α × β => d).map (fun v a b => v (a, b)) =
-      PMF.pi fun _ : α => PMF.pi fun _ : β => d := by
-  classical
-  ext w
-  rw [PMF.map_apply, tsum_eq_single (fun p => w p.1 p.2)]
-  · split_ifs with hc
-    · rw [PMF.pi_apply, PMF.pi_apply, Fintype.prod_prod_type]
-      simp only [PMF.pi_apply]
-    · exact absurd rfl hc
-  · intro v hv
-    split_ifs with h
-    · exact absurd (by funext p; rw [h]) hv
-    · rfl
-
-/-- **The programming bits**: blocks of `m` coins read bit by bit through an enumeration. -/
-theorem coins_map_zr {ι : Type} [Fintype ι] [BEq ι] [LawfulBEq ι] (l : List ι) (hl : Enum l) (m : ℕ) :
-    (coins (l.length * m)).map (fun z (i : ι) (w : Fin m) => z.getD (l.idxOf i * m + w) false) =
-      PMF.pi fun _ : ι => PMF.uniformOfFintype (Fin m → Bool) := by
-  have h := coins_map_blocksE (enumEquiv l hl) m fun z (w : Fin m) => z.getD w false
-  have hu : (coins m).map (fun z (w : Fin m) => z.getD w false) =
-      PMF.uniformOfFintype (Fin m → Bool) := by
-    rw [coins_eq, PMF.map_comp]
-    convert PMF.map_id (PMF.uniformOfFintype (Fin m → Bool)) using 2
-    funext b w
-    simp [List.getD_eq_getElem?_getD]
-  rw [hu] at h
-  rw [← h]
-  congr 1
-  funext z i w
-  simp only [block, List.getD_eq_getElem?_getD, List.getElem?_ofFn, w.isLt, ↓reduceDIte,
-    Option.getD_some, bit]
-  show _ = (z[m * l.idxOf i + ↑w]?).getD false
-  rw [mul_comm]
 
 /-! ### The selection coins, part by part -/
 
@@ -234,7 +84,7 @@ def c1 (s : List Bool) : BCol (Wb D) (setting D).τ → Rg D := famOf (bcols D) 
 def c2 (s : List Bool) : Jh D → Col (setting D).τ → Rg D :=
   fun k c => famOf (hcoords D) (rb D) (unifRing D) (s.drop (offH D)) (k, c)
 /-- `d₂` from the coins. -/
-def c3 (s : List Bool) : Rg D := unifRing D (blk s (offD D) (rb D))
+def c3 (s : List Bool) : Rg D := unifRing D (slice s (offD D) (rb D))
 /-- The flooding errors of `c^aut` from the coins. -/
 def c4 (s : List Bool) : Fin (setting D).b → Dig (setting D).τ → Col (setting D).τ → Rg D :=
   fun t d c => famOf (eautL D) (D.N * f) (floodRingOf D f) (s.drop (offEa D f)) (t, d, c)
@@ -273,7 +123,7 @@ theorem c2_take {X : ℕ} (h : offD D ≤ X) (s : List Bool) : c2 D (s.take X) =
 
 theorem c3_take {X : ℕ} (h : offEa D f ≤ X) (s : List Bool) : c3 D (s.take X) = c3 D s := by
   unfold c3
-  rw [blk_take _ h]
+  rw [slice_take _ h]
 
 theorem c4_take {X : ℕ} (h : offEi D f ≤ X) (s : List Bool) : c4 D f (s.take X) = c4 D f s := by
   unfold c4
@@ -299,17 +149,6 @@ end Sel
 /-! ### The flooding law, part by part -/
 
 section Flood
-
-theorem pi_curry3 {α β γ δ : Type} [Fintype α] [Fintype β] [Fintype γ] [Finite δ] (d : PMF δ) :
-    (PMF.pi fun _ : α × β × γ => d).map (fun e a b c => e (a, b, c)) =
-      (PMF.pi fun _ : α × β => PMF.pi fun _ : γ => d).map (fun e a b => e (a, b)) := by
-  rw [pi_curry]
-  have h := congrArg (PMF.map fun (g : α → β × γ → δ) a b c => g a (b, c))
-    (pi_curry (α := α) (β := β × γ) d)
-  rw [PMF.map_comp] at h
-  refine h.trans ?_
-  rw [← Cslib.Probability.PMF.pi_map (fun _ : α => PMF.pi fun _ : β × γ => d)
-    (fun _ (h : β × γ → δ) b c => h (b, c)), pi_curry]
 
 variable {R : Type} [CommRing R] [Fintype R] {S : Setting R} {Pos : Type} [Fintype Pos]
 
@@ -417,7 +256,7 @@ theorem law_cz :
     (coins ((prL D κ).length * D.mb)).map
         (fun z (i : PrI (setting D) (Pos κ)) (w : Wb D) => z.getD ((prL D κ).idxOf i * D.mb + w.val) false) =
       zrLaw (setting D) (Wb D) (Pos κ) :=
-  coins_map_zr _ (enum_prL D κ) D.mb
+  coins_map_bits _ (enum_prL D κ) D.mb
 
 /-- **The law of the selection coins.** -/
 theorem selView_law : (coins (selN D κ f)).map (selView D κ f) = selLaw D κ f := by

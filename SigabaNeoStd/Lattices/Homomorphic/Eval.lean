@@ -21,7 +21,7 @@ the constant `1` to `G` and `NAND(a, b)` to `G − M_a · G⁻¹(M_b)`.
   `Y = ∑_b y_b V_b` combine, through `G⁻¹(V_b)`, into an encoding of `Y` itself
   (`matrix_key_relation`; `matrix_key_relation_bits` for a bit decomposition `MatrixBits`).
 
-The algebra of a NAND step is mxx's `multiplication_core`/`linear_add_core`
+The algebra of a NAND step is the upstream `multiplication_core`/`linear_add_core`
 (`crates/khe/lean/BggMultiplication.lean`), with one secret.
 -/
 

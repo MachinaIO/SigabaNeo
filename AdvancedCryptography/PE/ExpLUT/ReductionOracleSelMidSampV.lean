@@ -17,6 +17,12 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Encode
+
+open SigabaNeo.CoinBlocks (slice famOf slice_eq_block)
+
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
 
 /-! ### The blocks of the selection coins -/
@@ -82,7 +88,7 @@ local notation "D'" => C.D
 local notation "f'" => floodBits C.S C.κ
 
 theorem selSt_mpk2 : (selSt C F0 cs).2 .mpk2 =
-    upd (upd (sigI F0 .mpk2) (BC D') (BC D') (uR D' (cs.take (sA1 D')))) (EncRun.od D' C.κ + 1) 1
+    upd (upd (sigI F0 .mpk2) (BC D') (BC D') (uR D' (cs.take (sA1 D')))) (Arch.od D' C.κ + 1) 1
       (uR D' ((cs.drop (sA1 D' + sA2 D')).take (sA3 D'))) := by
   simp only [selSt, sampP, wr1, Function.update_apply, reduceCtorEq, if_false, if_true]
 
@@ -91,14 +97,14 @@ theorem selSt_hh2 : (selSt C F0 cs).2 .hh2 =
   simp only [selSt, sampP, wr1, Function.update_apply, reduceCtorEq, if_false, if_true]
 
 theorem selSt_ct2 : (selSt C F0 cs).2 .ct2 =
-    upd (upd (upd (upd (sigI F0 .ct2) (EncRun.cca D') (C.D.b * CD D')
+    upd (upd (upd (upd (sigI F0 .ct2) (Arch.cca D') (C.D.b * CD D')
       (flR D' f' ((cs.drop (sA1 D' + sA2 D' + sA3 D')).take (sA4 D' f'))))
-      (EncRun.ccb D') (C.κ * C2 D')
+      (Arch.ccb D') (C.κ * C2 D')
       (flR D' f' ((cs.drop (sA1 D' + sA2 D' + sA3 D' + sA4 D' f')).take (sA5 D' C.κ f'))))
-      (EncRun.cci D' C.κ) (C.κ * CD D')
+      (Arch.cci D' C.κ) (C.κ * CD D')
       (flR D' f' ((cs.drop (sA1 D' + sA2 D' + sA3 D' + sA4 D' f' + sA5 D' C.κ f')).take
         (sA6 D' C.κ f'))))
-      (EncRun.cc0 D' C.κ) (C2 D')
+      (Arch.cc0 D' C.κ) (C2 D')
       (flR D' f' ((cs.drop (sA1 D' + sA2 D' + sA3 D' + sA4 D' f' + sA5 D' C.κ f' +
         sA6 D' C.κ f')).take (sA7 D' f'))) := by
   simp only [selSt, sampP, wr1, Function.update_apply, reduceCtorEq, if_false, if_true]
@@ -129,8 +135,8 @@ theorem mem_prL (D : Dims) (κ : ℕ) (i : PrI (setting D) (Pos κ)) : i ∈ prL
 
 theorem take_block (k n : ℕ) (l : List Bool) (hk : k ≤ n) (hl : k ≤ l.length) :
     Samplers.block k (l.take n) 0 = l.take k := by
-  rw [← Hide.blk_eq_block _ 0 k (by rw [List.length_take]; omega)]
-  simp only [blk, Nat.zero_mul, List.drop_zero, List.take_take]
+  rw [← slice_eq_block _ 0 k (by rw [List.length_take]; omega)]
+  simp only [slice, Nat.zero_mul, List.drop_zero, List.take_take]
   congr 1; omega
 
 /-- **The meaning after the samplers is the view of the reduction's coins.** -/
@@ -154,13 +160,13 @@ theorem viewHyp_sel (inst : CircInst (setting C.D) (Wb C.D) (Jh C.D)) (F0 : Stri
   constructor
   · intro col
     have hb := bIdx_lt col
-    simp only [nBC] at hb
+    simp only [BC] at hb
     rw [selSt_other F0 cs .iaB (by decide) (by decide) (by decide) (by decide)]
     exact (sigI_val (b := .iaB) (hiaB.trans (ic0 inst)) (by rw [length_bc]; exact hb)).trans
       (getD_map_bcolsOf _ 0 col)
   · intro col
     have hb := bIdx_lt col
-    simp only [nBC] at hb
+    simp only [BC] at hb
     rw [selSt_other F0 cs .ivB (by decide) (by decide) (by decide) (by decide)]
     exact (sigI_val (b := .ivB) (hivB.trans (ic1 inst)) (by rw [length_bc]; exact hb)).trans
       (getD_map_bcolsOf _ 0 col)
@@ -171,20 +177,20 @@ theorem viewHyp_sel (inst : CircInst (setting C.D) (Wb C.D) (Jh C.D)) (F0 : Stri
   · intro j col
     have hk := jIdx_lt j
     have hc := Arch.colIdx_lt col
-    simp only [nJ2, nC2] at hk hc
+    simp only [J2, C2] at hk hc
     rw [selSt_other F0 cs .iaH (by decide) (by decide) (by decide) (by decide)]
     exact (sigI_val (b := .iaH) (hiaH.trans (ic4 inst))
-      (by rw [length_hl]; exact lt_blk hk hc)).trans (getD_hl _ j col)
+      (by rw [length_hl]; exact mul_add_lt_mul hk hc)).trans (getD_hl _ j col)
   · intro j col
     have hk := jIdx_lt j
     have hc := Arch.colIdx_lt col
-    simp only [nJ2, nC2] at hk hc
+    simp only [J2, C2] at hk hc
     rw [selSt_other F0 cs .ivH (by decide) (by decide) (by decide) (by decide)]
     exact (sigI_val (b := .ivH) (hivH.trans (ic5 inst))
-      (by rw [length_hl]; exact lt_blk hk hc)).trans (getD_hl _ j col)
+      (by rw [length_hl]; exact mul_add_lt_mul hk hc)).trans (getD_hl _ j col)
   · intro col
     have hb := bIdx_lt col
-    simp only [nBC] at hb
+    simp only [BC] at hb
     rw [selSt_mpk2, upd_out _ _ (Or.inl (by lom)), upd_at (by lom) (by lom),
       Nat.add_sub_cancel_left, uR_eq]
     show _ = famOf (bcols C.D) (rb C.D) (Samplers.unifRing C.D) cs col
@@ -193,8 +199,8 @@ theorem viewHyp_sel (inst : CircInst (setting C.D) (Wb C.D) (Jh C.D)) (F0 : Stri
   · intro j col
     have hk := jIdx_lt j
     have hc := Arch.colIdx_lt col
-    simp only [nJ2, nC2] at hk hc
-    rw [selSt_hh2, upd0 (lt_blk hk hc), uR_eq]
+    simp only [J2, C2] at hk hc
+    rw [selSt_hh2, upd_all _ _ _ (mul_add_lt_mul hk hc), uR_eq]
     show _ = famOf (hcoords C.D) (rb C.D) (Samplers.unifRing C.D) (cs.drop (offH C.D)) (j, col)
     rw [famOf_hcoords C.D _ _ (rb C.D) (by
         rw [List.length_drop, offH_eq, hcs,
@@ -202,18 +208,18 @@ theorem viewHyp_sel (inst : CircInst (setting C.D) (Wb C.D) (Jh C.D)) (F0 : Stri
       offH_eq, show J2 C.D * C2 C.D * rb C.D = sA2 C.D by unfold rb; ring,
       show rb C.D = C.D.N * C.D.K from rfl]
   · rw [selSt_mpk2, upd_at (le_refl _) (by omega), Nat.sub_self, uR_eq]
-    show _ = Samplers.unifRing C.D (blk cs (offD C.D) (rb C.D))
+    show _ = Samplers.unifRing C.D (slice cs (offD C.D) (rb C.D))
     have e3 : sA3 C.D = C.D.N * C.D.K := by simp only [sA3]; ring
     rw [take_block _ _ _ (by rw [e3])
       (by rw [List.length_drop, hcs]; omega), offD_eq,
       show rb C.D = C.D.N * C.D.K from rfl]
     rfl
   · intro t j ri col
-    have hq := cdIdx_lt' C.D j ri col
-    have h1 := lt_blk (n := CD C.D) (c := cdIdx j ri col) t.isLt hq
+    have hq := cdIdx_lt j ri col
+    have h1 := mul_add_lt_mul (n := CD C.D) (j := cdIdx j ri col) t.isLt hq
     rw [selSt_ct2, upd_out _ _ (Or.inl (by lom)), upd_out _ _ (Or.inl (by lom)),
       upd_out _ _ (Or.inl (by lom)), upd_at (by lom) (by lom),
-      show EncRun.cca C.D + ↑t * CD C.D + cdIdx j ri col - EncRun.cca C.D =
+      show Arch.cca C.D + ↑t * CD C.D + cdIdx j ri col - Arch.cca C.D =
         ↑t * CD C.D + cdIdx j ri col by omega, flR_eq]
     show _ = famOf (eautL C.D) (C.D.N * floodBits C.S C.κ) (Samplers.floodRingOf C.D
       (floodBits C.S C.κ)) (cs.drop (offEa C.D (floodBits C.S C.κ))) (t, (ri.1, j, ri.2), col)
@@ -224,11 +230,10 @@ theorem viewHyp_sel (inst : CircInst (setting C.D) (Wb C.D) (Jh C.D)) (F0 : Stri
         simp only [sA4]; ring]
   · intro t col
     have hc := Arch.colIdx_lt col
-    simp only [nC2] at hc
-    have h1 := lt_blk (n := C2 C.D) (c := colIdx col) t.isLt hc
+    have h1 := mul_add_lt_mul (n := C2 C.D) (j := colIdx col) t.isLt hc
     rw [selSt_ct2, upd_out _ _ (Or.inl (by lom)), upd_out _ _ (Or.inl (by lom)),
       upd_at (by lom) (by lom),
-      show EncRun.ccb C.D + ↑t * C2 C.D + colIdx col - EncRun.ccb C.D =
+      show Arch.ccb C.D + ↑t * C2 C.D + colIdx col - Arch.ccb C.D =
         ↑t * C2 C.D + colIdx col by omega, flR_eq]
     show _ = famOf (einL C.D C.κ) (C.D.N * floodBits C.S C.κ) (Samplers.floodRingOf C.D
       (floodBits C.S C.κ)) (cs.drop (offEi C.D (floodBits C.S C.κ))) (t, col)
@@ -238,10 +243,10 @@ theorem viewHyp_sel (inst : CircInst (setting C.D) (Wb C.D) (Jh C.D)) (F0 : Stri
       offEi_eq, show C.κ * C2 C.D * (C.D.N * floodBits C.S C.κ) = sA5 C.D C.κ (floodBits C.S C.κ) by
         simp only [sA5]; ring]
   · intro t j ri col
-    have hq := cdIdx_lt' C.D j ri col
-    have h1 := lt_blk (n := CD C.D) (c := cdIdx j ri col) t.isLt hq
+    have hq := cdIdx_lt j ri col
+    have h1 := mul_add_lt_mul (n := CD C.D) (j := cdIdx j ri col) t.isLt hq
     rw [selSt_ct2, upd_out _ _ (Or.inl (by lom)), upd_at (by lom) (by lom),
-      show EncRun.cci C.D C.κ + ↑t * CD C.D + cdIdx j ri col - EncRun.cci C.D C.κ =
+      show Arch.cci C.D C.κ + ↑t * CD C.D + cdIdx j ri col - Arch.cci C.D C.κ =
         ↑t * CD C.D + cdIdx j ri col by omega, flR_eq]
     show _ = famOf (edinL C.D C.κ) (C.D.N * floodBits C.S C.κ) (Samplers.floodRingOf C.D
       (floodBits C.S C.κ)) (cs.drop (offEd C.D C.κ (floodBits C.S C.κ))) (t, (ri.1, j, ri.2), col)
@@ -252,7 +257,6 @@ theorem viewHyp_sel (inst : CircInst (setting C.D) (Wb C.D) (Jh C.D)) (F0 : Stri
         simp only [sA6]; ring]
   · intro col
     have hc := Arch.colIdx_lt col
-    simp only [nC2] at hc
     rw [selSt_ct2, upd_at (by lom) (by lom), Nat.add_sub_cancel_left, flR_eq]
     show _ = famOf (cols (setting C.D).τ) (C.D.N * floodBits C.S C.κ) (Samplers.floodRingOf C.D
       (floodBits C.S C.κ)) (cs.drop (offE0 C.D C.κ (floodBits C.S C.κ))) col
@@ -264,7 +268,7 @@ theorem viewHyp_sel (inst : CircInst (setting C.D) (Wb C.D) (Jh C.D)) (F0 : Stri
   · intro i w
     have hi := idxOf_lt_nP C.D C.κ i (mem_prL C.D C.κ i)
     have hw := w.isLt
-    rw [selSt_Z2, upd0 (lt_blk hi hw), bitR_eq]
+    rw [selSt_Z2, upd_all _ _ _ (mul_add_lt_mul hi hw), bitR_eq]
     show _ = bitVal ((cs.drop (offZ C.D C.κ (floodBits C.S C.κ))).getD
       ((prL C.D C.κ).idxOf i * C.D.mb + w.val) false)
     rw [offZ_eq]

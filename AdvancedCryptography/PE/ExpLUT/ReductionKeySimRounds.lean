@@ -16,6 +16,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Sim
 
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.Ops
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
@@ -99,9 +103,9 @@ theorem Blocks.extend (h : Blocks m ct zr A μ R (t + 1) (2 ^ t + j) σ) (ht : t
   obtain ⟨h₁, h₂⟩ := h k hk'
   constructor
   · intro a c
-    exact (ha _ ((Nat.add_lt_add_left (entry_lt a c) _).trans_le (le_blk hk'))).trans (h₁ a c)
+    exact (ha _ ((Nat.add_lt_add_left (matEntry_lt a c) _).trans_le (mul_add_le_mul hk'))).trans (h₁ a c)
   · intro l c
-    exact (hr _ ((pos_lt _ l c).trans_le (le_blk hk'))).trans (h₂ l c)
+    exact (hr _ ((pos_lt _ l c).trans_le (mul_add_le_mul hk'))).trans (h₂ l c)
 
 end Invariant
 

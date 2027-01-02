@@ -14,7 +14,7 @@ same column blocks, as in the dual use of BTVW17 §4.2 (`gswGadget`, `topRowGadg
 `ℤ_q[X]/(X^N + 1)`. For `ℤ_q` itself with integer digits, the gadget of LWE trapdoors is
 `SigabaNeo.Lattices.gadget` (`SigabaNeoStd.Lattices.Gadget`).
 
-The algebra follows mxx's `GadgetsGadgetMatrix`/`GadgetsDecomposition` (`crates/khe/lean`), here in
+The algebra follows the upstream `GadgetsGadgetMatrix`/`GadgetsDecomposition` (`crates/khe/lean`), here in
 the exact form (no residual).
 -/
 

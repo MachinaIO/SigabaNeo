@@ -1,6 +1,6 @@
 import PE.ExpLUT.ReductionOracleChalRun
 import PE.ExpLUT.ReductionOracleChalNames
-import PE.ExpLUT.RunBits
+import SigabaNeoStd.Circuit.Ops.Words
 
 /-! # The challenge channel: the challenge word computed by `chal` -/
 
@@ -23,19 +23,6 @@ theorem oenv_Cc_nCT : C.oenv "Cc" = nCT C.D C.κ := by
 section Generic
 
 variable (D : Dims)
-
-theorem length_flatMap_coefsOf (l : List (Rg D)) : (l.flatMap (coefsOf D)).length = l.length * D.N := by
-  induction l with
-  | nil => simp
-  | cons x l ih =>
-    simp only [List.flatMap_cons, List.length_append, length_coefsOf] at ih ⊢
-    rw [ih]; simp; ring
-
-theorem lt_flatMap_coefsOf (l : List (Rg D)) : ∀ y ∈ l.flatMap (coefsOf D), y < 2 ^ D.K := by
-  intro y hy
-  simp only [List.mem_flatMap] at hy
-  obtain ⟨x, -, hx⟩ := hy
-  exact coefsOf_lt _ _ _ hx
 
 theorem ctList_eq {κ : ℕ} (c : CTt D κ) : ctList c = (ctList c).dropLast ++ [c.cm] := by
   simp [ctList]

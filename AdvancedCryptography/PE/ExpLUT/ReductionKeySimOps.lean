@@ -15,6 +15,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Sim
 
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
@@ -120,21 +124,21 @@ theorem stepAuto (hn : ∀ k, sn.eval k env = n) (he : ∀ k, sp.eval k env = p)
 
 /-- The transposed gadget inverse stored in one buffer. -/
 def GAt (D : Dims) (f : ℕ → Rg D) (M : Matrix (Fin 2) (Col (setting D).τ) (Rg D)) : Prop :=
-  ∀ c x : Col D.K, f (cIdx c * C2 D + cIdx x) = (setting D).ginv M x c
+  ∀ c x : Col D.K, f (colIdx c * C2 D + colIdx x) = (setting D).ginv M x c
 
 theorem gAt_write {f g : ℕ → Rg D} {M : Matrix (Fin 2) (Col (setting D).τ) (Rg D)}
     (h : MatAtK D f 0 M) : GAt D (upd g 0 (G4 D) (ginvF D f)) M := by
   intro c x
-  have hq := lt_blk (cIdx_lt c) (cIdx_lt x)
+  have hq := mul_add_lt_mul (colIdx_lt c) (colIdx_lt x)
   rw [show C2 D * C2 D = G4 D by simp only [C2, G4]; ring] at hq
-  rw [upd0 hq, ginvF_at h]
+  rw [upd_all _ _ _ hq, ginvF_at h]
 
 theorem matProd_at {f g u : ℕ → Rg D} {b d : ℕ}
     {M N : Matrix (Fin 2) (Col (setting D).τ) (Rg D)} (h : MatAtK D f b M) (hg : GAt D g N) :
     MatAtK D (upd u d (2 * C2 D) (mmF D (C2 D) (C2 D) (fun r ↦ f (b + r)) g)) d
       (M * (setting D).ginv N) := by
   intro a c
-  refine (upd_mid (lt_blk a.isLt (cIdx_lt c))).trans ?_
+  refine (upd_in _ _ (mul_add_lt_mul a.isLt (colIdx_lt c))).trans ?_
   exact mm_row (M := M) (G := (setting D).ginv N) (r := a)
     (f := fun r ↦ f (b + r)) (u := a) (h a) hg c
 
@@ -143,7 +147,7 @@ theorem simProd_at {f g u : ℕ → Rg D} {b d : ℕ} {M : SimMat (Wb D) (Jh D) 
     SimAt D (upd u d (nR D) (mmF D (C2 D) (C2 D) (fun r ↦ f (b + r)) g)) d
       (M * (setting D).ginv N) := by
   intro l c
-  refine (upd_mid (lt_blk (lIdx_lt l) (cIdx_lt c))).trans ?_
+  refine (upd_in _ _ (mul_add_lt_mul (lIdx_lt l) (colIdx_lt c))).trans ?_
   exact mm_row (M := M) (G := (setting D).ginv N) (r := l)
     (f := fun r ↦ f (b + r)) (u := lIdx D l) (h l) hg c
 

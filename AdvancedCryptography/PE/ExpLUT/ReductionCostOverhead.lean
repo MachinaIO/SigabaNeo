@@ -12,6 +12,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Cost
 
+open SigabaNeo.Circuit.Polynomial
+
 def overhead (M D : ℕ) : ℕ :=
   1 + M * (3 * M + 3) + (16 + 2 * M) + (1 + D + (2 * M + 3) * allowance M) +
     (1 + 2 * allowance M) + 5 * (factor M D + 1) * (M + 1) ^ 2 * M + factor M D * M +

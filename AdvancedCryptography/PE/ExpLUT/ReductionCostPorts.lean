@@ -13,6 +13,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Cost
 
+open SigabaNeo.Circuit.Polynomial
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Circuit.OracleXf.Cost
 open SigabaNeo.Program
 open SigabaNeo.Circuit.Ports (wk_qr wk_lr wk_pw Cd)

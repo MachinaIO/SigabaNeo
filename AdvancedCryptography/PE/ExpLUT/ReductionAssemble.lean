@@ -5,7 +5,7 @@ import PE.ExpLUT.ReductionAssembleSim
 
 `assembleGoal`: from the oracle part (`OracleGoal`), the setup (`SetupGoal`) and the key law
 (`KeyLaw`), the reduction realizes the simulated experiment against every adversary
-(`RealizesC`). The proof applies the generic simulation in
+(`RealizesK`). The proof applies the generic simulation in
 `SigabaNeoStd.Circuit.OracleXf.Sim`:
 
 1. the program's runs are carried to the monads of laws (`runWith_eq_of_hom`, `run_eq_of_hom`);
@@ -23,6 +23,10 @@ set_option linter.unusedSimpArgs false
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red
+
+open AdvancedCryptography.PE.Game
+
+open SigabaNeo.Circuit.Run
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Dim Arch
 open AdvancedCryptography.PE AdvancedCryptography.PE.BranchingProgram
@@ -262,7 +266,7 @@ theorem outWord_eq (κ : ℕ) (o : List Bool × Option (Growing.univ κ).Attr ×
 section Main
 
 variable (S : ℕ) (hS : 0 < S)
-  (keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool))
+  (keyR : ∀ κ, KeyR S κ hS)
 
 theorem length_wordIn (shapes : List (ℕ × ℕ)) (x : List Bool) :
     (Program.wordIn shapes x).length = shapes.length := by
@@ -278,24 +282,24 @@ theorem run_empty (x : List Bool) : emptyProgram.run x = PMF.pure [] := by
   simp [emptyProgram, Program.run, Program.runWith, Program.runOracle, Implementation.algorithm?,
     ProbOracleComp.runWith_pure]
 
-theorem simInstC_eq (κ : ℕ) (A : Program 3) (inst : Bridge.CInst (dims S κ)) :
-    simInstC S κ hS (keyW κ) A inst =
-      (A.runWith (oracleR (specC S κ hS (keyW κ) inst)) (pwOf κ) {}).map
+theorem simInstK_eq (κ : ℕ) (A : Program 3) (inst : Bridge.CInst (dims S κ)) :
+    simInstK S κ hS (keyR κ) A inst =
+      (A.runWith (oracleR (specK S κ hS (keyR κ) inst)) (pwOf κ) {}).map
         fun q => outWord (Growing.univ κ) (Generic.obs q) := by
-  unfold simInstC Program.runWith
+  unfold simInstK Program.runWith
   rw [PMF.map_comp]
   rfl
 
-theorem simInstC_of_none (κ : ℕ) (A : Program 3) (inst : Bridge.CInst (dims S κ))
-    (ha : A.circuit.algorithm? A.alg = none) : simInstC S κ hS (keyW κ) A inst = PMF.pure [] := by
-  unfold simInstC
+theorem simInstK_of_none (κ : ℕ) (A : Program 3) (inst : Bridge.CInst (dims S κ))
+    (ha : A.circuit.algorithm? A.alg = none) : simInstK S κ hS (keyR κ) A inst = PMF.pure [] := by
+  unfold simInstK
   simp [Program.runOracle, ha, ProbOracleComp.runWith_pure, outWord_eq, Generic.obs]
 
-theorem simInstC_of_unfit (κ : ℕ) (A : Program 3) (inst : Bridge.CInst (dims S κ)) {a : Algorithm}
+theorem simInstK_of_unfit (κ : ℕ) (A : Program 3) (inst : Bridge.CInst (dims S κ)) {a : Algorithm}
     (ha : A.circuit.algorithm? A.alg = some a)
     (hfit : A.circuit.inputsFit A.κ a.inputs (advInputs A.circuit A.κ κ a) = false) :
-    simInstC S κ hS (keyW κ) A inst = PMF.pure [] := by
-  rw [simInstC_eq, runWith_eq_of_hom _ A ha, Implementation.run_of_algorithm? _ _ _ ha]
+    simInstK S κ hS (keyR κ) A inst = PMF.pure [] := by
+  rw [simInstK_eq, runWith_eq_of_hom _ A ha, Implementation.run_of_algorithm? _ _ _ ha]
   have hf : A.circuit.inputsFit A.κ a.inputs (progIns A.circuit A.κ a (pwOf κ)) = false := hfit
   simp only [length_progIns, hf, guardM, decide_true, ite_true, Bool.false_eq_true, ite_false,
     pure_bind]
@@ -335,15 +339,15 @@ end Main
 section Core
 
 variable (S : ℕ) (hS : 0 < S)
-  (keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool))
+  (keyR : ∀ κ, KeyR S κ hS)
 
 theorem good_empty (C : Consts) : Good C ({} : St C.κ) := ⟨rfl, fun σ h => by cases h⟩
 
 /-- **The hypothesis of the generic simulation**, from `OracleGoal`. -/
-theorem oracleSim_red (hO : OracleGoal S hS keyW) (hK : KeyLaw S hS keyW) (κ : ℕ) (hκ : 1 ≤ κ)
+theorem oracleSim_red (hO : OracleGoal S hS keyR) (hK : KeyLaw S hS keyR) (κ : ℕ) (hκ : 1 ≤ κ)
     (A : Program 3) (a : Algorithm) (inst : Bridge.CInst (dims S κ)) (il : ℕ) :
     OracleSim A.circuit (rcircuit (consts S κ A) A.circuit A.κ a) A.κ (handle (consts S κ A) (opre A.circuit))
-      (E (consts S κ A) inst il) (HAof (oracleR (specC S κ hS (keyW κ) inst))) HBof
+      (E (consts S κ A) inst il) (HAof (oracleR (specK S κ hS (keyR κ) inst))) HB
       (Good (consts S κ A)) (consts S κ A).L := by
   refine oracleSim_of ?_ ?_
   · intro o ins outs env st s hst hreg
@@ -351,7 +355,7 @@ theorem oracleSim_red (hO : OracleGoal S hS keyW) (hK : KeyLaw S hS keyW) (κ : 
       (Nat.le_add_left 1 A.cost) hκ (consts_wide S κ A)
       hst hK (fun rc hrc => hreg rc (List.mem_append_left _ (List.mem_of_mem_take hrc)))
   · intro o ins outs env st s hst _
-    exact pres_oracle A.circuit A.κ _ (pres_HAof _ (oracleR_good S κ hS (keyW κ) inst)) o ins outs
+    exact pres_oracle A.circuit A.κ _ (pres_HAof _ (oracleR_good S κ hS (keyR κ) inst)) o ins outs
       env s st hst
 
 theorem progOut_rcircuit (C : Consts) (G : Implementation) (kA : ℕ) (a : Algorithm) :
@@ -363,16 +367,16 @@ theorem progOut_rcircuit (C : Consts) (G : Implementation) (kA : ℕ) (a : Algor
     simp only [progOut, show (mainAlg C G kA a).outputs = a.outputs.map (ap ++ ·) from rfl,
       shapes_rcircuit_prefixed]
 
-theorem realizes_fit (hO : OracleGoal S hS keyW) (hSet : SetupGoal) (hK : KeyLaw S hS keyW)
+theorem realizes_fit (hO : OracleGoal S hS keyR) (hSet : SetupGoal) (hK : KeyLaw S hS keyR)
     (κ : ℕ) (hκ : 1 ≤ κ) (A : Program 3) {a : Algorithm} (ha : A.circuit.algorithm? A.alg = some a)
     (hfit : A.circuit.inputsFit A.κ a.inputs (advInputs A.circuit A.κ κ a) = true)
     (inst : Bridge.CInst (dims S κ)) :
-    (reduction S κ A).run (Bridge.enc (dims S κ) inst) = simInstC S κ hS (keyW κ) A inst := by
+    (reduction S κ A).run (Bridge.enc (dims S κ) inst) = simInstK S κ hS (keyR κ) A inst := by
   rw [reduction_of_fit S κ A ha hfit,
     run_eq_of_hom _ (algorithm?_rcircuit (consts S κ A) A.circuit A.κ a),
     progIns_rcircuit, Implementation.run_of_algorithm? _ _ _ (algorithm?_rcircuit _ _ _ _)]
   dsimp only
-  rw [simInstC_eq, runWith_eq_of_hom _ A ha, Implementation.run_of_algorithm? _ _ _ ha]
+  rw [simInstK_eq, runWith_eq_of_hom _ A ha, Implementation.run_of_algorithm? _ _ _ ha]
   have hred : List.map List.toArray (Program.wordIn [((consts S κ A).Nx, 1), (1, (consts S κ A).W)]
       (Bridge.enc (dims S κ) inst)) = redInputs (consts S κ A) inst := rfl
   have hins : (mainAlg (consts S κ A) A.circuit A.κ a).inputs = ["r.x", "r.xl"] := rfl
@@ -384,8 +388,7 @@ theorem realizes_fit (hO : OracleGoal S hS keyW) (hSet : SetupGoal) (hK : KeyLaw
     hlenB, hlenA]
   simp only [guardM, decide_true, ite_true, pure_bind, Node.run_seq, Node.runAll_cons,
     Node.runAll_nil]
-  rw [show (HBof : Handler OracleXf.NB) = HB from rfl,
-    hSet (consts S κ A) A.circuit A.κ a inst (consts_wide S κ A) hfit, pure_bind]
+  rw [hSet (consts S κ A) A.circuit A.κ a inst (consts_wide S κ A) hfit, pure_bind]
   simp only [bind_assoc, bind_pure]
   have hL : Program.exactWork A.circuit A.κ (A.circuit.body a) (A.circuit.sizeEnv A.κ) ≤
       (consts S κ A).L := by
@@ -397,19 +400,19 @@ theorem realizes_fit (hO : OracleGoal S hS keyW) (hSet : SetupGoal) (hK : KeyLaw
       ((rcircuit (consts S κ A) A.circuit A.κ a).sizeEnv A.κ)
       (encS (consts S κ A) inst (ilOf (consts S κ A) a.inputs (Program.shapes A.circuit A.κ a.inputs))
         {} (A.circuit.initStore A.κ a.inputs (advInputs A.circuit A.κ (consts S κ A).κ a)))).run =
-      ((Node.run A.circuit A.κ (HAof (oracleR (specC S κ hS (keyW κ) inst))) (A.circuit.body a)
+      ((Node.run A.circuit A.κ (HAof (oracleR (specK S κ hS (keyR κ) inst))) (A.circuit.body a)
         (A.circuit.sizeEnv A.κ) (A.circuit.initStore A.κ a.inputs (advInputs A.circuit A.κ κ a))).run.run
           {}).map fun q => q.1.map (encS (consts S κ A) inst
             (ilOf (consts S κ A) a.inputs (Program.shapes A.circuit A.κ a.inputs)) q.2) :=
     run_top (fresh_E (consts S κ A) inst _) (hosts_rcircuit (consts S κ A) A.circuit A.κ a)
-      (HAof_coins _) (oracleSim_red S hS keyW hO hK κ hκ A a inst _) (A.circuit.body a)
+      (HAof_coins _) (oracleSim_red S hS keyR hO hK κ hκ A a inst _) (A.circuit.body a)
       (A.circuit.sizeEnv A.κ) hL {} (good_empty (consts S κ A)) _
   rw [runB_bind, hsim, PMF.bind_map, PMF.map_bind, runA_bind, PMF.map_bind, PMF.map_bind]
   apply pmf_bind_congr
   rintro ⟨o, st⟩ hq
   have hG : Good (consts S κ A) st :=
     good_top (fresh_E (consts S κ A) inst 0) (hosts_rcircuit (consts S κ A) A.circuit A.κ a)
-      (HAof_coins _) (oracleSim_red S hS keyW hO hK κ hκ A a inst 0) (A.circuit.body a)
+      (HAof_coins _) (oracleSim_red S hS keyR hO hK κ hκ A a inst 0) (A.circuit.body a)
       (A.circuit.sizeEnv A.κ) hL {} (good_empty (consts S κ A)) _ _ hq
   rw [progOut_rcircuit]
   cases o with
@@ -453,15 +456,15 @@ open Asm in
 /-- **Part 3, the assembly**: from the oracle part, the setup and the key law, the reduction
 realizes the simulated experiment against every adversary. -/
 theorem assembleGoal (S : ℕ) (hS : 0 < S)
-    (keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)) :
-    AssembleGoal S hS keyW := by
+    (keyR : ∀ κ, KeyR S κ hS) :
+    AssembleGoal S hS keyR := by
   intro hO hSet hK κ hκ A inst
   rcases ha : A.circuit.algorithm? A.alg with _ | a
-  · rw [reduction_of_none S κ A ha, run_empty, simInstC_of_none S hS keyW κ A inst ha]
+  · rw [reduction_of_none S κ A ha, run_empty, simInstK_of_none S hS keyR κ A inst ha]
   · cases hfit : A.circuit.inputsFit A.κ a.inputs (advInputs A.circuit A.κ κ a)
     · rw [reduction_of_unfit S κ A ha hfit, run_empty,
-        simInstC_of_unfit S hS keyW κ A inst ha hfit]
-    · exact realizes_fit S hS keyW hO hSet hK κ hκ A ha hfit inst
+        simInstK_of_unfit S hS keyR κ A inst ha hfit]
+    · exact realizes_fit S hS keyR hO hSet hK κ hκ A ha hfit inst
 
 end AdvancedCryptography.ExpLUT.Red
 

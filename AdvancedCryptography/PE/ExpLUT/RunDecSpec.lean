@@ -1,3 +1,4 @@
+import SigabaNeoStd.Encode.ListBlocks
 import SigabaNeoStd.Circuit.Ports.Query
 import PE.ExpLUT.RunDecState
 
@@ -12,6 +13,9 @@ set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
+
+open SigabaNeo.Encode
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Matrix Dim
 open AdvancedCryptography.PE.BranchingProgram
@@ -66,7 +70,7 @@ theorem spec_dec_end_good {s : Store} (hs : Fits (explutCircuit S) κ (envG S κ
     simp only [List.zip_cons_cons, List.zip_nil_left, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq, Index.eval, List.map_nil, List.sum_nil, size_eval_lit, Nat.add_zero] at hval
     exact lookup_full hval hmu rfl
-  obtain ⟨aD, haD, hzD⟩ := size_of_fits S κ hs1 (bufsf_dout S)
+  obtain ⟨aD, haD, hzD⟩ := fits_lookup _ κ hs1 (bufsf_dout S)
   refine good_mono NF ?_ (good_call_vals (explutCircuit S) κ H NF hc h2 hs1 (by decide))
   rintro s2 ⟨-, -, cs', hval'⟩
   have hxs : (Frame.inputs.zip [({ buf := "mu" } : Ref)]).map (fun q =>
@@ -135,33 +139,31 @@ theorem spec_index_mul (κ : ℕ) (env : String → ℕ) (x y : String) :
 
 theorem spec_envD_oA0 (S κ : ℕ) : envG S κ "oA0" = oA0 (dims S κ) κ := by
   simp only [env_oA0, env_oa, env_oH, env_BC, env_J2, env_M4, env_C2, envD_K, envD_mb, envD_b,
-    oA0, oa, oH, nBC, nJ2, nM4, nC2]
+    oA0, oa, oH, BC, J2, M4, C2]
 
 theorem spec_envD_cc0 (S κ : ℕ) : envG S κ "cc0" = cc0 (dims S κ) κ := by
   simp only [env_cc0, env_cci, env_ccb, env_cca, env_ch, env_BC, env_J2, env_C2, env_CD, envD_K,
-    envD_mb, envD_b, cc0, cci, ccb, cca, ch, nBC, nJ2, nC2, nCD]
-  ring
+    envD_mb, envD_b, cc0, cci, ccb, cca, ch, BC, J2, C2, CD]
 
 theorem spec_oA0_lt (D : Dims) (κ : ℕ) (a : Fin 2) (c : Col D.K) :
-    oA0 D κ + ((a : ℕ) * nC2 D + colIdx c) < nMPK D κ := by
+    oA0 D κ + ((a : ℕ) * C2 D + colIdx c) < nMPK D κ := by
   have h1 := mul_add_lt_mul a.isLt (colIdx_lt c)
   rw [show nMPK D κ = oA0 D κ + 4 * D.K + (κ * (16 * D.K ^ 3) + D.b * (16 * D.K ^ 3) + 2) by
-    simp only [nMPK, oA0, oa, oH, nBC, nJ2, nM4, nC2]; ring]
-  simp only [nC2] at h1 ⊢
+    simp only [nMPK, oA0, oa, oH, BC, J2, M4, C2]; ring]
+  simp only [C2] at h1 ⊢
   omega
 
 theorem spec_cc0_lt (D : Dims) (κ : ℕ) (c : Col D.K) : cc0 D κ + colIdx c < nCT D κ := by
   have h1 := colIdx_lt c
   rw [show nCT D κ = cc0 D κ + 2 * D.K + 1 by
-    simp only [nCT, cc0, cci, ccb, cca, ch, nBC, nJ2, nC2, nCD]]
-  simp only [nC2] at h1 ⊢
+    simp only [nCT, cc0, cci, ccb, cca, ch, BC, J2, C2, CD]; ring]
   omega
 
 theorem spec_colIdx_div (D : Dims) (c : Col D.K) : colIdx c / (2 * D.K) = 0 :=
-  Nat.div_eq_of_lt (by simpa [nC2] using colIdx_lt c)
+  Nat.div_eq_of_lt (by simpa [C2] using colIdx_lt c)
 
 theorem spec_colIdx_row (D : Dims) (c : Col D.K) : colIdx c % (2 * D.K) / D.K = c.1 := by
-  rw [Nat.mod_eq_of_lt (by simpa [nC2] using colIdx_lt c)]
+  rw [Nat.mod_eq_of_lt (by simpa [C2] using colIdx_lt c)]
   unfold colIdx
   rw [Nat.add_comm, Nat.add_mul_div_right _ _ D.K_pos, Nat.div_eq_of_lt c.2.isLt, Nat.zero_add]
 
@@ -199,11 +201,11 @@ theorem spec_consts {s : Store} (hs : Fits (explutCircuit S) κ (envG S κ) s)
     fun s1 ⟨hs1, hk1, hv1, _⟩ => ?_
   have hone1 : rv (dims S κ).N (dims S κ).K s1 "one" 0 = 1 := hv1 0 Nat.one_pos
   -- `e10`
-  refine good_bind NF (copy_ring (explutCircuit S) κ H NF hc h2 hs1 (N := (dims S κ).N) (K := (dims S κ).K) (n := 1) (os := 0) (od := 0)
+  refine good_bind NF (copy_ring (explutCircuit S) κ H NF h2 hs1 (N := (dims S κ).N) (K := (dims S κ).K) (n := 1) (os := 0) (od := 0)
     (by rw [spec_size_var, envD_N, Nat.one_mul]) (by rw [spec_index_zero, envD_N])
     (by rw [spec_index_zero, envD_N])) fun s2 ⟨hs2, hk2, hv2, ho2⟩ => ?_
   -- `e01`
-  refine good_bind NF (copy_ring (explutCircuit S) κ H NF hc h3 hs2 (N := (dims S κ).N) (K := (dims S κ).K) (n := 1) (os := 0) (od := 1)
+  refine good_bind NF (copy_ring (explutCircuit S) κ H NF h3 hs2 (N := (dims S κ).N) (K := (dims S κ).K) (n := 1) (os := 0) (od := 1)
     (by rw [spec_size_var, envD_N, Nat.one_mul]) (by rw [spec_index_zero, envD_N])
     (by rw [spec_index_var, envD_N, Nat.one_mul])) fun s3 ⟨hs3, hk3, hv3, ho3⟩ => ?_
   have hone3 : rv (dims S κ).N (dims S κ).K s3 "one" 0 = 1 := by
@@ -227,17 +229,17 @@ theorem spec_consts {s : Store} (hs : Fits (explutCircuit S) κ (envG S κ) s)
     (by rw [spec_index_zero, envD_N])) fun s4 ⟨hs4, hk4, hv4, _⟩ => ?_
   have hg4 : ColAt (dims S κ) s4 "g1" 0 (fun c => (setting (dims S κ)).G 1 c) := by
     intro c
-    refine (hv4 (colIdx c) (by simpa [nC2] using colIdx_lt c)).trans ?_
+    refine (hv4 (colIdx c) (by simpa [C2] using colIdx_lt c)).trans ?_
     simp only [Nat.zero_add, spec_colIdx_div, spec_colIdx_row, spec_colIdx_col, hone3, he01_3, G_eq]
     rcases c with ⟨r, i⟩
     fin_cases r <;> simp
   -- `Acur`
-  refine good_bind NF (copy_ring (explutCircuit S) κ H NF hc h5 hs4 (N := (dims S κ).N) (K := (dims S κ).K) (n := 4 * (dims S κ).K)
+  refine good_bind NF (copy_ring (explutCircuit S) κ H NF h5 hs4 (N := (dims S κ).N) (K := (dims S κ).K) (n := 4 * (dims S κ).K)
     (os := oA0 (dims S κ) κ) (od := 0)
     (by rw [spec_size_mul_var, env_M4, envD_K, envD_N]) (by rw [spec_index_mul, spec_envD_oA0, envD_N])
     (by rw [spec_index_zero, envD_N])) fun s5 ⟨hs5, hk5, hv5, _⟩ => ?_
   -- `ccur`
-  refine good_mono NF ?_ (copy_ring (explutCircuit S) κ H NF hc h6 hs5 (N := (dims S κ).N) (K := (dims S κ).K) (n := 2 * (dims S κ).K)
+  refine good_mono NF ?_ (copy_ring (explutCircuit S) κ H NF h6 hs5 (N := (dims S κ).N) (K := (dims S κ).K) (n := 2 * (dims S κ).K)
     (os := cc0 (dims S κ) κ) (od := 0)
     (by rw [spec_size_mul_var, env_C2, envD_K, envD_N]) (by rw [spec_index_mul, spec_envD_cc0, envD_N])
     (by rw [spec_index_zero, envD_N]))
@@ -263,13 +265,13 @@ theorem spec_consts {s : Store} (hs : Fits (explutCircuit S) κ (envG S κ) s)
     rw [rv_congr (hk _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)),
       hzero]
   · intro a c
-    have hr : (a : ℕ) * nC2 (dims S κ) + colIdx c < 4 * (dims S κ).K := by
-      have := mul_add_lt_mul a.isLt (colIdx_lt c); simp only [nC2] at this ⊢; omega
+    have hr : (a : ℕ) * C2 (dims S κ) + colIdx c < 4 * (dims S κ).K := by
+      have := mul_add_lt_mul a.isLt (colIdx_lt c); simp only [C2] at this ⊢; omega
     rw [rv_congr (hk6 _ (by decide)), hv5 _ hr, rv_congr (hk4 _ (by decide)),
       rv_congr (hk3 _ (by decide)), rv_congr (hk2 _ (by decide)), rv_congr (hk1 _ (by decide)),
       hw.1 _ (spec_oA0_lt _ _ a c), ← Nat.add_assoc, getD_mpkList_A0]
   · intro c
-    rw [hv6 _ (by simpa [nC2] using colIdx_lt c), rv_congr (hk5 _ (by decide)),
+    rw [hv6 _ (by simpa [C2] using colIdx_lt c), rv_congr (hk5 _ (by decide)),
       rv_congr (hk4 _ (by decide)), rv_congr (hk3 _ (by decide)), rv_congr (hk2 _ (by decide)),
       rv_congr (hk1 _ (by decide)), hw.2.2 _ (spec_cc0_lt _ _ c), getD_ctList_c0]
 

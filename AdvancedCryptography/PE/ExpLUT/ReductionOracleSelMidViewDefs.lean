@@ -31,13 +31,13 @@ structure ViewHyp (D : Dims) (κ : ℕ) (inst : CircInst (setting D) (Wb D) (Jh 
   ivH : ∀ (j : Jh D) (col : Col D.K), σ .ivH (jIdx j * C2 D + colIdx col) = inst.vH j col
   b2 : ∀ col : BCol (Wb D) D.K, σ .mpk2 (BC D + bIdx col) = B2 col
   h2 : ∀ (j : Jh D) (col : Col D.K), σ .hh2 (jIdx j * C2 D + colIdx col) = H2 j col
-  d2 : σ .mpk2 (EncRun.od D κ + 1) = d2
+  d2 : σ .mpk2 (Arch.od D κ + 1) = d2
   ea : ∀ (t : Fin D.b) (j ri col : Col D.K),
-    σ .ct2 (EncRun.cca D + t * CD D + cdIdx j ri col) = fl.1 t (ri.1, j, ri.2) col
-  ei : ∀ (t : Pos κ) (col : Col D.K), σ .ct2 (EncRun.ccb D + t * C2 D + colIdx col) = fl.2.1 t col
+    σ .ct2 (Arch.cca D + t * CD D + cdIdx j ri col) = fl.1 t (ri.1, j, ri.2) col
+  ei : ∀ (t : Pos κ) (col : Col D.K), σ .ct2 (Arch.ccb D + t * C2 D + colIdx col) = fl.2.1 t col
   ed : ∀ (t : Pos κ) (j ri col : Col D.K),
-    σ .ct2 (EncRun.cci D κ + t * CD D + cdIdx j ri col) = fl.2.2.1 t (ri.1, j, ri.2) col
-  e0 : ∀ col : Col D.K, σ .ct2 (EncRun.cc0 D κ + colIdx col) = fl.2.2.2 col
+    σ .ct2 (Arch.cci D κ + t * CD D + cdIdx j ri col) = fl.2.2.1 t (ri.1, j, ri.2) col
+  e0 : ∀ col : Col D.K, σ .ct2 (Arch.cc0 D κ + colIdx col) = fl.2.2.2 col
   z : ∀ (i : PrI (setting D) (Pos κ)) (w : Wb D),
     σ .Z2 ((prL D κ).idxOf i * D.mb + w) = bitVal (zr i w)
   e10 : σ .e10 0 = 1 ∧ σ .e10 1 = 0

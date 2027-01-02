@@ -8,6 +8,8 @@ set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
@@ -138,7 +140,7 @@ theorem round3 {s0 s : Store} {mp : ℕ → Rg (dims S κ)} {sx : Rg (dims S κ)
   refine ex_out' (out_ScaleG (mm := 1) (b0 := .r1) (b1 := .sv) (bo := .g2) (o0 := 0) (o1 := 0)
     (oo := 0) hH0 (cstF (monoX (dims S κ).N ^ (S * xv k))) (svF (dims S κ) sx) hrep1 (by ev3) hK
     (idx0L3 _ _) (by bd) (idx0L3 _ _) (by bd) (idx0L3 _ _) (by simp only [RB.len, C2]; omega)
-    (fun r hr => by rw [hg1]; exact upd_mid hr) (fun r _ => by rw [hsv, Nat.zero_add]))
+    (fun r hr => by rw [hg1]; exact upd_in _ _ hr) (fun r _ => by rw [hsv, Nat.zero_add]))
     fun s2 τ2 hrep2 hg2 ho2 hlk2 => ?_
   have hmp := (ho2 .mpk (by decide)).trans hmp
   have hsv := (ho2 .sv (by decide)).trans hsv
@@ -157,8 +159,8 @@ theorem round3 {s0 s : Store} {mp : ℕ → Rg (dims S κ)} {sx : Rg (dims S κ)
   refine ex_out' (out_RSub (n := C2 (dims S κ)) (b0 := .g2) (b1 := .x1) (bo := .g2) (o0 := 0)
     (o1 := 0) (oo := 0) hH0 (scaleGF (dims S κ) (cstF (monoX (dims S κ).N ^ (S * xv k))) (svF (dims S κ) sx)) (vecMatF (dims S κ) mp 1 (C2 (dims S κ)) (svF (dims S κ) sx) (oa (dims S κ) + k * C2 (dims S κ))) hrep3 (by ev3) hK
     (idx0L3 _ _) (by bd) (idx0L3 _ _) (by bd) (idx0L3 _ _) (by bd)
-    (fun r hr => by rw [ho3 _ (by decide), hg2]; exact upd_mid (by rw [Nat.one_mul]; exact hr))
-    (fun r hr => by rw [hg3]; exact upd_mid hr))
+    (fun r hr => by rw [ho3 _ (by decide), hg2]; exact upd_in _ _ (by rw [Nat.one_mul]; exact hr))
+    (fun r hr => by rw [hg3]; exact upd_in _ _ hr))
     fun s4 τ4 hrep4 hg4 ho4 hlk4 => ?_
   have hmp := (ho4 .mpk (by decide)).trans hmp
   have hsv := (ho4 .sv (by decide)).trans hsv
@@ -168,7 +170,7 @@ theorem round3 {s0 s : Store} {mp : ℕ → Rg (dims S κ)} {sx : Rg (dims S κ)
     (o1 := ccb (dims S κ) + k * C2 (dims S κ)) (oo := ccb (dims S κ) + k * C2 (dims S κ)) hH0
     (subF (scaleGF (dims S κ) (cstF (monoX (dims S κ).N ^ (S * xv k))) (svF (dims S κ) sx)) (vecMatF (dims S κ) mp 1 (C2 (dims S κ)) (svF (dims S κ) sx) (oa (dims S κ) + k * C2 (dims S κ)))) (shF ct (ccb (dims S κ) + k * C2 (dims S κ))) hrep4 (by ev3) hK
     (idx0L3 _ _) (by bd) (by ev3) (by bd) (by ev3) (by bd)
-    (fun r hr => by rw [hg4]; exact upd_mid hr) (fun r _ => by rw [hct]; rfl))
+    (fun r hr => by rw [hg4]; exact upd_in _ _ hr) (fun r _ => by rw [hct]; rfl))
     fun s5 τ5 hrep5 hg5 ho5 hlk5 => ?_
   have hmp := (ho5 .mpk (by decide)).trans hmp
   have hsv := (ho5 .sv (by decide)).trans hsv
@@ -220,7 +222,7 @@ theorem round3 {s0 s : Store} {mp : ℕ → Rg (dims S κ)} {sx : Rg (dims S κ)
     (o1 := 0) (oo := 0) hH0 (ginvF (dims S κ) (cm3 (dims S κ) S mp xv sx k ct)) (svF (dims S κ) sx) hrep9 (by ev3) hK
     (idx0L3 _ _) (by bd) (idx0L3 _ _) (by bd) (idx0L3 _ _)
     (by simp only [RB.len, Nat.zero_add]; rw [hCD])
-    (fun r hr => by rw [ho9 _ (by decide), hg8]; exact upd_mid (by rw [← hG4]; exact hr))
+    (fun r hr => by rw [ho9 _ (by decide), hg8]; exact upd_in _ _ (by rw [← hG4]; exact hr))
     (fun r _ => by rw [hsv, Nat.zero_add]))
     fun s10 τ10 hrep10 hg10 ho10 hlk10 => ?_
   have hmp := (ho10 .mpk (by decide)).trans hmp
@@ -230,8 +232,8 @@ theorem round3 {s0 s : Store} {mp : ℕ → Rg (dims S κ)} {sx : Rg (dims S κ)
   refine ex_out' (out_RSub (n := CD (dims S κ)) (b0 := .big) (b1 := .big2) (bo := .big) (o0 := 0)
     (o1 := 0) (oo := 0) hH0 (vecMatF (dims S κ) mp 2 (CD (dims S κ)) (svF (dims S κ) sx) (oAin (dims S κ) κ + k * AD (dims S κ))) (scaleGF (dims S κ) (ginvF (dims S κ) (cm3 (dims S κ) S mp xv sx k ct)) (svF (dims S κ) sx)) hrep10 (by ev3) hK
     (idx0L3 _ _) (by bd) (idx0L3 _ _) (by bd) (idx0L3 _ _) (by bd)
-    (fun r hr => by rw [ho10 _ (by decide), hg9]; exact upd_mid hr)
-    (fun r hr => by rw [hg10]; exact upd_mid (by rw [← hCD]; exact hr)))
+    (fun r hr => by rw [ho10 _ (by decide), hg9]; exact upd_in _ _ hr)
+    (fun r hr => by rw [hg10]; exact upd_in _ _ (by rw [← hCD]; exact hr)))
     fun s11 τ11 hrep11 hg11 ho11 hlk11 => ?_
   have hmp := (ho11 .mpk (by decide)).trans hmp
   have hsv := (ho11 .sv (by decide)).trans hsv
@@ -241,7 +243,7 @@ theorem round3 {s0 s : Store} {mp : ℕ → Rg (dims S κ)} {sx : Rg (dims S κ)
     (o1 := cci (dims S κ) κ + k * CD (dims S κ)) (oo := cci (dims S κ) κ + k * CD (dims S κ)) hH0
     (subF (vecMatF (dims S κ) mp 2 (CD (dims S κ)) (svF (dims S κ) sx) (oAin (dims S κ) κ + k * AD (dims S κ))) (scaleGF (dims S κ) (ginvF (dims S κ) (cm3 (dims S κ) S mp xv sx k ct)) (svF (dims S κ) sx))) (shF (ctA3 (dims S κ) S mp xv sx k ct) (cci (dims S κ) κ + k * CD (dims S κ))) hrep11 (by ev3) hK
     (idx0L3 _ _) (by bd) (by ev3) (by bd) (by ev3) (by bd)
-    (fun r hr => by rw [hg11]; exact upd_mid hr) (fun r _ => by rw [hct]; rfl))
+    (fun r hr => by rw [hg11]; exact upd_in _ _ hr) (fun r _ => by rw [hct]; rfl))
     fun s12 τ12 hrep12 hg12 ho12 hlk12 => ?_
   have hmp := (ho12 .mpk (by decide)).trans hmp
   have hsv := (ho12 .sv (by decide)).trans hsv

@@ -10,14 +10,13 @@ Lemma 9's iterate in exponents (generic, `stepBound_iterate_le_pow`), then at `d
 * **`error_iterate`**: for `T ≤ κ` and `β, B_χ, B_C, B₀ ≤ 2^x`, `step^[T] B₀ ≤ 2^{6u² + x}`;
 * **`sim_shift_le`**: the shifts of the simulated trapdoor of Lemma 11 (`W τ n (D^b (step^[T] 1 +
   2))`) are at most `2^{shiftBits}`;
-* **`real_shift_le`**: the shifts of the real trapdoor (`τ n` for a binary `T`) are at most
-  `2^{shiftBits}`;
 * **`decryption_margin`**: `4 (corrBound + 1) + 2 < q` for the errors `CBD(16)` (`B_χ = 16`), the
-  flooding width `2^{floodBits}` and keys within `2^{boxBits − 1}`.
+  flooding width `2^{floodBits}` and keys within `2^{keyBits − 1}`.
 -/
 
 namespace AdvancedCryptography.ExpLUT.Bounds
 
+open SigabaNeo.Probability.PowerBounds
 open SigabaNeo.Lattices Dim
 
 section Generic
@@ -164,20 +163,11 @@ theorem sim_shift_le {T : ℕ} (hT : T ≤ κ) :
   rw [sq] at *
   nlinarith
 
-/-- **The real trapdoor is covered**: `τ n ≤ 2^{shiftBits}`. -/
-theorem real_shift_le : (setting (dims S κ)).τ * ((setting (dims S κ)).E.n * 1) ≤ 2 ^ shiftBits S κ := by
-  have hE := E_le_unit S κ
-  have hu16 := sixteen_le_unit S κ
-  rw [mul_one]
-  refine (pmul (K_le S κ) (N_le S κ)).trans (Nat.pow_le_pow_right (by norm_num) ?_)
-  unfold shiftBits
-  nlinarith
-
 /-- **The decryption margin**: `4 (corrBound + 1) + 2 < q` for `T ≤ κ`, `B_χ = 16`, the flooding
-width `2^{floodBits}` and keys within `2^{boxBits − 1}`. -/
+width `2^{floodBits}` and keys within `2^{keyBits − 1}`. -/
 theorem decryption_margin {T : ℕ} (hT : T ≤ κ) :
     4 * (corrBound (setting (dims S κ)) (Wb (dims S κ)) (Jh (dims S κ)) T 16 (2 ^ floodBits S κ)
-        (2 ^ (boxBits S κ - 1)) + 1) + 2 < (dims S κ).q := by
+        (2 ^ (keyBits S κ - 1)) + 1) + 2 < (dims S κ).q := by
   have hE := E_le_unit S κ
   have h16 := sixteen_le_E S κ
   have hu16 := sixteen_le_unit S κ
@@ -187,16 +177,16 @@ theorem decryption_margin {T : ℕ} (hT : T ≤ κ) :
   have hm : max 16 (evalBound (setting (dims S κ)) T 16 (2 ^ floodBits S κ)) ≤
       2 ^ (6 * unit S κ ^ 2 + floodBits S κ) :=
     max_le (h16f.trans (Nat.pow_le_pow_right (by norm_num) (by omega))) he
-  have hmain := pmul (card_KCol_le S κ) (pmul (pmul (N_le S κ) hm) (le_refl (2 ^ (boxBits S κ - 1))))
-  set P := 8 * E S κ + (E S κ + (6 * unit S κ ^ 2 + floodBits S κ) + (boxBits S κ - 1))
+  have hmain := pmul (card_KCol_le S κ) (pmul (pmul (N_le S κ) hm) (le_refl (2 ^ (keyBits S κ - 1))))
+  set P := 8 * E S κ + (E S κ + (6 * unit S κ ^ 2 + floodBits S κ) + (keyBits S κ - 1))
   have hP : P + 4 ≤ modBits S κ := by
-    simp only [P, floodBits, boxBits, modBits]
-    have : boxBits S κ - 1 ≤ 256 * unit S κ ^ 2 := Nat.sub_le _ _
-    unfold boxBits at this
+    simp only [P, floodBits, keyBits, modBits]
+    have : keyBits S κ - 1 ≤ 256 * unit S κ ^ 2 := Nat.sub_le _ _
+    unfold keyBits at this
     rw [sq] at *
     nlinarith
   have hc : corrBound (setting (dims S κ)) (Wb (dims S κ)) (Jh (dims S κ)) T 16 (2 ^ floodBits S κ)
-      (2 ^ (boxBits S κ - 1)) ≤ 16 + 2 ^ P := by
+      (2 ^ (keyBits S κ - 1)) ≤ 16 + 2 ^ P := by
     unfold corrBound
     exact Nat.add_le_add_left hmain 16
   have h32 : 32 ≤ 2 ^ P := (show 32 = 2 ^ 5 from rfl).le.trans

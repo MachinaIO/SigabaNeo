@@ -21,6 +21,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 open AdvancedCryptography.PE.BranchingProgram
 
@@ -29,9 +31,9 @@ open AdvancedCryptography.PE.BranchingProgram
 /-- The parsing of the input and the constant `one`. -/
 def encHead : List Node := [
   .call ⟨Field, Field.tm⟩ ["Ein", "Wl", 4, 1, "Lmpk", 1] [{ buf := "ein", idx := { base := 0, terms := [] } }, { buf := "xlen", idx := { base := 0, terms := [] } }] [{ buf := "wM", idx := { base := 0, terms := [] } }, { buf := "flen", idx := { base := 0, terms := [] } }, { buf := "fok", idx := { base := 0, terms := [] } }],
-  .call ⟨Pack, Pack.tm⟩ [(.mul "P" "N"), "K"] [{ buf := "wM", idx := { base := 0, terms := [] } }] [{ buf := "mpk", idx := { base := 0, terms := [] } }],
+  .call ⟨Pack, Pack.payloadTM⟩ [(.mul "P" "N"), "K"] [{ buf := "wM", idx := { base := 0, terms := [] } }] [{ buf := "mpk", idx := { base := 0, terms := [] } }],
   .call ⟨Field, Field.tm⟩ ["Ein", "Wl", 4, 2, "Lx", 1] [{ buf := "ein", idx := { base := 0, terms := [] } }, { buf := "xlen", idx := { base := 0, terms := [] } }] [{ buf := "wX", idx := { base := 0, terms := [] } }, { buf := "flen", idx := { base := 0, terms := [] } }, { buf := "fok", idx := { base := 0, terms := [] } }],
-  .call ⟨Pack, Pack.tm⟩ [.kappa, 8] [{ buf := "wX", idx := { base := 0, terms := [] } }] [{ buf := "xb", idx := { base := 0, terms := [] } }],
+  .call ⟨Pack, Pack.payloadTM⟩ [.kappa, 8] [{ buf := "wX", idx := { base := 0, terms := [] } }] [{ buf := "xb", idx := { base := 0, terms := [] } }],
   .call ⟨Field, Field.tm⟩ ["Ein", "Wl", 4, 3, 1, 1] [{ buf := "ein", idx := { base := 0, terms := [] } }, { buf := "xlen", idx := { base := 0, terms := [] } }] [{ buf := "wU", idx := { base := 0, terms := [] } }, { buf := "flen", idx := { base := 0, terms := [] } }, { buf := "fok", idx := { base := 0, terms := [] } }],
   .copy { buf := "mu", idx := { base := 0, terms := [] } } { buf := "wU", idx := { base := 0, terms := [] } } 1,
   .call ⟨MonoMul, MonoMul.tm⟩ ["N", "K", 1, 0] [{ buf := "zbit", idx := { base := 0, terms := [] } }] [{ buf := "one", idx := { base := 0, terms := [] } }]]
@@ -109,8 +111,8 @@ def encTail : List Node := [
 
 /-- The output. -/
 def encEnd : List Node := [
-  .call ⟨Unpack, Unpack.tm⟩ [(.mul "Cc" "N"), "K"] [{ buf := "ct", idx := { base := 0, terms := [] } }] [{ buf := "wC", idx := { base := 0, terms := [] } }],
-  .call ⟨Frame, Frame.tm⟩ ["Lct"] [{ buf := "wC", idx := { base := 0, terms := [] } }] [{ buf := "eout", idx := { base := 0, terms := [] } }]]
+  .call ⟨Unpack, Unpack.payloadTM⟩ [(.mul "Cc" "N"), "K"] [{ buf := "ct", idx := { base := 0, terms := [] } }] [{ buf := "wC", idx := { base := 0, terms := [] } }],
+  .call ⟨Frame, Frame.payloadTM⟩ ["Lct"] [{ buf := "wC", idx := { base := 0, terms := [] } }] [{ buf := "eout", idx := { base := 0, terms := [] } }]]
 
 /-- The body of `enc`. -/
 def encBody : Node :=
@@ -141,7 +143,7 @@ theorem envE_G4 : envG S κ "G4" = G4 (dims S κ) := by rw [env_G4, envD_K]
 theorem envE_CD : envG S κ "CD" = CD (dims S κ) := by rw [env_CD, envD_K]
 theorem envE_AD : envG S κ "AD" = AD (dims S κ) := by rw [env_AD, envD_K]
 theorem envE_J2 : envG S κ "J2" = J2 (dims S κ) := by rw [env_J2, envD_b]
-theorem envE_BC : envG S κ "BC" = BC (dims S κ) := by rw [env_BC, envD_mb, envD_K]
+theorem envE_BC : envG S κ "BC" = BC (dims S κ) := by rw [env_BC, envD_mb, envD_K, BC]
 theorem envE_oH : envG S κ "oH" = oH (dims S κ) := by rw [env_oH, envE_BC]
 theorem envE_oa : envG S κ "oa" = oa (dims S κ) := by rw [env_oa, envE_oH, envE_J2, envE_M4]
 theorem envE_oA0 : envG S κ "oA0" = oA0 (dims S κ) κ := by rw [env_oA0, envE_oa, envE_C2]

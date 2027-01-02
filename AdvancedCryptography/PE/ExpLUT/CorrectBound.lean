@@ -14,10 +14,7 @@ at most `K`:
 * `nrm_decNoise_le`: `‖e_m − e_F k_Fᵀ‖ ≤ B_χ + N n max(B_χ, B_F) K` (`corrBound`), `N = |KCol|`
   the number of ring elements of a key;
 * **`decrypt_correct_of_bounds`** (Theorem 1): for `F(x) = 0` and a valid key, decryption
-  returns `m` if `decode` recovers `m` from `⌊q/2⌉ m + e` for every `e` within `corrBound`;
-* `decrypt_correct_of_mem_support`: the same for every accepted output of key generation
-  (`keyLaw` with a good covered trapdoor), whose short part lies in `Small` and whose gadget part
-  is a decomposition.
+  returns `m` if `decode` recovers `m` from `⌊q/2⌉ m + e` for every `e` within `corrBound`.
 -/
 
 namespace AdvancedCryptography.ExpLUT
@@ -111,33 +108,5 @@ theorem decrypt_correct_of_bounds (h8 : Lemma8 S) (M : HelperMap S J) {w : ℕ} 
   unfold decrypt
   rw [decryptRaw_encrypt h8 M half mpk F hF hw x hx hFx m r k hk, add_sub_assoc]
   exact hdecode _ (nrm_decNoise_le M half mpk F x m hD hr hK)
-
-variable [DecidableEq R]
-
-/-- **Theorem 1 for the keys of `KeyGen`**: every accepted output of one try of box rejection with
-a good covered trapdoor decrypts correctly, when the small box and the decompositions are within
-`K`. -/
-theorem decrypt_correct_of_mem_support (h8 : Lemma8 S) (M : HelperMap S J) {w : ℕ} (half : R)
-    (mpk : MPK S Wb J Pos) (F : BP Pos) (hF : F.WF S.E.W) (hw : F.w = w) (x : Pos → ℕ)
-    (hx : ∀ t, x t < F.nsym) (hFx : F.eval x = 0) (m : R) (r : EncCoins S Wb J Pos)
-    {Bχ Bfl K : ℕ} (hD : 1 ≤ S.gfac) (hr : CoinBounds N r Bχ Bfl)
-    (Big Small : Finset (PIdx Wb J S.τ S.E.W → R)) (hBig : Big.Nonempty)
-    (dec : (Fin S.E.W → R) → ZIdx S.τ S.E.W → R) (hdec : ∀ y, gadZ (dec y) = y)
-    (T : (ZIdx S.τ S.E.W → R) → PIdx Wb J S.τ S.E.W → R) (hT : GoodTrap M mpk F T)
-    (hcov : ∀ x ∈ Small, ∀ y, x + T (dec y) ∈ Big)
-    (hSmall : ∀ v ∈ Small, RowBnd N v K) (hdecK : ∀ y, RowBnd N (dec y) K)
-    (o : (PIdx Wb J S.τ S.E.W → R) × (ZIdx S.τ S.E.W → R))
-    (ho : some o ∈ (keyLaw Big Small hBig dec M mpk F T).support)
-    {Msg : Type*} (decode : R → Msg) (mm : Msg)
-    (hdecode : ∀ e, N.nrm e ≤ corrBound S Wb J F.T Bχ Bfl K → decode (half * m + e) = mm) :
-    decrypt decode M mpk F (keyOfOutput (some o)) (encrypt M w half mpk x m r) = mm := by
-  obtain ⟨hs, ⟨y, hy⟩, hv⟩ := valid_of_mem_support Big Small hBig dec hdec M mpk F T hT hcov o ho
-  refine decrypt_correct_of_bounds h8 M half mpk F hF hw x hx hFx m r hD hr _ hv ?_ decode mm hdecode
-  intro c
-  rcases c with ⟨i, w' | c⟩ | q
-  · exact hSmall _ hs _
-  · show N.nrm (o.2 (i, c)) ≤ K
-    rw [← hy]; exact hdecK y _
-  · exact hSmall _ hs _
 
 end AdvancedCryptography.ExpLUT

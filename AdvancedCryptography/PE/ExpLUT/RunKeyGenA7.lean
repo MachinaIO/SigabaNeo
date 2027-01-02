@@ -13,6 +13,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
+open SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Matrix
 open AdvancedCryptography.ExpLUT.Arch
 
@@ -41,7 +43,7 @@ theorem aut_step {env : String → ℕ} (he : EnvA D κ env) {t jj : ℕ} (ht : 
     (hA : ∀ q < 4 * D.K, gAr (jj * (4 * D.K) + q) = matF D A q) :
     Good NF (fun s' => Fits (explutCircuit S) κ env s' ∧ Base mpk L s' ∧ Fr s0 s' ∧
         (∀ c, c ∉ ["Ak", "VA", "Mid", "VM", "Ar"] → s'.lookup c = s.lookup c) ∧
-        HasR D.N D.K s' "Ar" (2 ^ D.b * (4 * D.K)) (patch gAr ((2 ^ t + jj) * (4 * D.K)) (4 * D.K)
+        HasR D.N D.K s' "Ar" (2 ^ D.b * (4 * D.K)) (upd gAr ((2 ^ t + jj) * (4 * D.K)) (4 * D.K)
           (matF D (autPK (setting D) ((setting D).kf t) (mpk.H (⟨t, htb⟩, 0)) (mpk.Aaut ⟨t, htb⟩) A))))
       (Node.run (explutCircuit S) κ H autBody env s) := by
   obtain ⟨h1, h2, h3, h4, h5, -⟩ := hsafe
@@ -68,7 +70,7 @@ theorem aut_step {env : String → ℕ} (he : EnvA D κ env) {t jj : ℕ} (ht : 
   refine good_bind NF (call_full _ κ H NF hc h3 hs2
     (sz_full hs2 (nm := "Mid") rfl (by simp only [Size.eval, he.M4, he.N])) (r0_idx κ env "Mid")
     (Y_mulPK he s2 (x := { buf := "mpk", idx := { base := (.mul (.add "oAaut" (.mul "t" "AD")) "N"), terms := [] } })
-      hmpk2 (o := oAaut' D κ + t * (16 * D.K ^ 3))
+      hmpk2 (o := oAaut D κ + t * (16 * D.K ^ 3))
       (by simp only [Index.eval, Size.eval, List.map_nil, List.sum_nil, Nat.add_zero, ht, he.oAaut,
         he.AD, he.N])
       (by have h := Nat.mul_le_mul_right (16 * D.K ^ 3) (show t + 1 ≤ D.b by omega)
@@ -93,12 +95,12 @@ theorem aut_step {env : String → ℕ} (he : EnvA D κ env) {t jj : ℕ} (ht : 
       he.N])
     (by nlinarith)
     (Y_mulG he s4 (x := { buf := "mpk", idx := { base := (.mul (.add "oH" (.mul (.mul 2 "t") "M4")) "N"), terms := [] } })
-      hmpk4 (o := oH' D + 2 * t * (4 * D.K))
+      hmpk4 (o := oH D + 2 * t * (4 * D.K))
       (by simp only [Index.eval, Size.eval, List.map_nil, List.sum_nil, Nat.add_zero, ht, he.oH,
         he.M4, he.N])
       (by have h := Nat.mul_le_mul_right (4 * D.K) (show 2 * t + 1 ≤ 2 * D.b by omega)
           have h' := Nat.zero_le (κ * (2 * D.K) + κ * (16 * D.K ^ 3) + D.b * (16 * D.K ^ 3))
-          simp only [oAaut', oAin', oA0']; rw [Nat.add_mul, Nat.one_mul] at h; linarith)
+          simp only [oAaut, AD_pow, oAin, M4, oA0, oa, C2, J2, M4]; rw [Nat.add_mul, Nat.one_mul] at h; linarith)
       (mpk.H (⟨t, htb⟩, 0))
       (fun q hq => mpkF_H mpk ⟨t, htb⟩ 0 hq) hVM (r0_idx κ env "VM") (by nlinarith) _
       (fun q _ => rfl))

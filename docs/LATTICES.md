@@ -1,14 +1,19 @@
 # The lattice library (`SigabaNeoStd/Lattices`)
 
 Definitions and proofs shared by claims and solutions, in the namespace `SigabaNeo.Lattices`.
-`import SigabaNeoStd.Lattices` imports all of it; a definitions file should import only the
-modules it needs.
+`import SigabaNeoStd.Lattices` brings in the mathematical library. Import
+[`SigabaNeoStd.Lattices.GPU`](GPU.md) separately for reusable CUDA kernels and their
+subcircuit certificates. The [MP12 sampler](../SigabaNeoStd/Lattices/GPU/Trapdoor/README.md)
+takes the degree, ordered primes, radix, digit count and public left-block width at runtime.
+A definitions file should import only the modules it needs.
 The library is part of the core and is pinned with it. Its definitions are part of the meaning of
 any claim that imports them, as cslib-frontier's are, so a submitter reads them as they read their
 own. Its proofs are checked by Lean when the core is built.
 
 | Module | Contents |
 | --- | --- |
+| [`GPU`](GPU.md) | Reusable lattice IR operations, checked PTX execution and joint output laws |
+| `Algo/Rejection` | Bounded rejection sampling with an explicit exhaustion probability and equal mass for each successful residue |
 | `Basic` | `embed` (`Z^m ⊂ R^m`), `kernel B`, `perp B = Λ^⊥(B)`, `toInt`; `sampleList`, `sampleMat`, `sampleFun`, `sampleOptList`; `sampleFun_support` |
 | `Gaussian` | `gaussZ s` (`D_{Z,s}`) and `cosetGauss B u τ` (`D_{Λ^⊥(B)+x₀,τ}`), cslib-frontier's `ZLattice.discreteGaussian`; `cosetGauss_mem_coset`, `cosetGauss_isSome_iff` |
 | `Gaussian/Sum`, `Smooth`, `Tail`, `Bounds`, `Z`, `Facts` | Gaussian sums; smoothing of `Λ^⊥(B)`; tails (`gauss_tail_gen`, `cosetGauss_tail`, `gaussZ_tail`); point masses of `D_{Z,σ}` |
@@ -39,13 +44,32 @@ own. Its proofs are checked by Lean when the core is built.
 | `Homomorphic/GSWCircuit` | the Ring-GSW NAND on the bits of the coefficients (`coeff_gswNand`, `nandBlock_spec`) and the compilation of a circuit (`compileGSW`, `fhatProgram`, `fhatProgram_spec`): polynomial size `O(|f| · (kN)² · k)`; of a straight-line program gate by gate (`compileSLP`, `fhatSLP`, `fhatSLP_spec`): one NAND block per gate |
 | `Homomorphic/Eval` | `evalMat` (BGG+ `EvalF` and Ring-GSW `Eval`), `evalEnc`, `evalErr`, `evalSim`; `bgg_key_relation`, `gsw_invariant`, `sim_relation` (`Aᵢ = B Wᵢ + xᵢ G` ⇒ `A_f = B W_f + f(x) G`), `matrix_key_relation`, `matrix_key_relation_bits` (matrix-valued functions, with a bit decomposition `MatrixBits`) |
 | `LeftoverHash` | the leftover hash lemma for binary inputs hashed by a uniform matrix over any finite commutative ring (`ℤ_q`, `ℤ_q[X]/(X^N + 1)`, also `q = 2^K`): `isTwoUniversal_binaryHash` (two-universal: distinct binary inputs differ by the unit `±1`), `closeTo_binaryHash` (`(A, A·x)` is within `√(|R|^r · 2^{−m}) / 2` of `(A, u)`), from cslib-frontier's general `IsTwoUniversal.leftover_hash` |
-| `BoxSampler` | one try of preimage sampling by box rejection (Lyubashevsky–Wichs, uniform boxes): `boxSample_some` (every target output has probability `1/|Big|`), `boxSample_eq` (the law does not depend on the trapdoor), `PMF.ext_option` |
-| `Boxes` | centered boxes in `ℤ_Q`: `cenEmb` (bits as centered residues), `ballZ`/`ball` and `card_ball` (`(2r+1)^n`), `bigBox`/`card_bigBox`, `ball_subset_bigBox`, `pow_sub_pow_le` (`a^n − (a−c)^n ≤ n c a^{n−1}`) |
+| `Trapdoor/MP12/FiniteGen` | finite-word key generation, coefficient bounds and statistical distance of the public row from uniform |
+| `Trapdoor/MP12/Ring`, `Acceptance` | discrete Gaussian perturbation and gadget correction in any radix, the public coset law and acceptance bound |
+| `Trapdoor/MP12/TapeLaw`, `WideRing` | finite fair-coin Gaussian sampler, and the wide perturbation variant with a bounded section |
+| `Trapdoor/MP12/FiniteRing` | finite ring perturbations from disjoint tapes and the corrected output law |
+| `Homomorphic/GadgetVec` | vector decomposition and syndrome correction for a ring gadget |
+| `RingMatrix` | centered lifts, modular reduction and coefficient matrices over negacyclic rings |
+| `NTT/Split`, `NTT/Levels`, `NTT/Adjoint` | evaluation at distinct roots, radix-two transforms and adjoints of rotation blocks |
+| `Trapdoor/MP12/Gram` | Gram matrix bounds for row trapdoors |
+| [`Probability/Product`](../SigabaNeoStd/Probability/Product.lean) | reindexing and currying independent products with `pi_comp_equiv` and `pi_curry` |
 | `Flood` | noise flooding over `ℤ_q[X]/(X^N + 1)`: `floodLaw` (independent coefficients uniform in `{0, …, W−1}`), `closeTo_floodLaw_add` (adding `δ` costs `∑ |δᵢⱼ| / W`); in `Stat`, `dist_shift_pi` for any finite index set |
-| `RingLWEInst` | the registry's Ring-LWE (Module-LWE of rank 1) as laws over `ℤ_q[X]/(X^N + 1)`: `ringReal` (`(aᵢ, aᵢ σ + eᵢ)`), `ringLWE_realLaw_eq`, `ringLWE_idealLaw_eq` (through `encodeRing`); `sampleMat_eq_pi`, `pi_comp_equiv`, `pi_curry` |
+| `RingLWEInst` | the registry's Ring-LWE (Module-LWE of rank 1) as laws over `ℤ_q[X]/(X^N + 1)`: `ringReal` (`(aᵢ, aᵢ σ + eᵢ)`), `ringLWE_realLaw_eq`, `ringLWE_idealLaw_eq` (through `encodeRing`), `sampleMat_eq_pi` |
 | `Decode` | `encodeBit`, `decodeZMod`, `decodeBit`: threshold decoding of `M · ⌊q/2⌋ + e` in `ℤ_q` and at the constant coefficient of `ℤ_q[X]/(X^N + 1)`, exact when `4|e| + 2 < q` |
 
 ## Trapdoors and preimage sampling
+
+The [ring sampler](../SigabaNeoStd/Lattices/Trapdoor/MP12/FiniteRing.lean)
+accepts a public matrix and a bounded right inverse. `MP12.Dyadic.perturb_coins`
+relates any enumeration of the coefficients to the independent perturbation law.
+Under the stated precision and width bounds, `MP12.Dyadic.finiteLaw_spec` gives
+the preimage equation and coefficient bound on the support, and bounds the
+statistical distance to the ideal law. [ExpLUT](../AdvancedCryptography/PE/ExpLUT/MP12/Finite.lean)
+instantiates these results for its real and simulated trapdoors. The
+[GPU implementation](../SigabaNeoStd/Lattices/GPU/Trapdoor/README.md)
+has separate runtime parameters and a finite-tape execution law. Its
+[controller theorems](../SigabaNeoStd/Lattices/GPU/Trapdoor/Circuit/Law.lean)
+retain the status and attempt counts.
 
 **The ideal distribution.** `Trapdoor.preimage B P τ` draws each column `K_j` of `K` from the
 discrete Gaussian of width `τ` on the coset `{x ∈ Z^m : B·x = P_j (mod q)}`, or is `none` if a coset

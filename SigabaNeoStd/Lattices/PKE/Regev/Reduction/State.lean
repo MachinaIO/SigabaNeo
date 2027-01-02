@@ -1,4 +1,7 @@
-import SigabaNeoStd.Lattices.PKE.Regev.Reduction.Sim
+import SigabaNeoStd.Circuit.OracleXf.Bounded
+import SigabaNeoStd.Circuit.OracleXf.SimInterp
+import SigabaNeoStd.Circuit.Ports.Run
+import SigabaNeoStd.Lattices.PKE.Regev.Reduction.Circuit
 import SigabaNeoStd.Lattices.PKE.Regev.Reduction.Parse
 import SigabaNeoStd.Lattices.PKE.Regev.Reduction.Expand
 
@@ -7,15 +10,15 @@ import SigabaNeoStd.Lattices.PKE.Regev.Reduction.Expand
 
 The definitions every part of the proof of `Efficient` builds on:
 
-* `Ports.HB`, `Red.HA O`: the handlers of the reduction's run (fair coins, no oracle) and of the
+* `Ports.HB`, `OracleXf.HAof O`: the handlers of the reduction's run (fair coins, no oracle) and of the
   adversary's run against the stateful oracle `O` (fair coins, `O` on the channels `0..4`), in the
-  monads `NB` and `NA` of `SigabaNeoStd.Lattices.PKE.Regev.Reduction.Sim`;
+  monads `NB` and `NA` of `SigabaNeoStd.Circuit.OracleXf.Sim`;
 * `Red.E C p ρ il st`: the reduction's own part of the store, which encodes the state `st` of the
   simulated game (the table of the random oracle in slots, the challenge flag), the instance `p`,
   the seed `ρ`, and the length `il` the setup wrote for the adversary's input regions; every scratch
   buffer is zero;
 * `Red.Good C`, `Red.tableLen`: the states the encoding is faithful for, and the measure of the
-  table that `Sim` bounds;
+  table that `Bounded.Sim` bounds;
 * `Red.ilOf`: the value of `il` the setup leaves.
 -/
 
@@ -26,23 +29,8 @@ open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 open SigabaNeo.Circuit Cslib
 open Regev.Math (Public rows dim width matrixBits)
 
-/-! ### Handlers -/
-
-/-- The adversary's handler against the stateful oracle `O`: fair coins, and the query of channel
-`i < 5` answered by `O`, as `Program.handler` under `ProbOracleComp.runWith O`. -/
-noncomputable def HA (O : Fin 5 × List Bool → StateT SimState PMF (List Bool)) : Handler NA where
-  coins n := liftB (OptionT.lift (ProbComp.eval (Program.coins n)))
-  oracle o ins outs :=
-    match o.toNat? with
-    | some i =>
-      if h : i < 5 then do
-        let a ← (OptionT.lift (O (⟨i, h⟩, Program.wordOf ins)) : NA (List Bool))
-        pure (Program.wordIn outs a)
-      else failure
-    | none => failure
-
-theorem HA_coins (O : Fin 5 × List Bool → StateT SimState PMF (List Bool)) (k : ℕ) :
-    (HA O).coins k = liftB (HB.coins k) := rfl
+/-- The adversary runs against the Regev simulation state. -/
+abbrev NA := OracleXf.NA SimState
 
 /-! ### The encoding of the state -/
 
@@ -105,7 +93,7 @@ def Good (st : SimState) : Prop := ∀ e ∈ st.table, e.1.length ≤ C.L ∧ e.
 
 end Encoding
 
-/-- The measure of the table bounded by `Sim`. -/
+/-- The measure of the table bounded by `Bounded.Sim`. -/
 def tableLen (st : SimState) : ℕ := st.table.length
 
 /-- The length the setup writes into the regions of the adversary's input after the first. -/
@@ -136,8 +124,8 @@ def OracleGoal : Prop :=
   ∀ (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm)
     (p : Public (rows C.κ) (dim C.κ) (width C.κ)) (ρ : List Bool) (il Lq : ℕ),
     WideEnough C → Lq ≤ C.L → ρ.length = C.κ →
-    OracleSim A (rcircuit C A kA a) kA (handle C (jv A)) (E C p ρ il)
-      (HA (simHandler C.κ C.bit p ρ)) HB (Good C) tableLen C.Q Lq
+    Bounded.OracleSim A (rcircuit C A kA a) kA (handle C (jv A)) (E C p ρ il)
+      (HAof (simHandler C.κ C.bit p ρ)) HB (Good C) tableLen C.Q Lq
 
 /-- Part 2 (`SigabaNeoStd.Lattices.PKE.Regev.Reduction.Setup`): the setup decodes the instance, draws
 the seed, and leaves the encoding of the initial game state followed by the adversary's initial

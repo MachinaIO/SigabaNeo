@@ -16,23 +16,14 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
 
 macro "lom" : tactic => `(tactic| (simp only [M4, C2, CD, AD, G4, oH, oa, oA0, oAin, oAaut, od,
   BC, J2, ch, cca, ccb, cci, cc0, ccm, oR0, oIn, oAu, nP, Nat.add_mul, Nat.one_mul] at *; omega))
-
-theorem lt_blk {k k' n c : ℕ} (h : k' < k) (hc : c < n) : k' * n + c < k * n := by
-  have : k' * n + n ≤ k * n := by nlinarith
-  omega
-
-theorem le_blk {k K n : ℕ} (h : k < K) : k * n + n ≤ K * n := by nlinarith
-
-theorem upd_at {α : Type*} {f g : ℕ → α} {o n r : ℕ} (h1 : o ≤ r) (h2 : r < o + n) :
-    upd f o n g r = g (r - o) := by
-  simp only [upd]; rw [if_pos ⟨h1, h2⟩]
-
-theorem upd0 {α : Type*} {f g : ℕ → α} {n r : ℕ} (h : r < n) : upd f 0 n g r = g r := by
-  rw [upd_at (Nat.zero_le _) (by omega), Nat.sub_zero]
 
 variable {C : Consts}
 
@@ -128,8 +119,8 @@ theorem stepA1 (env : String → ℕ) {F : String → List ℕ} {σ : SB → ℕ
     · simpa only [Size.eval, oe_J2] using this
     intro k hk F ⟨σ', hr, hkeep, hfr, hdone, hu⟩
     simp only [Size.eval, oe_J2] at hk
-    have hk1 := le_blk (n := C2 C.D) hk
-    have hk2 := le_blk (n := M4 C.D) hk
+    have hk1 := mul_add_le_mul (n := C2 C.D) hk
+    have hk2 := mul_add_le_mul (n := M4 C.D) hk
     refine sx_seq (sx_out (so_copy (b0 := .iaH) (bo := .mpk2) (o0 := k * C2 C.D)
       (oo := oH C.D + k * M4 C.D) (n := C2 C.D) hr (by sze) (by ixe) (by bnd) (by ixe) (by bnd))
       fun Fa ra ua => sx_out (so_copy (b0 := .hh2) (bo := .mpk2) (o0 := k * C2 C.D)
@@ -144,7 +135,7 @@ theorem stepA1 (env : String → ℕ) {F : String → List ℕ} {σ : SB → ℕ
     · intro k' hk' c hc
       simp only [Function.update_self, Function.update_of_ne (show SB.hh2 ≠ SB.mpk2 by decide)]
       rcases Nat.lt_succ_iff_lt_or_eq.mp hk' with hk' | rfl
-      · have := lt_blk (n := M4 C.D) hk' (show C2 C.D + c < M4 C.D by lom)
+      · have := mul_add_lt_mul (n := M4 C.D) hk' (show C2 C.D + c < M4 C.D by lom)
         rw [upd_out _ _ (by lom), upd_out _ _ (by lom),
           upd_out _ _ (by lom), upd_out _ _ (by lom)]
         exact hdone k' hk' c hc
@@ -217,7 +208,7 @@ theorem stepA2 (env : String → ℕ) {F : String → List ℕ} {σ : SB → ℕ
     · simpa only [Size.eval, oe_J2] using this
     intro k hk F ⟨σ', hr, hkeep, hfr, hdone, hu⟩
     simp only [Size.eval, oe_J2] at hk
-    have hk1 := le_blk (n := C2 C.D) hk
+    have hk1 := mul_add_le_mul (n := C2 C.D) hk
     have pc : ([oc C "C2", oc C "N", oc C "K"] : List Size).map (·.eval kA (bindVar env "k" k)) =
         [C2 C.D, C.D.N, C.D.K] := by pse
     refine sx_seq (sx_outg (so_RSub (b0 := .ivH) (b1 := .g1) (bo := .x1) (o0 := k * C2 C.D) (o1 := 0)
@@ -236,7 +227,7 @@ theorem stepA2 (env : String → ℕ) {F : String → List ℕ} {σ : SB → ℕ
     · intro k' hk' c hc
       rw [hσb, Function.update_self]
       rcases Nat.lt_succ_iff_lt_or_eq.mp hk' with hk' | rfl
-      · have := lt_blk (n := C2 C.D) hk' hc
+      · have := mul_add_lt_mul (n := C2 C.D) hk' hc
         rw [upd_out _ _ (by lom), hσa, Function.update_of_ne (by decide)]
         exact hdone k' hk' c hc
       · rw [upd_in _ _ hc, hσa, Function.update_self, upd_at (Nat.zero_le _) (by omega),
@@ -266,7 +257,7 @@ theorem stepA2 (env : String → ℕ) {F : String → List ℕ} {σ : SB → ℕ
         Function.update_of_ne (by decide), Function.update_self, upd_out _ _ (by lom)]
       simp only [Nat.zero_add, Nat.sub_zero]
     · intro k hk c hc
-      have := lt_blk (n := C2 C.D) hk hc
+      have := mul_add_lt_mul (n := C2 C.D) hk hc
       rw [hσ6, Function.update_self, upd_out _ _ (by lom), hdone k hk c hc, hσ4,
         Function.update_of_ne (by decide), Function.update_of_ne (by decide),
         Function.update_of_ne (by decide), hσ3, Function.update_of_ne (by decide),
@@ -359,14 +350,14 @@ theorem stepA3 (env : String → ℕ) {F : String → List ℕ} {σ : SB → ℕ
     rw [hσ6, Function.update_of_ne (by decide), hσ5, Function.update_self, upd_out _ _ (by lom),
       hσ4, Function.update_self, upd_in _ _ hq, hσ3, Function.update_of_ne (by decide),
       Function.update_of_ne (by decide), hσ2, Function.update_of_ne (by decide),
-      Function.update_of_ne (by decide), hσ1, Function.update_self, upd0 (by lom),
+      Function.update_of_ne (by decide), hσ1, Function.update_self, upd_all _ _ _ (by lom),
       hmm _ _ _ hq', Function.update_of_ne (by decide), Nat.zero_add]
   · intro q hq
     have hq' : oR0 C.D C.κ + q < nP C.D C.κ := by lom
     rw [hσ6, Function.update_of_ne (by decide), hσ5, Function.update_self, upd_in _ _ hq,
       hσ4, Function.update_of_ne (by decide), Function.update_of_ne (by decide), hσ3,
       Function.update_of_ne (by decide), Function.update_of_ne (by decide), hσ2,
-      Function.update_self, upd0 (by lom), Function.update_of_ne (by decide), hσ1,
+      Function.update_self, upd_all _ _ _ (by lom), Function.update_of_ne (by decide), hσ1,
       Function.update_of_ne (by decide), Function.update_of_ne (by decide),
       Function.update_of_ne (by decide), hmm' _ _ _ hq', Nat.zero_add]
   · intro r hr
@@ -377,7 +368,7 @@ theorem stepA3 (env : String → ℕ) {F : String → List ℕ} {σ : SB → ℕ
     have hq' : oR0 C.D C.κ + q < nP C.D C.κ := by lom
     rw [hσ6, Function.update_self, upd_in _ _ hq, hσ5, Function.update_of_ne (by decide),
       Function.update_of_ne (by decide), hσ4, Function.update_of_ne (by decide),
-      Function.update_of_ne (by decide), hσ3, Function.update_self, upd0 (by lom),
+      Function.update_of_ne (by decide), hσ3, Function.update_self, upd_all _ _ _ (by lom),
       Function.update_of_ne (by decide), hσ2, Function.update_of_ne (by decide),
       Function.update_of_ne (by decide), hσ1, Function.update_of_ne (by decide),
       Function.update_of_ne (by decide), hmm _ _ _ hq']
@@ -385,16 +376,16 @@ theorem stepA3 (env : String → ℕ) {F : String → List ℕ} {σ : SB → ℕ
     rw [hσ6, Function.update_of_ne (by decide), hσ5, Function.update_of_ne (by decide), hσ4,
       Function.update_of_ne (by decide), hσ3, Function.update_of_ne (by decide), hσ2,
       Function.update_of_ne (by decide), hσ1, Function.update_self,
-      upd0 (by lom), hmm _ _ _ hr]
+      upd_all _ _ _ (by lom), hmm _ _ _ hr]
   · intro r hr
     rw [hσ6, Function.update_of_ne (by decide), hσ5, Function.update_of_ne (by decide), hσ4,
       Function.update_of_ne (by decide), hσ3, Function.update_of_ne (by decide), hσ2,
-      Function.update_self, upd0 (by lom), hσ1, Function.update_of_ne (by decide),
+      Function.update_self, upd_all _ _ _ (by lom), hσ1, Function.update_of_ne (by decide),
       Function.update_of_ne (by decide), hmm' _ _ _ hr]
   · intro r hr
     rw [hσ6, Function.update_of_ne (by decide), hσ5, Function.update_of_ne (by decide), hσ4,
       Function.update_of_ne (by decide), hσ3, Function.update_self,
-      upd0 (by lom), hσ2, Function.update_of_ne (by decide), Function.update_of_ne (by decide),
+      upd_all _ _ _ (by lom), hσ2, Function.update_of_ne (by decide), Function.update_of_ne (by decide),
       hσ1, Function.update_of_ne (by decide), Function.update_of_ne (by decide), hmm _ _ _ hr]
 
 /-- The first twelve nodes after the samplers. -/
@@ -432,10 +423,10 @@ theorem phaseA (env : String → ℕ) {F : String → List ℕ} {σ : SB → ℕ
   · intro r hr; rw [f3 r (Or.inl (by lom)), mB r hr]
   · intro r hr; rw [f3 _ (Or.inl (by lom)), mB2 r hr]
   · intro j hj c hc
-    have := lt_blk (n := M4 C.D) hj (show c < M4 C.D by lom)
+    have := mul_add_lt_mul (n := M4 C.D) hj (show c < M4 C.D by lom)
     rw [f3 _ (Or.inl (by lom)), f2 _ (by lom), (d1 j hj c hc).1]
   · intro j hj c hc
-    have := lt_blk (n := M4 C.D) hj (show C2 C.D + c < M4 C.D by lom)
+    have := mul_add_lt_mul (n := M4 C.D) hj (show C2 C.D + c < M4 C.D by lom)
     rw [f3 _ (Or.inl (by lom)), f2 _ (by lom), (d1 j hj c hc).2]
   · rw [f3 _ (Or.inr (by lom)), o2, k1 .iad (by decide)]
   · rw [f3 _ (Or.inr (by lom)), f2 _ (by lom), f1 _ (by lom) (Or.inr (by lom))]
@@ -447,7 +438,7 @@ theorem phaseA (env : String → ℕ) {F : String → List ℕ} {σ : SB → ℕ
       hsum_congr C.D (g := fun c => σ .mpk2 (BC C.D + c)) _ _ fun c hc => mB2 c (by omega)]
   · intro r hr; rw [f3c r (Or.inl (by lom)), cB r hr]
   · intro j hj c hc
-    have := lt_blk (n := C2 C.D) hj hc
+    have := mul_add_lt_mul (n := C2 C.D) hj hc
     rw [f3c _ (Or.inl (by lom)), h2 j hj c hc, k1 .ivH (by decide), k1 .g1 (by decide),
       k1 .hh2 (by decide)]
   · rw [f3c _ (Or.inr (by lom)), m2, k1 .ivd (by decide), f1 _ (by lom) (Or.inr (by lom))]

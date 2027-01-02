@@ -4,7 +4,7 @@ import PE.ExpLUT.RunKeyGenC1
 import PE.ExpLUT.RunKeyGenC2Math
 
 /-!
-# Executing the ring part of the box-rejection circuit
+# Executing the ring part of the preimage circuit
 
 The ring computations are deterministic. We track their action on functions of ring elements
 and retain the unchanged non-ring buffers. The semantics quantifies over every store represented
@@ -18,6 +18,8 @@ set_option maxRecDepth 100000
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
+
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps SigabaNeo.Circuit.Run
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
@@ -89,7 +91,7 @@ theorem Step.full {b : KB} {m : ℕ} {f g : ℕ → Rg C.D}
     (he : ∀ r < m, f r = g r) : Step C n env σ (Function.update σ b g) := by
   refine h.replace fun r hr ↦ ?_
   rw [← hm] at hr
-  rw [upd0 hr, he r hr]
+  rw [upd_all _ _ _ hr, he r hr]
 
 /-- Loop with an invariant on the intermediate functions, independent of the represented store. -/
 theorem stepLoop {i : String} {sz : Size} {body : Node} {m : ℕ}
@@ -161,7 +163,7 @@ theorem stepAut {j : ℕ}
       (Function.update σ bo fun r ↦ KGC1.sg C.D j (σ b0 (o0 + r))) := by
   refine Step.full (m := m) (f := fun r ↦
     sigmaE C.D.N C.D.K (2 ^ C.D.b) (expOf (2 ^ C.D.b) j 0) (σ b0 (o0 + r))) ?_ hbo
-    (fun r _ ↦ by rw [KGC1.expOf_zero])
+    (fun r _ ↦ by rw [expOf_zero])
   exact fun _ kA _ _ _ hr ↦ ko_Aut _ hr (hps kA) (h0 kA) hb (ho kA) (by omega) (fun _ _ ↦ rfl)
 
 /-- A row dotted with one column. -/
@@ -172,9 +174,9 @@ theorem vm_dot (D : Dims) (cs : List Bool) (m o : ℕ) (v x : ℕ → Rg D) :
     VecMat.meaning [m, 1, D.N, D.K]
         [rlist D.N D.K m (fun r ↦ v (0 + r)), rlist D.N D.K (m * 1) (fun r ↦ x (o + r))] cs =
       [rlist D.N D.K 1 (fun _ ↦ dot m v x o)] := by
-  rw [EncRun.meaning_VecMat]
+  rw [meaning_VecMat D.K_pos]
   congr 1
-  refine EncRun.rlist_congr fun c hc ↦ ?_
+  refine rlist_congr fun c hc ↦ ?_
   simp only [show c = 0 by omega, Nat.zero_add, Nat.mul_one, Nat.add_zero, dot]
 
 theorem mm_dot (D : Dims) (m o0 o1 : ℕ) (v x : ℕ → Rg D) :
@@ -224,7 +226,7 @@ theorem stepRot {t neg : ℕ}
   intro cs
   rw [hps]
   simp only [Nat.zero_add]
-  exact KGC1.meaning_RotBlocks cs m t neg _
+  exact meaning_RotBlocks cs m t neg _
 
 theorem stepDigits
     (hps : ∀ kA, ps.map (·.eval kA env) = [m, C.D.N, C.D.K])
@@ -240,6 +242,6 @@ theorem stepDigits
   intro cs
   rw [hps]
   simp only [Nat.zero_add]
-  exact Arch.meaning_GDec C.D.K_pos cs m _
+  exact meaning_GDec C.D.K_pos cs m _
 
 end AdvancedCryptography.ExpLUT.Red.Key.Trap

@@ -20,6 +20,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open AdvancedCryptography.PE.Game
+
+open SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.DSL SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch Dim
 open AdvancedCryptography.PE.BranchingProgram
 
@@ -61,7 +65,7 @@ variable (inst : Bridge.CInst C.D) (il : ℕ) (st : St C.κ)
 /-- **The run of `key` and `clear1` on the encoding with a query word.** -/
 theorem seq_key_init (env : String → ℕ) (hG : Good C st) (hW : WideEnough C) (w : List Bool)
     (hw : w.length ≤ C.L) :
-    Arch.Good nfNB (fun s' => ∃ G, s' = Eg C (zero1 C G) ++ s.prefixed ap ∧ KFits C G ∧
+    Run.Good nfNB (fun s' => ∃ G, s' = Eg C (zero1 C G) ++ s.prefixed ap ∧ KFits C G ∧
         (∀ c, c ∉ kW C → G c = qk C (fE C inst il st) w c) ∧
         G "r.al" = if kVok C w (fE C inst il st "r.xb") st.attr.isSome.toNat ≠ 0 then
           [C.Lsk % 2 ^ C.W] else [0])
@@ -143,12 +147,12 @@ theorem eq_of_Eg {C : Consts} {F G : String → List ℕ} {P : Store} (h : Eg C 
 include A kA a il s in
 /-- **The answers of `KeyLaw` fit `Lans`.** -/
 theorem ans_len (S : ℕ) (hS : 0 < S)
-    (keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool))
-    (hK : KeyLaw S hS keyW) (hC : C.S = S) (env : String → ℕ)
+    (keyR : ∀ κ, KeyR S κ hS)
+    (hK : KeyLaw S hS keyR) (hC : C.S = S) (env : String → ℕ)
     (σ : Growing.Attribute C.κ × List Bool) (Cd : (PC S C.κ hS).Desc)
     (hκ : 1 ≤ C.κ) (hW : WideEnough C) (hG : Good C st) (hsec : st.sec = some σ)
     (he : (PC S C.κ hS).eval Cd σ.1 = false) (hlen : (bits Cd).length ≤ C.L)
-    (ans : List Bool) (hans : ans ∈ (keyW C.κ (view S C.κ (hC ▸ inst) σ).1 Cd).support) :
+    (ans : List Bool) (hans : ans ∈ (keyR C.κ (hC ▸ inst) σ Cd).support) :
     ans.length ≤ C.Lans := by
   subst hC
   obtain ⟨W', hW'⟩ : ∃ W', W' = C.W + ans.length + C.Lsk := ⟨_, rfl⟩
@@ -190,8 +194,8 @@ theorem ans_len (S : ℕ) (hS : 0 < S)
 
 /-- **Channel `1` (`key`) has the law of the experiment's oracle on key queries.** -/
 theorem chanOK_key (S : ℕ) (hS : 0 < S)
-    (keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)) :
-    ChanOK S hS keyW 1 := by
+    (keyR : ∀ κ, KeyR S κ hS) :
+    ChanOK S hS keyR 1 := by
   intro C hC A kA a inst il env st s w hκ hW hG hK hw
   subst hC
   have hca : chanAlg ((1 : Fin 3).val) = "key" := rfl
@@ -224,7 +228,7 @@ theorem chanOK_key (S : ℕ) (hS : 0 < S)
           cases this
         simp only [kVok, htp, vokV]
         split_ifs <;> omega
-      · simp [oracleR, PE.selectOp, PE.keyGenOp, hat, hsc, specC, authOf, keyOf, hfb]
+      · simp [oracleR, PE.selectOp, PE.keyGenOp, hat, hsc, specK, authOf, keyOf, hfb]
     · have hbits : bits Cd = w := HasBits.fromBits_eq_some.mp hfb
       by_cases he : (PC C.S C.κ hS).eval Cd σ.1 = true
       · refine chan_zero C A kA a s inst il st env hG hW w hw { st with bad := true }
@@ -239,14 +243,14 @@ theorem chanOK_key (S : ℕ) (hS : 0 < S)
           rw [hw'] at hb0
           simp only [kVok, hxb, oenv_S, oenv_kk, hb0, vokV]
           simp
-        · simp [oracleR, PE.selectOp, PE.keyGenOp, hat, hsc, specC, authOf, hfb, he]
+        · simp [oracleR, PE.selectOp, PE.keyGenOp, hat, hsc, specK, authOf, hfb, he]
       · have he' : (PC C.S C.κ hS).eval Cd σ.1 = false := by simpa using he
         have hlen : (bits Cd).length ≤ C.L := hbits ▸ hw
         have e := hK C rfl A kA a inst il env st s σ Cd hκ hW hG hsc he' hlen
         rw [hbits, encS_eq, withQuery_Eg] at e
-        have hor : oracleR (specC C.S C.κ hS (keyW C.κ) inst) (1, w) st =
-            (keyW C.κ (view C.S C.κ inst σ).1 Cd).map fun sk => (sk, st) := by
-          simp [oracleR, PE.selectOp, PE.keyGenOp, hat, hsc, specC, authOf, keyOf, hfb, he']
+        have hor : oracleR (specK C.S C.κ hS (keyR C.κ) inst) (1, w) st =
+            (keyR C.κ inst σ Cd).map fun sk => (sk, st) := by
+          simp [oracleR, PE.selectOp, PE.keyGenOp, hat, hsc, specK, authOf, keyOf, hfb, he']
         refine ⟨fun q => PMF.pure (some (Eg C (ansU C (fE C inst il st) q.1) ++ s.prefixed ap)),
           ?_, ?_⟩
         · rw [e, hor]
@@ -257,7 +261,7 @@ theorem chanOK_key (S : ℕ) (hS : 0 < S)
           obtain ⟨ans, hans, rfl⟩ := hq
           rw [PMF.support_pure, Set.mem_singleton_iff] at ho
           subst ho
-          exact ⟨_, rfl, key_post_ans C inst il st ans (ans_len C A kA a s inst il st C.S hS keyW hK
+          exact ⟨_, rfl, key_post_ans C inst il st ans (ans_len C A kA a s inst il st C.S hS keyR hK
             rfl env σ Cd hκ hW hG hsc he' hlen ans hans)⟩
 
 end AdvancedCryptography.ExpLUT.Red.Oracle

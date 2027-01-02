@@ -1,9 +1,11 @@
 import PE.ExpLUT.Impl.TableSpec
-import PE.ExpLUT.Direct.Field
-import PE.ExpLUT.Direct.Routing
+import SigabaNeoStd.Circuit.Ops.Direct.Field
+import SigabaNeoStd.Circuit.RingOps.Direct.Routing
 
 /-! Address and bit-order laws for the NAND table decoder. -/
 namespace AdvancedCryptography.ExpLUT.Arch.NAND
+
+open SigabaNeo.Circuit.Direct.Kernels
 open Cslib SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.Direct
 open SigabaNeo.Lattices SigabaNeo.Lattices.Algo
 open Block Mersenne Compiler

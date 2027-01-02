@@ -15,6 +15,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Circuit.Ops
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch Dim
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) (env : String → ℕ) (s : Store)
@@ -28,7 +30,7 @@ theorem run_mux (F : String → List ℕ) (n w : Size) (x y : String) (gv : ℕ)
     (hxw : ∀ v ∈ F x, v < 2 ^ w.eval kA env) (hyw : ∀ v ∈ F y, v < 2 ^ w.eval kA env)
     (hW : ownW C y = w.eval kA env) :
     Node.run (rcircuit C A kA a) kA HB
-        (.call ⟨SigabaNeo.Circuit.Ops.Mux, tmMux⟩ [n, w] [fr "r.go", fr x, fr y] [fr y]) env
+        (.call ⟨SigabaNeo.Circuit.Ops.Mux, Ops.Mux.tm⟩ [n, w] [fr "r.go", fr x, fr y] [fr y]) env
         (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F y (if gv != 0 then F x else F y)) ++ s.prefixed ap) := by
   have hg := (mem_own_s C) "r.go" (by simp)
@@ -61,7 +63,7 @@ theorem run_mux (F : String → List ℕ) (n w : Size) (x y : String) (gv : ℕ)
       split
       · exact all_fit (Nat.two_pow_pos _) hxw
       · exact all_fit (Nat.two_pow_pos _) hyw
-  rw [show ({ component := SigabaNeo.Circuit.Ops.Mux, impl := tmMux } : Op).component.randAt
+  rw [show ({ component := SigabaNeo.Circuit.Ops.Mux, impl := Ops.Mux.tm } : Op).component.randAt
     ([n, w].map (fun x => Size.eval kA env x)) = 0 from rfl, HB_coins_zero, pure_bind]
   simp only [SigabaNeo.Circuit.Ops.Mux, SigabaNeo.Circuit.Ops.pt, rdIns, List.zip_cons_cons,
     List.zip_nil_left, Component.env, Size.eval, List.map_cons, List.map_nil, List.lookup,
@@ -81,7 +83,7 @@ theorem run_or (F : String → List ℕ) (x y d : String) (u v : ℕ) (hx : x �
     (hy : y ∈ ownNames C) (hd : d ∈ ownNames C) (hxv : F x = [u]) (hyv : F y = [v]) (hu : u < 2)
     (hv : v < 2) (hdl : (F d).length = 1) (hdw : 1 ≤ ownW C d) :
     Node.run (rcircuit C A kA a) kA HB
-        (.call ⟨SigabaNeo.Circuit.Ops.Or, tmOr⟩ [] [fr x, fr y] [fr d]) env
+        (.call ⟨SigabaNeo.Circuit.Ops.Or, Ops.Or.tm⟩ [] [fr x, fr y] [fr d]) env
         (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F d [(u != 0 || v != 0).toNat]) ++ s.prefixed ap) := by
   rw [run_call_own C A kA a _ _ _ _ env F s rfl rfl]
@@ -105,7 +107,7 @@ theorem run_or (F : String → List ℕ) (x y d : String) (u v : ℕ) (hx : x �
     refine ⟨hd, le_rfl, ?_⟩
     exact lt_of_le_of_lt (Bool.toNat_le _)
       (lt_of_lt_of_le (by norm_num) (Nat.pow_le_pow_right (by norm_num) hdw))
-  rw [show ({ component := SigabaNeo.Circuit.Ops.Or, impl := tmOr } : Op).component.randAt
+  rw [show ({ component := SigabaNeo.Circuit.Ops.Or, impl := Ops.Or.tm } : Op).component.randAt
     (List.map (fun x => Size.eval kA env x) []) = 0 from rfl, HB_coins_zero, pure_bind]
   simp only [SigabaNeo.Circuit.Ops.Or, SigabaNeo.Circuit.Ops.pt, rdIns, List.zip_cons_cons,
     List.zip_nil_left, Size.eval, fr_idx, fr_buf, List.drop_zero, hxv, hyv,
@@ -150,7 +152,7 @@ theorem run_unpack (F : String → List ℕ) (n w : Size) (y x : String) (hy : y
     (hx : x ∈ ownNames C) (hl : (F y).length = n.eval kA env)
     (hw : ∀ v ∈ F y, v < 2 ^ w.eval kA env) (hle : n.eval kA env * w.eval kA env ≤ (F x).length)
     (hxw : ownW C x = 1) :
-    Node.run (rcircuit C A kA a) kA HB (.call ⟨Unpack, Unpack.tm⟩ [n, w] [fr y] [fr x])
+    Node.run (rcircuit C A kA a) kA HB (.call ⟨Unpack, Unpack.payloadTM⟩ [n, w] [fr y] [fr x])
         env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F x
         (fit (n.eval kA env * w.eval kA env) (bitsToNats (unchunk (w.eval kA env) (F y)))
@@ -177,7 +179,7 @@ theorem run_unpack (F : String → List ℕ) (n w : Size) (y x : String) (hy : y
     refine ⟨hx, by rw [length_fit]; exact hle, ?_⟩
     rw [hxw]
     exact all_fit (by norm_num) (lt_bitsToNats _)
-  rw [show ({ component := Unpack, impl := Unpack.tm } : Op).component.randAt
+  rw [show ({ component := Unpack, impl := Unpack.payloadTM } : Op).component.randAt
     ([n, w].map (fun x => Size.eval kA env x)) = 0 from rfl, HB_coins_zero, pure_bind]
   simp only [Unpack, pt, rdIns, List.zip_cons_cons, List.zip_nil_left, Component.env, Size.eval,
     List.map_cons, List.map_nil, List.lookup, String.reduceBEq, Option.getD_some, fr_idx, fr_buf,

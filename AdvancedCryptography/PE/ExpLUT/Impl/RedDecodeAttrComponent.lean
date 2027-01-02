@@ -14,8 +14,10 @@ sweeps all words, among them `q` (`L` bits), `ql` (`W` bits) and `1^(8k)`, so th
 
 namespace AdvancedCryptography.ExpLUT.Red
 
+open SigabaNeo.Circuit.Ops
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
-open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTRed
+open SigabaNeo.ComponentMachines.Words SigabaNeo.ComponentMachines.Shift
 open AdvancedCryptography.ExpLUT.Arch
 
 namespace DecodeAttrTM
@@ -80,8 +82,8 @@ theorem run_prog_eq {ps : List ℕ} {xs : List (List ℕ)} (hx : DecodeAttr.Admi
   rw [run_pre, run_una1', run_una2', run_mid, hmain, ← run_seq, run_fin, okF_eq hc hl hinv,
     hinv.y, ofList_outL]
   show _ = ofList (DecodeAttr.words [k, L, W] DecodeAttr.outputs
-    [[(decide ((qword L q l).length = 8 * k)).toNat], bytesOf k (qword L q l)])
-  have hw : qword L q l = wd l Q := by simp [qword, wd, Q, Ops.fit_of_length hql]
+    [[(decide ((queryWord L q l).length = 8 * k)).toNat], bytesOf k (queryWord L q l)])
+  have hw : queryWord L q l = wd l Q := by simp [queryWord, wd, Q, Ops.fit_of_length hql]
   rw [hw]
   simp only [Component.words, DecodeAttr, pt, Size.eval, List.zip_cons_cons,
     List.zip_nil_right, List.map_cons, List.map_nil, Nat.sub_self, Nat.mul_zero,

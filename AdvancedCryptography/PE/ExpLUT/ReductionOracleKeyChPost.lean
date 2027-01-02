@@ -18,6 +18,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Run
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch
 
 /-- The names of the scratch buffers. -/
@@ -82,7 +84,7 @@ theorem run_seq_key (env : String → ℕ) (F : String → List ℕ) (hF : KFits
     (hw : w.length ≤ C.L) (hL : C.L < 2 ^ C.W) (hq : F "r.q" = fit C.L (bitsToNats w))
     (hql : F "r.ql" = [w.length % 2 ^ C.W]) (sv : ℕ) (hsel : F "r.sel" = [sv])
     (hZ : F "r.Z" = List.replicate (Zlen C) 0) :
-    Arch.Good nfNB (fun s' => ∃ G, s' = Eg C (zero1 C G) ++ s.prefixed ap ∧ KFits C G ∧
+    Run.Good nfNB (fun s' => ∃ G, s' = Eg C (zero1 C G) ++ s.prefixed ap ∧ KFits C G ∧
         (∀ c, c ∉ kW C → G c = F c) ∧
         G "r.al" = if vokV (tpOk (C.oenv "S") (C.oenv "b") (C.oenv "kk") w)
           (decide (bpStates (C.oenv "S") (C.oenv "b")
@@ -186,7 +188,7 @@ theorem key_post_ans (ans : List Bool) (hle : ans.length ≤ C.Lans) :
     simpa using (of_eq_true (forall_lt_fit_bitsToNats C.Lans ans)) x hx
   · simp only [ansU, Function.update_of_ne (show "r.ans" ≠ "r.al" by decide),
       Function.update_self]
-    have h := tableWordRead C.Lans C.Lans ans hle Nat.lt_two_pow_self
+    have h := paddedWordRead C.Lans C.Lans ans hle Nat.lt_two_pow_self
     rwa [fit_of_length (length_fit _ _),
       Nat.mod_eq_of_lt (lt_of_le_of_lt hle Nat.lt_two_pow_self)] at h
 

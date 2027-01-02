@@ -88,7 +88,8 @@ class CertifiedCost(unittest.TestCase):
         self.assertIsNone(dependency_path(imports, params["module"], algorithms.__contains__))
         self.assertNotIn("kappa", result)
         keys = [sigaba_circuit.asymptotic_key(row, params) for row in result["values"]]
-        self.assertEqual([len(key) for key in keys], [37, 83, 207, 120, 18])
+        # The keyGen expression includes the dyadic Gaussian sampler.
+        self.assertEqual([len(key) for key in keys], [37, 83, 434, 120, 18])
         self.assertEqual([key[0][0][0] for key in keys],
                          [((), 0, d, 0) for d in (20, 19, 20, 19, 13)])
         self.assertIn("setup.work(κ) = 66·N^3·Kpred^4", sigaba_circuit.cost_text(formulas))

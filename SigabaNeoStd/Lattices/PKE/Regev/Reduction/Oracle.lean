@@ -141,8 +141,8 @@ theorem runA_lift_bind {α β : Type} (u : StateT SimState PMF α) (g : α → N
 theorem oracle_sim (A : Implementation) (kA : ℕ) (a : Algorithm)
     (p : Public (rows C.κ) (dim C.κ) (width C.κ)) (ρ : List Bool) (il Lq : ℕ)
     (hw : WideEnough C) (hLq : Lq ≤ C.L) (hρ : ρ.length = C.κ) :
-    OracleSim A (rcircuit C A kA a) kA (handle C (jv A)) (E C p ρ il)
-      (HA (simHandler C.κ C.bit p ρ)) HB (Good C) tableLen C.Q Lq := by
+    Bounded.OracleSim A (rcircuit C A kA a) kA (handle C (jv A)) (E C p ρ il)
+      (HAof (simHandler C.κ C.bit p ρ)) HB (Good C) tableLen C.Q Lq := by
   intro o ins outs env hW s st hG hμ
   beta_reduce
   have hq := qBound_lt A kA env o ins outs

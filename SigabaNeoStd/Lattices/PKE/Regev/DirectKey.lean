@@ -1,9 +1,11 @@
 import SigabaNeoStd.Lattices.PKE.Regev.DirectEnc
-import SigabaNeoStd.Lattices.PKE.Regev.DirectNoise
+import SigabaNeoStd.Circuit.PowerOfTwo.DirectNoise
 
 /-! The complete KeyGen transcript. The request seed, the matrix reply,
 the secret and the two halves of each noise sample have disjoint slices. -/
 namespace SigabaNeo.Lattices.PKE.Regev
+
+open SigabaNeo.Circuit.PowerOfTwo
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.Direct Direct.Block Circuit.Ops
 open Regev.Math (dim width rows noise)
 set_option autoImplicit false

@@ -15,6 +15,10 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Sim
 
+open SigabaNeo.Encode
+
+open SigabaNeo.Circuit.Ops
+
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
@@ -99,7 +103,7 @@ private theorem runAddInv {μ : Rg C.D} (ht : env "t" = t) (hj : env "j" = j)
   let i := (setting C.D).rowT t
   let k : Jh C.D := (⟨t, htb⟩, 1)
   unfold addInv
-  refine Batch.loop (fun p ↦ cIdx p) (diagPos_inj o i k) (m := C2 C.D)
+  refine Batch.loop (fun p ↦ colIdx p) (diagPos_inj o i k) (m := C2 C.D)
     (fun p ↦ c_lt p) (by intro; simIx) ?_
   intro u hu τ hτ
   obtain ⟨c, rfl⟩ := col_of_lt hu
@@ -110,11 +114,11 @@ private theorem runAddInv {μ : Rg C.D} (ht : env "t" = t) (hj : env "j" = j)
     simp only [Index.eval, Size.eval, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
       simBase, nextBlock, etaRow, etaBase, fwd, expT, z, oe_W, oe_mb, oe_nR, oe_C2, oe_N,
       oe_J2, bv_eq, bv_keep _ _ (by decide : "t" ≠ "c"), bv_keep _ _ (by decide : "j" ≠ "c"),
-      ht, hj, diagPos, pos, lIdx, jI, o, i, k, rowT_val (S := setting C.D) htb, Fin.val_one]
+      ht, hj, diagPos, pos, lIdx, jIdx, o, i, k, rowT_val (S := setting C.D) htb, Fin.val_one]
     ring
   · refine Batch.single (j := c) (by decide) ?_ rfl ?_
     · intro p
-      exact ⟨fun h ↦ cIdx_injective (D := C.D) h.2, fun he ↦ ⟨trivial, congrArg cIdx he⟩⟩
+      exact ⟨fun h ↦ colIdx_injective (D := C.D) h.2, fun he ↦ ⟨trivial, congrArg colIdx he⟩⟩
     · simp only [Nat.add_zero, hτ .mj (by decide), hμ]
 
 private theorem runAddFwd {M : Mat C.D} (ht : env "t" = t) (hj : env "j" = j)
@@ -127,11 +131,11 @@ private theorem runAddFwd {M : Mat C.D} (ht : env "t" = t) (hj : env "j" = j)
   let i := (setting C.D).row0
   let k : Jh C.D := (⟨t, htb⟩, 0)
   unfold addFwd
-  refine Batch.loop (fun p ↦ cIdx p.1) (etaPos_inj o i k) (m := C2 C.D)
+  refine Batch.loop (fun p ↦ colIdx p.1) (etaPos_inj o i k) (m := C2 C.D)
     (fun p ↦ c_lt p.1) (by intro; simIx) ?_
   intro u hu τ hτ
   obtain ⟨c, rfl⟩ := col_of_lt hu
-  refine Batch.loop (fun p ↦ cIdx p.2) (etaPos_inj o i k) (m := C2 C.D)
+  refine Batch.loop (fun p ↦ colIdx p.2) (etaPos_inj o i k) (m := C2 C.D)
     (fun p ↦ c_lt p.2) (by intro; simIx) ?_
   intro v hv ρ hρ
   obtain ⟨d, rfl⟩ := col_of_lt hv
@@ -144,7 +148,7 @@ private theorem runAddFwd {M : Mat C.D} (ht : env "t" = t) (hj : env "j" = j)
     simp only [simBase, nextBlock, etaRow, etaBase, fwd, expT, Size.eval, z, oe_W, oe_mb,
       oe_nR, oe_C2, oe_N, bv_keep _ _ (by decide : "t" ≠ "d"),
       bv_keep _ _ (by decide : "t" ≠ "c"), bv_keep _ _ (by decide : "j" ≠ "d"),
-      bv_keep _ _ (by decide : "j" ≠ "c"), ht, hj, etaPos, pos, lIdx, jI, o, i, k,
+      bv_keep _ _ (by decide : "j" ≠ "c"), ht, hj, etaPos, pos, lIdx, jIdx, o, i, k,
       Setting.row0, Fin.val_zero]
     ring
   · intro a
@@ -154,7 +158,7 @@ private theorem runAddFwd {M : Mat C.D} (ht : env "t" = t) (hj : env "j" = j)
     · intro p
       constructor
       · rintro ⟨⟨_, hc⟩, hd⟩
-        exact Prod.ext (cIdx_injective (D := C.D) hc) (cIdx_injective (D := C.D) hd)
+        exact Prod.ext (colIdx_injective (D := C.D) hc) (colIdx_injective (D := C.D) hd)
       · rintro rfl
         exact ⟨⟨trivial, rfl⟩, rfl⟩
     · simp only [Nat.add_zero, hρ .VM (by decide), hτ .VM (by decide)]
@@ -175,7 +179,7 @@ theorem seqEta {R : RMat C.D} {M : Mat C.D} {t j : ℕ} {μ : Rg C.D}
     have h := Nat.pow_le_pow_right (show 0 < (2 : ℕ) by decide) htb
     rw [pow_succ] at h
     omega
-  have ho : (2 ^ t + j) * nR C.D + nR C.D ≤ KB.Rr.len C.D C.κ := le_blk hnext
+  have ho : (2 ^ t + j) * nR C.D + nR C.D ≤ KB.Rr.len C.D C.κ := mul_add_le_mul hnext
   refine Seq.cons (runAddInv ht hj htb ho hμ) ?_
   intro τ hτ
   have hg' : GAt C.D (τ .VM) M := by rw [hτ.1 .VM (by decide)]; exact hg

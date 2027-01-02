@@ -1,3 +1,4 @@
+import SigabaNeoStd.Encode.ListBlocks
 import PE.ExpLUT.Circuit
 import PE.ExpLUT.Predicate
 
@@ -29,6 +30,8 @@ Decoding facts: `relem_coefsOf` (a ring element read back from its coefficients)
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.RingOps
+
 open SigabaNeo SigabaNeo.Circuit Dim Cslib Matrix
 
 variable (D : Dims)
@@ -43,36 +46,29 @@ def coefsOf (a : Rg D) : List ℕ := rcoefs D.N D.K a
 /-- The word of a list of ring elements. -/
 def ringsWord (xs : List (Rg D)) : List Bool := unchunk D.K (xs.flatMap (coefsOf D))
 
-@[simp] theorem length_coefsOf (a : Rg D) : (coefsOf D a).length = D.N := by
-  simp [coefsOf, rcoefs]
+@[simp] theorem length_coefsOf (a : Rg D) : (coefsOf D a).length = D.N :=
+  length_rcoefs _ _ _
 
-theorem coefsOf_lt (a : Rg D) : ∀ x ∈ coefsOf D a, x < 2 ^ D.K := by
-  intro x hx
-  simp only [coefsOf, rcoefs, List.mem_ofFn] at hx
-  obtain ⟨i, rfl⟩ := hx
-  exact Nat.mod_lt _ (Nat.two_pow_pos _)
+theorem coefsOf_lt (a : Rg D) : ∀ x ∈ coefsOf D a, x < 2 ^ D.K :=
+  rcoefs_lt _ _ _
+
+theorem length_flatMap_coefsOf (l : List (Rg D)) :
+    (l.flatMap (coefsOf D)).length = l.length * D.N :=
+  SigabaNeo.Encode.length_flatMap_uniform _ (length_coefsOf D)
+
+theorem lt_flatMap_coefsOf (l : List (Rg D)) : ∀ y ∈ l.flatMap (coefsOf D), y < 2 ^ D.K := by
+  intro y hy
+  simp only [List.mem_flatMap] at hy
+  obtain ⟨x, -, hx⟩ := hy
+  exact coefsOf_lt _ _ _ hx
 
 theorem getD_coefsOf (a : Rg D) (i : Fin D.N) : (coefsOf D a).getD i 0 = (a.coeffs i).val := by
   have hq : (a.coeffs i).val < 2 ^ D.K := (ZMod.val_lt _).trans_le (Nat.sub_le _ _)
   simp [coefsOf, rcoefs, List.getD_eq_getElem?_getD, Nat.mod_eq_of_lt hq]
 
-/-- **A ring element read back from its coefficients.** -/
-theorem relem_coefsOf (a : Rg D) : relem D.N D.K (coefsOf D a) = a := by
-  apply Negacyclic.ext
-  funext i
-  simp only [relem, Negacyclic.coeffs_ofCoeffs, getD_coefsOf, ZMod.natCast_zmod_val]
-
-theorem relem_append {N K : ℕ} (xs ys : List ℕ) (h : N ≤ xs.length) :
-    relem N K (xs ++ ys) = relem N K xs := by
-  apply Negacyclic.ext
-  funext i
-  simp only [relem, Negacyclic.coeffs_ofCoeffs, List.getD_eq_getElem?_getD,
-    List.getElem?_append_left (show (i : ℕ) < xs.length by omega)]
-
-theorem relem_nil (N K : ℕ) : relem N K [] = 0 := by
-  apply Negacyclic.ext
-  funext i
-  simp [relem]
+/-- A ring element read back from its canonical coefficients. -/
+theorem relem_coefsOf (a : Rg D) : relem D.N D.K (coefsOf D a) = a :=
+  relem_rcoefs D.K_pos a
 
 /-- **Ring element `r` of a list of ring elements.** -/
 theorem relems_flatMap (xs : List (Rg D)) (r : ℕ) :
@@ -94,6 +90,10 @@ theorem relems_flatMap (xs : List (Rg D)) (r : ℕ) :
 theorem rlist_eq (n : ℕ) (f : ℕ → Rg D) :
     rlist D.N D.K n f = ((List.range n).map f).flatMap (coefsOf D) := by
   simp [rlist, coefsOf, List.flatMap_map]
+
+theorem flatMap_rlist (l : List (Rg D)) :
+    l.flatMap (coefsOf D) = rlist D.N D.K l.length (fun r => l.getD r 0) := by
+  exact (rlist_of_getD D.N D.K (l := l) (f := fun r => l.getD r 0) rfl (fun _ _ => rfl)).symm
 
 /-! ### Enumerations -/
 
