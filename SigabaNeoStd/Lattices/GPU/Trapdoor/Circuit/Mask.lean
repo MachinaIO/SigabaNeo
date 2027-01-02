@@ -1,4 +1,5 @@
 import SigabaNeoStd.Circuit.Unsigned.Bind
+import SigabaNeoStd.Circuit.Unsigned.Fill
 
 /-!
 # Masks for directed rounding in a NAND network
@@ -46,57 +47,23 @@ theorem share_nat (a : Word C n) (b : Word C m) {l : ℕ}
     ((a.share b f).bits r).toNat = v :=
   step (D := C.extend n m) ((a.bits r,b.bits r),r) (Word.first C n m) (Word.second C n m) rfl rfl
 
-/-- The next output bit is set when either this input bit or the
-previous output bit was set. Process high bits first. -/
-def spread : (n : ℕ) → {C : Context} → Word C n → Word C n
-  | 0, _, a => a
-  | n+1, _, a =>
-    (spread n (a.slice 1 n)).share (a.slice 0 1) fun h d ↦
-      h.cat (Word.choose ((h.slice 0 1).eq (.constant 1 0)) d (.constant 1 1))
-
-theorem spread_eq {a : Word C n} {k : ℕ}
+private theorem spread_eq {a : Word C n} {k : ℕ}
     (hl : 2^k ≤ 2*(a.bits r).toNat + 1) (hh : (a.bits r).toNat < 2^k) :
-    ((spread n a).bits r).toNat = 2^k-1 := by
-  induction n generalizing C r k with
-  | zero =>
-    have := (a.bits r).isLt
-    rw [spread]
-    omega
-  | succ n ih =>
-    have hx := (a.bits r).isLt
-    rw [pow_succ] at hx
-    have hs : ((a.slice 1 n).bits r).toNat = (a.bits r).toNat/2 := by
-      rw [slice_nat, pow_one, Nat.mod_eq_of_lt (by omega)]
-    rw [spread]
-    apply share_nat
-    intro D s h d he hd
-    rw [slice_nat, pow_zero, Nat.div_one, pow_one] at hd
-    rw [Word.bits_cat, BitVec.toNat_append_eq_mul_add, Word.bits_choose, Word.test_eq,
-      Word.bits_constant]
-    simp only [← BitVec.toNat_inj, slice_nat, BitVec.toNat_ofNat, pow_one, pow_zero, Nat.div_one, Nat.zero_mod, decide_eq_true_eq]
+    (a.fill.bits r).toNat = 2^k-1 := by
+  have hk : Nat.clog 2 ((a.bits r).toNat+1) = k := by
+    apply Nat.le_antisymm ((Nat.clog_le_iff_le_pow (by decide : 1 < 2)).mpr hh)
     cases k with
-    | zero =>
-      rw [ih (k := 0) (by rw [hs]; omega) (by rw [hs]; omega)] at he
-      rw [he, ite_eq_left (by decide)]
-      omega
+    | zero => exact Nat.zero_le _
     | succ k =>
-      rw [pow_succ] at hl hh
-      rw [ih (k := k) (by rw [hs]; omega) (by rw [hs]; omega)] at he
-      rw [he, pow_succ]
-      cases k with
-      | zero =>
-        rw [ite_eq_left (by decide)]
-        omega
-      | succ k =>
-        rw [pow_succ] at hl hh ⊢
-        have := Nat.two_pow_pos k
-        rw [ite_eq_right (by omega), Word.bits_constant, BitVec.toNat_ofNat]
-        omega
+      apply (Nat.lt_clog_iff_pow_lt (by decide : 1 < 2)).mpr
+      rw [pow_succ] at hl
+      omega
+  rw [Word.fill_eq,hk]
 
 /-- Use the same mask to bias upward rounding and clear low bits. -/
 def align (up : Bool) (v : Word C n) : Word C n :=
   v.share (.constant 0 0) fun x _ ↦
-    x.share (spread n (x.slice 53 n)) fun m mask ↦
+    x.share ((x.slice 53 n).fill) fun m mask ↦
       let a := if up then m.add mask else m
       a.share mask fun z d ↦ z.sub (z.bitAnd d)
 

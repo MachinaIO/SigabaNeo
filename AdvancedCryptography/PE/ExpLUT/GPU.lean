@@ -41,13 +41,12 @@ private theorem coverage (s : ℕ) : SupportedProgram (explutCircuit s) (Handles
     or_false,forall_eq_or_imp,forall_eq,Supported,SupportedList,and_true]
   repeat' constructor
 
-noncomputable def backend : GrowingBackend := service.family ExpLUT.data
+noncomputable def backend : GrowingBackend ExpLUT.data.oracle.ops := service.family ExpLUT.data
 
 theorem correct : GrowingCorrect ExpLUT.data backend images :=
   service.correct ExpLUT.data ExpLUT.1.1.2.2 (coverage _)
 
-/-- The natural-valued response avoids constructing the finite circuit
-witness at runtime. Its meaning comes directly from the submitted network. -/
+/-- Execution from the variable-length history of the submitted network. -/
 theorem event (κ : ℕ) (name : String) (xs : List (List Bool)) :
     (service.respond (ops := ExpLUT.data.oracle.ops) ⟨ExpLUT.data.circuit,name,κ⟩ xs).plan.Executes
       (Circuit.eventCode (Circuit.Staged.next
@@ -58,25 +57,27 @@ theorem event (κ : ℕ) (name : String) (xs : List (List Bool)) :
     from correct.1 κ name]
   exact service.response_execution _ (coverage _) xs
 
+/-- Execution for arbitrary raw frames, including malformed encodings. -/
 theorem execution (κ : ℕ) (name : String) (n : ℕ) (x : Fixed.Env [Fixed.padded n]) :
-    ((backend κ name).device n).Executes x ByteArray.empty
-      (((backend κ name).step n).circuit.run x 0) :=
+    ((backend κ name).device n x).Executes (Circuit.Staged.signal
+      ((ExpLUT.data.network κ name).interact (ops := ExpLUT.data.oracle.ops)
+        ⟨ExpLUT.data.circuit,name,κ⟩) n (x.get .here).data) :=
   growing_execution correct κ name n x
 
-theorem read (κ : ℕ) (name : String) (history : List (List Bool)) :
-    (backend κ name).read history =
-      ((backend κ name).logic ExpLUT.data.oracle.ops).read history :=
-  growing_read correct κ name history
+theorem read (κ : ℕ) (name : String) (xs : List (List Bool)) :
+    (backend κ name).read xs =
+      Circuit.eventCode (Circuit.Staged.next
+        ((ExpLUT.data.network κ name).interact (ops := ExpLUT.data.oracle.ops)
+          ⟨ExpLUT.data.circuit,name,κ⟩ (xs.headD [])) xs.tail) :=
+  growing_read correct κ name xs
 
 /-- The single-pass transport and the submitted interaction are the same
 tree before choosing a coin law or a stateful oracle. -/
 theorem online (κ : ℕ) (name : String) (x : List Bool) :
     service.online (ops := ExpLUT.data.oracle.ops) ⟨ExpLUT.data.circuit,name,κ⟩ x =
       (ExpLUT.data.network κ name).interact (ops := ExpLUT.data.oracle.ops)
-        ⟨ExpLUT.data.circuit,name,κ⟩ x := by
-  rw [service.online_correct _ (coverage _),show (ExpLUT.data.network κ name).interact
-      (ops := ExpLUT.data.oracle.ops) ⟨ExpLUT.data.circuit,name,κ⟩ =
-      (Program.mk ExpLUT.data.circuit name κ).runOracle from correct.1 κ name]
+        ⟨ExpLUT.data.circuit,name,κ⟩ x :=
+  congrFun (correct.2 κ name).2 x
 
 theorem joint (κ : ℕ) (name : String) {σ : Type}
     (o : Fin ExpLUT.data.oracle.ops × List Bool → StateT σ PMF (List Bool))
@@ -84,6 +85,6 @@ theorem joint (κ : ℕ) (name : String) {σ : Type}
     Cslib.ProbOracleComp.runWith o
       (service.online (ops := ExpLUT.data.oracle.ops) ⟨ExpLUT.data.circuit,name,κ⟩ x) s =
       (Program.mk ExpLUT.data.circuit name κ (ops := ExpLUT.data.oracle.ops)).runWith o x s :=
-  growing_joint correct κ name o x s _ (by rw [online]; exact (correct.2 κ name).2 x)
+  growing_joint correct κ name o x s
 
 end AdvancedCryptography.ExpLUT.GPU

@@ -8,33 +8,72 @@ variable {C : Context} {n : ℕ}
 
 namespace Formula
 
-private def andBits {Γ : Scope} (w : ℕ) (x y : Term Γ ℕ) : ℕ → Term Γ ℕ
-  | 0 => .nat 0
-  | i+1 => .add (andBits w x y i) (.mul (.nat (2^i))
-      (.mul (slice w i 1 x) (slice w i 1 y)))
+/- Peel the high bits of both arguments together. The third register holds
+the part of the result already written. Every digit needs a constant number
+of term constructors. -/
+private abbrev PairState := ℕ × ℕ × ℕ
 
-private theorem eval_andBits {Γ : Scope} (w : ℕ) (x y : Term Γ ℕ) (ρ : Values Γ)
-    (hx : x.eval ρ < 2^w) (hy : y.eval ρ < 2^w) (k : ℕ) :
-    (andBits w x y k).eval ρ = (x.eval ρ &&& y.eval ρ) % 2^k := by
-  induction k with
-  | zero => simp [andBits, Term.eval, Nat.mod_one]
-  | succ k ih =>
-    rw [andBits, Term.eval, ih, Term.eval, Term.eval, Term.eval, eval_slice _ _ _ _ _ hx,
-      eval_slice _ _ _ _ _ hy, Nat.mod_pow_succ (x := x.eval ρ &&& y.eval ρ) (k := k)]
-    rw [pow_one, ← Nat.toNat_testBit, ← Nat.toNat_testBit, ← Nat.toNat_testBit, Nat.testBit_and]
-    cases (x.eval ρ).testBit k <;> cases (y.eval ρ).testBit k <;> rfl
+private def strip (Γ : Scope) (k : ℕ) : Term Γ (PairState → PairState) :=
+  let z : Term ((.i, PairState) :: Γ) PairState := .ref .i (by simp)
+  let p := Term.nat (Γ:=((.i, PairState) :: Γ)) (2^k)
+  let a := ge (.fst z) p
+  let b := ge (.fst (.snd z)) p
+  .family .i (.pair (.sub (.fst z) (.mul p a))
+    (.pair (.sub (.fst (.snd z)) (.mul p b)) (.add (.snd (.snd z)) (.mul p (.mul a b)))))
 
-/-- Bind the operands once, independently of their bit width. -/
+private theorem digit (a k : ℕ) :
+    (if 2^k ≤ a%2^(k+1) then 1 else 0) = (a.testBit k).toNat ∧
+    a%2^(k+1) - 2^k * (a.testBit k).toNat = a%2^k := by
+  have h := Nat.mod_lt a (Nat.two_pow_pos k)
+  rw [Nat.mod_pow_succ,← Nat.toNat_testBit]
+  cases a.testBit k <;> simp [h]
+
+private theorem eval_strip {Γ : Scope} (ρ : Values Γ) (a b k : ℕ) :
+    (strip Γ k).eval ρ (a%2^(k+1),b%2^(k+1),(a &&& b) - (a &&& b)%2^(k+1)) =
+      (a%2^k,b%2^k,(a &&& b) - (a &&& b)%2^k) := by
+  let x := a%2^(k+1)
+  let y := b%2^(k+1)
+  let p := Term.nat (Γ:=Γ) (2^k)
+  let u := (ge (.nat x) p).eval ρ
+  let v := (ge (.nat y) p).eval ρ
+  change (x - 2^k*u, y - 2^k*v, ((a &&& b) - (a &&& b)%2^(k+1)) + 2^k*(u*v)) = _
+  have hu : u = (a.testBit k).toNat := (eval_ge _ _ ρ).trans (digit a k).1
+  have hv : v = (b.testBit k).toNat := (eval_ge _ _ ρ).trans (digit b k).1
+  rw [hu,hv]
+  refine Prod.ext (digit a k).2 (Prod.ext (digit b k).2 ?_)
+  have e : (a &&& b)%2^(k+1) =
+      (a &&& b)%2^k + 2^k*((a.testBit k).toNat*(b.testBit k).toNat) := by
+    rw [Nat.mod_pow_succ,← Nat.toNat_testBit,Nat.testBit_and]
+    cases a.testBit k <;> cases b.testBit k <;> rfl
+  dsimp only
+  have := Nat.mod_le (a &&& b) (2^(k+1))
+  omega
+
+private def andBits {Γ : Scope} (x y : Term Γ ℕ) : ℕ → ℕ → Term Γ PairState
+  | _, 0 => .pair x (.pair y (.nat 0))
+  | k, n+1 => .app (strip Γ k) (andBits x y (k+1) n)
+
+private theorem eval_andBits {Γ : Scope} (x y : Term Γ ℕ) (ρ : Values Γ) (k n : ℕ)
+    (hx : x.eval ρ < 2^(k+n)) (hy : y.eval ρ < 2^(k+n)) :
+    (andBits x y k n).eval ρ =
+      (x.eval ρ%2^k,y.eval ρ%2^k,(x.eval ρ &&& y.eval ρ) - (x.eval ρ &&& y.eval ρ)%2^k) := by
+  induction n generalizing k with
+  | zero =>
+    rw [Nat.add_zero] at hx hy
+    simp only [andBits,Term.eval,Nat.mod_eq_of_lt hx,Nat.mod_eq_of_lt hy,
+      Nat.mod_eq_of_lt (lt_of_le_of_lt Nat.and_le_left hx),Nat.sub_self]
+  | succ n ih =>
+    rw [show k+(n+1) = k+1+n by omega] at hx hy
+    rw [andBits,Term.eval,ih _ hx hy,eval_strip]
+
 def bitAnd {Γ : Scope} (w : ℕ) (x y : Term Γ ℕ) : Term Γ ℕ :=
-  let z : Term ((.i, ℕ × ℕ) :: Γ) (ℕ × ℕ) := .ref .i (by simp)
-  .app (.family .i (andBits w (.fst z) (.snd z) w)) (.pair x y)
+  .snd (.snd (andBits x y 0 w))
 
 theorem eval_bitAnd {Γ : Scope} (w : ℕ) (x y : Term Γ ℕ) (ρ : Values Γ)
     (hx : x.eval ρ < 2^w) (hy : y.eval ρ < 2^w) :
     (bitAnd w x y).eval ρ = x.eval ρ &&& y.eval ρ := by
-  let z : Term ((.i, ℕ × ℕ) :: Γ) (ℕ × ℕ) := .ref .i (by simp)
-  exact (eval_andBits w (.fst z) (.snd z) ((x.eval ρ, y.eval ρ), ρ) hx hy w).trans
-    (Nat.mod_eq_of_lt (lt_of_le_of_lt Nat.and_le_left hx))
+  rw [bitAnd,Term.eval,Term.eval,eval_andBits _ _ _ _ _ (by simpa using hx) (by simpa using hy)]
+  simp [Nat.mod_one]
 
 end Formula
 

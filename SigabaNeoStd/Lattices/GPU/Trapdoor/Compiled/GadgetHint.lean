@@ -47,30 +47,31 @@ theorem cast (h : n < 2^64) :
     simp [PTX.cvt,AluOp.apply,AluOp.lanes,show List.range 1 = [0] by rfl,e,cvtFtz,hw]
   exact ⟨x,eq.symm ▸ hx,nearest_span (Span.int h) b⟩
 
-private theorem product (ha : Represents s a x) (hb : Represents false b y)
+theorem product (ha : Represents s a x) (hb : Represents false b y)
     (h : Span 2 194 (x*y)) :
-    ∃ z, Represents s ((PTX.alu .mul .rn).apply [a,b]) z ∧ Span 3 195 z := by
+    ∃ z, Represents s ((PTX.alu .mul .rn).apply [a,b]) z ∧ Span 3 195 z ∧ Nearest (x*y) z := by
   obtain ⟨u,k,hu,hx⟩ := ha
   obtain ⟨v,l,hv,hy⟩ := hb
   have eq : (↑(u*v:ℕ):ℝ) / (1:ℕ) * 2^(k+l) = x*y := by
     rw [hx,hy,Nat.cast_one,div_one,Nat.cast_mul,zpow_add₀ (by norm_num)];ring
-  have r := nearest_round s (u*v) 1 (k+l) (by decide)
+  have r := nearest_exact s (u*v) 1 (k+l) (by decide)
     (by rw [eq];exact h.range (by decide) (by decide))
   dsimp only at r
   rw [eq] at r
-  obtain ⟨w,z,hw,hz,bound⟩ := r
+  obtain ⟨w,z,hw,hz,near,bound⟩ := r
   have ev : Arith.mul.eval .rn ([a,b].map (f64.ex false)) = .num s (u*v) 1 (k+l) := by
     simp [hu,hv,Arith.eval,Ex.mul]
   rw [← ev] at hw
   rw [(evaluated hw).1]
-  refine ⟨z,hz,nearest_span h ?_⟩
+  refine ⟨z,hz,nearest_span h ?_,near⟩
   cases s
   · exact bound
   · simpa only [Geometric.Near,ite_true,neg_sub_neg,abs_neg,abs_sub_comm (x*y) z] using bound
 
-private theorem divide (ha : Represents s a x) (hb : Represents false b y)
+theorem divide (ha : Represents s a x) (hb : Represents false b y)
     (hx : Span 3 195 x) (hy : Span 1 129 y) (pos : 0 < y) :
-    (PTX.alu .div .rn).unspec [a,b] = none := by
+    (PTX.alu .div .rn).unspec [a,b] = none ∧ InRange (x/y) ∧
+      ∃ z, Represents s ((PTX.alu .div .rn).apply [a,b]) z ∧ Nearest (x/y) z := by
   obtain ⟨u,k,hu,vx⟩ := ha
   obtain ⟨v,l,hv,vy⟩ := hb
   have vp : 0 < v := by
@@ -85,11 +86,14 @@ private theorem divide (ha : Represents s a x) (hb : Represents false b y)
     simpa using one_div_le_one_div_of_le (by positivity : (0:ℝ) < 1/2^1) lo
   have range := (hx.prod inv).range (by decide) (by decide)
   rw [← mul_div_assoc,mul_one] at range
-  obtain ⟨w,_,hw,_⟩ := nearest_round s u v (k-l) vp (by rw [eq];exact range)
+  have t := nearest_exact s u v (k-l) vp (by rw [eq];exact range)
+  dsimp only at t
+  rw [eq] at t
+  obtain ⟨w,z,hw,hz,near,_⟩ := t
   have ev : Arith.div.eval .rn ([a,b].map (f64.ex false)) = .num s u v (k-l) := by
     simp [hu,hv,Arith.eval,Ex.div,vp.ne']
   rw [← ev] at hw
-  exact (evaluated hw).2
+  exact ⟨(evaluated hw).2,range,z,(evaluated hw).1.symm ▸ hz,near⟩
 
 end Hint
 
@@ -134,12 +138,12 @@ theorem Valid.hint (h : b.Valid) :
     (PTX.alu .mul .rn).unspec [b.signedWord,cvt 64 b.factor] = none ∧
     (PTX.alu .div .rn).unspec [b.weighted,splitWord .rm b.divisor] = none := by
   obtain ⟨x,f,fx⟩ := Hint.cast h.factor_lt
-  obtain ⟨y,w,wy⟩ := Hint.product b.signed_rep f ((Span.split b.magnitude_lt).1.prod fx)
+  obtain ⟨y,w,wy,_⟩ := Hint.product b.signed_rep f ((Span.split b.magnitude_lt).1.prod fx)
   have pos : 0 < Double.split down b.divisor :=
     (mul_pos (show (0:ℝ) < b.divisor by exact_mod_cast h.divisor_range.1)
       (by norm_num : (0:ℝ) < 1-3/2^52)).trans_le (split_bounds b.divisor).lower.1
-  exact ⟨cvt_defined f,alu_defined w,Hint.divide w (splitWord_eq h.divisor_range.2).1
-    wy (Span.split h.divisor_range.2).1 pos⟩
+  exact ⟨cvt_defined f,alu_defined w,(Hint.divide w (splitWord_eq h.divisor_range.2).1
+    wy (Span.split h.divisor_range.2).1 pos).1⟩
 
 end Stage
 

@@ -1,7 +1,8 @@
 import SigabaNeoStd.GPU.Readback
 import SigabaNeoStd.GPU.ReplyCodec
 import SigabaNeoStd.Lattices.GPU.Runtime.Ports
-import SigabaNeoStd.Circuit.Unsigned.Finite
+import SigabaNeoStd.Circuit.Unsigned.Random
+import SigabaNeoStd.Lattices.GPU.Runtime.LanesCircuit
 
 namespace SigabaNeo.Lattices.GPU.Runtime.Sample
 open PtxSym PtxSym.Block PtxSym.Block.Scalar SigabaNeo.Hardware SigabaNeo.Hardware.PTX
@@ -66,6 +67,7 @@ structure Sampler where
   count : ℕ
   image : Artifact
   spec : (ℕ → ℕ) → Reply 1
+  gates : {C : Unsigned.Context} → Bus C → Unsigned.Word C (32+8*call.outputBytes 0)
 
 namespace Sampler
 
@@ -75,9 +77,25 @@ def bytes := s.call.outputBytes 0
 
 def outcome (r : BitVec (8*(8*s.count))) := s.spec (readWords r.toFin)
 
+def Computes : Prop :=
+  ∀ {C : Unsigned.Context} (x : Bus C) (r : C.Input),
+    (s.gates x).bits r = ReplyCodec.join s.bytes (s.spec (Network.values x r))
+
+def network := s.gates (Network.lane 8 (Unsigned.coins (8*(8*s.count))))
+
+theorem bits_network (h : s.Computes) (r : BitVec (8*(8*s.count))) :
+    s.network.bits r = ReplyCodec.join s.bytes (s.outcome r) := by
+  have e : Network.values (Network.lane 8 (Unsigned.coins (8*(8*s.count)))) r =
+      readWords r.toFin := by
+    funext i
+    unfold Network.values
+    erw [Network.read_lane,readWords,Nat.mul_assoc]
+    rfl
+  exact (h (Network.lane 8 (Unsigned.coins (8*(8*s.count)))) r).trans
+    (congrArg (fun w ↦ ReplyCodec.join s.bytes (s.spec w)) e)
+
 def circuit : Subcircuit [] [.uint (ReplyCodec.width s.bytes)] :=
-  Unsigned.Finite.fromTape s.name (8*(8*s.count)) (ReplyCodec.width s.bytes)
-    fun r => ReplyCodec.join s.bytes (s.outcome r)
+  Unsigned.fromTape s.name (ReplyCodec.width s.bytes) (8*(8*s.count)) s.network
 
 def kernel : Kernel 0 [] [.uint (ReplyCodec.width s.bytes)] where
   image := s.image
@@ -87,17 +105,18 @@ def kernel : Kernel 0 [] [.uint (ReplyCodec.width s.bytes)] where
   encode := ReplyCodec.encode s.bytes
   faithful := ReplyCodec.faithful _
 
-theorem agreement : Agreement s.circuit s.kernel.coinBytes s.kernel.run := by
-  let f := fun r => ReplyCodec.join s.bytes (s.outcome r)
+theorem agreement (h : s.Computes) : Agreement s.circuit s.kernel.coinBytes s.kernel.run := by
   have e : s.circuit.circuit.coins = 8*(8*s.count) :=
-    Unsigned.Finite.fromTape_coins (out:=ReplyCodec.width s.bytes) s.name f
+    Unsigned.fromTape_coins (out:=ReplyCodec.width s.bytes) s.name s.network
   refine ⟨e,?_⟩
   intro x r
   change ReplyCodec.env s.bytes (s.outcome (ReplyCodec.read (8*s.count) (tapeBytes (r.cast e).toFin))) = _
   rw [ReplyCodec.read_tape]
-  exact (Unsigned.Finite.fromTape_run (out:=ReplyCodec.width s.bytes) s.name f x r).symm
+  have he := Unsigned.fromTape_run (out:=ReplyCodec.width s.bytes) s.name s.network x r
+  erw [s.bits_network h] at he
+  exact he.symm
 
-theorem certify (size : ∀ x, (s.spec x).view.size = s.bytes)
+theorem certify (hg : s.Computes) (size : ∀ x, (s.spec x).view.size = s.bytes)
     (h : ∀ x, s.call.Fits (buffer s.count x).encode.size ∧
       ∃ prog, decodePtx s.image = some prog ∧
         s.call.Executes prog (buffer s.count x).encode (s.spec x) .interleaved) :
@@ -114,7 +133,7 @@ theorem certify (size : ∀ x, (s.spec x).view.size = s.bytes)
     have e := exec (ReplyCodec.read (8*s.count) b).toFin
     rw [ReplyCodec.tape_read b hb] at e
     exact e
-  refine ⟨⟨⟨prog,dec,fun _ => ⟨fit,?_⟩⟩,s.agreement⟩,
+  refine ⟨⟨⟨prog,dec,fun _ => ⟨fit,?_⟩⟩,s.agreement hg⟩,
     fit,prog,dec,⟨_,run⟩,?_⟩
   · intro b hb
     change s.call.Executes prog b (ReplyCodec.encode s.bytes (ReplyCodec.env s.bytes (s.spec _))) _

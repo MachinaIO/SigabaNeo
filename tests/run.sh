@@ -27,6 +27,7 @@ fi
 lake --quiet --log-level=error build
 lake env lean -s 131072 tests/GPURuntimeProofs.lean
 lake env lean -s 131072 tests/MP12Proofs.lean
+timeout 180s lake env lean -s 131072 --run tests/GPUCircuitCosts.lean
 python3 -B SigabaNeoStd/Lattices/GPU/Trapdoor/cuda/check_mp12_gpu.py --lean
 lake -d AssumptionLedger --quiet --log-level=error build
 (

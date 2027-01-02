@@ -51,10 +51,9 @@ private theorem aligned_real {n k : ℕ} (h : (n : ℝ) = x * 2^1152)
   · simp only [aligned, ↓reduceIte, up, v, ceil_bias n (2^k) (by positivity)]
     simp only [Int.cast_natCast, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, mul_assoc, e]
 
-private theorem scale {n : ℕ} (h : (n : ℝ) = x * 2^1152) (hl : 1/2^512 ≤ x)
-    (hu : x ≤ 2^512) :
-    ∃ k : ℕ, 576 ≤ k ∧ k ≤ 1612 ∧ (2:ℝ)^k = ulp x * 2^1152 ∧
-      2^k ≤ 2*(n/2^53)+1 ∧ n/2^53 < 2^k := by
+/-- Spacing in units of a fixed binary point for normal-range operands. -/
+theorem spacing (hl : 1/2^512 ≤ x) (hu : x ≤ 2^512) (n : ℕ) (hn : 564 ≤ n) :
+    ∃ k : ℕ, n-564 ≤ k ∧ k ≤ n+460 ∧ (2:ℝ)^k = ulp x * 2^n := by
   have hx := (by positivity : (0:ℝ) < 1/2^512).trans_le hl
   have min : (2:ℝ)^(-512:ℤ) ≤ x := by rw [zpow_neg, ← one_div]; exact hl
   have max : x ≤ (2:ℝ)^(512:ℤ) := hu
@@ -63,13 +62,18 @@ private theorem scale {n : ℕ} (h : (n : ℝ) = x * 2^1152) (hl : 1/2^512 ≤ x
   have log (z : ℤ) : Int.log 2 ((2:ℝ)^z) = z := by
     simpa only [Nat.cast_ofNat] using Int.log_zpow (R := ℝ) (by decide : 1 < 2) z
   rw [log] at lo hi
-  let k := (Int.log 2 x + 1100).toNat
-  have hk : 576 ≤ k := by unfold k; omega
-  have e : (2:ℝ)^k = ulp x * 2^1152 := by
-    rw [ulp, ← zpow_natCast, show (k:ℤ) = Int.log 2 x - 52 + 1152 by unfold k; omega,
-      zpow_add₀ (by norm_num)]
-    rfl
-  refine ⟨k, hk, by unfold k; omega, e, ?_, ?_⟩
+  let k := (Int.log 2 x - 52 + n).toNat
+  refine ⟨k,by unfold k; omega,by unfold k; omega,?_⟩
+  rw [ulp, ← zpow_natCast, show (k:ℤ) = Int.log 2 x - 52 + n by unfold k; omega,
+    zpow_add₀ (by norm_num),zpow_natCast]
+
+private theorem scale {n : ℕ} (h : (n : ℝ) = x * 2^1152) (hl : 1/2^512 ≤ x)
+    (hu : x ≤ 2^512) :
+    ∃ k : ℕ, 576 ≤ k ∧ k ≤ 1612 ∧ (2:ℝ)^k = ulp x * 2^1152 ∧
+      2^k ≤ 2*(n/2^53)+1 ∧ n/2^53 < 2^k := by
+  have hx := (by positivity : (0:ℝ) < 1/2^512).trans_le hl
+  obtain ⟨k,hk,hk',e⟩ := spacing hl hu 1152 (by decide)
+  refine ⟨k,by omega,hk',e,?_,?_⟩
   · have a : 2^k * 2^52 ≤ n := by
       have u : (2:ℝ)^k * 2^52 ≤ n := by
         rw [h, e, mul_right_comm]

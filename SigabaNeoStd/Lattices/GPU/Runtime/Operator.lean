@@ -1,6 +1,5 @@
-import SigabaNeoStd.GPU.ReplyCodec
-import SigabaNeoStd.Lattices.GPU.Runtime.Ports
-import SigabaNeoStd.Circuit.Unsigned.Finite
+import SigabaNeoStd.Lattices.GPU.Runtime.Network
+import SigabaNeoStd.Circuit.Unsigned.Interface
 
 /-! # One deterministic circuit for every assignment of the input buffers -/
 
@@ -11,7 +10,7 @@ set_option autoImplicit false
 set_option maxRecDepth 18000
 set_option maxHeartbeats 2400000
 
-abbrev Words := ℕ → ℕ
+open SigabaNeo.Fixed.Unsigned
 
 /-- Physical invocation and its logical output words. -/
 structure Action (a : ℕ) where
@@ -30,6 +29,8 @@ structure Operator (a : ℕ) where
   name : Unsigned.Title
   image : Artifact
   apply : Words → Words → Action a
+  gates : {C : Context} → Bus C → Bus C →
+    Word C (32+8*((apply 0 0).invocation.width * (apply 0 0).invocation.count))
 
 namespace Operator
 
@@ -54,9 +55,28 @@ def words (v : Buffer) (start z : ℕ) : Words := fun i =>
 def eval (x : BitVec op.input.n) : Action a :=
   op.apply (words (op.port 0) 0 x.toNat) (words (op.port 1) (op.port 0).size x.toNat)
 
+def readPort (v : Buffer) (start : ℕ) {C : Context} {n : ℕ} (z : Word C n) : Bus C :=
+  fun i ↦ if i < v.count then .ofWord (z.slice (8*(start+v.width*i)) (8*v.width)) else .lit 0
+
+theorem readPort_eq (v : Buffer) (start : ℕ) {C : Context} {n : ℕ} (z : Word C n) (r : C.Input) :
+    Network.values (readPort v start z) r = words v start (z.bits r).toNat := by
+  funext i
+  simp only [Network.values,readPort,words]
+  split
+  · rw [NatWire.read_ofWord,Word.bits_slice,BitVec.extractLsb'_toNat,Nat.shiftRight_eq_div_pow]
+  · exact NatWire.read_lit ..
+
+def net : Word (unary op.input) op.output.n :=
+  op.gates (readPort (op.port 0) 0 (Unsigned.input op.input))
+    (readPort (op.port 1) (op.port 0).size (Unsigned.input op.input))
+
 def circuit : Subcircuit [.uint op.input] [.uint op.output] :=
-  Unsigned.oneInput op.name op.output ((Unsigned.input op.input).applyFn fun x =>
-    ReplyCodec.join op.bytes (op.eval x).reply)
+  Unsigned.oneInput op.name op.output op.net
+
+/-- A separate gate proof is required in addition to the PTX execution proof. -/
+def Computes : Prop := ∀ {C : Context} (x y : Bus C) (r : C.Input),
+  (op.gates x y).bits r =
+    ReplyCodec.join op.bytes (op.apply (Network.values x r) (Network.values y r)).reply
 
 def kernel : Kernel a [.uint op.input] [.uint op.output] where
   image := op.image
@@ -66,16 +86,19 @@ def kernel : Kernel a [.uint op.input] [.uint op.output] where
   encode := ReplyCodec.encode op.bytes
   faithful := ReplyCodec.faithful _
 
-theorem agreement : Agreement op.circuit op.kernel.coinBytes op.kernel.run := by
+theorem agreement (hg : op.Computes) : Agreement op.circuit op.kernel.coinBytes op.kernel.run := by
   refine ⟨rfl,?_⟩
   intro x r
   cases x
   rename_i v vs
   cases vs
-  let f := fun x => ReplyCodec.join op.bytes (op.eval x).reply
-  change Bundle.cons (F:=Val) (t:=.uint op.output) (Γ:=[]) ⟨f v.data⟩ .nil =
-    .cons ⟨((Unsigned.input op.input).applyFn f).bits v.data⟩ .nil
-  erw [Unsigned.Word.bits_applyFn]
+  change Bundle.cons (F:=Val) (t:=.uint op.output) (Γ:=[])
+      ⟨ReplyCodec.join op.bytes (op.eval v.data).reply⟩ .nil =
+    .cons ⟨op.net.bits v.data⟩ .nil
+  have eq := hg (readPort (op.port 0) 0 (Unsigned.input op.input))
+    (readPort (op.port 1) (op.port 0).size (Unsigned.input op.input)) v.data
+  erw [readPort_eq,readPort_eq] at eq
+  erw [net,eq]
   rfl
 
 /-- All allocations and the tape budget must be independent of the data. -/
@@ -91,11 +114,12 @@ private theorem transfer {p q : Invocation a} (e : sizes p = sizes q) (fit : q.F
   exact fit
 
 theorem certify {ref : Invocation a} (fit : ref.Fits) (det : ref.tape.size = 0)
+    (hg : op.Computes)
     (fixed : ∀ x y, sizes (op.apply x y).invocation = sizes ref)
     (run : ∀ x y, (op.apply x y).invocation.Fits →
       (op.apply x y).invocation.Correct op.image (op.apply x y).value (op.apply x y).status) :
     op.kernel.Correct op.circuit .interleaved := by
-  refine ⟨?_,op.agreement⟩
+  refine ⟨?_,op.agreement hg⟩
   obtain ⟨_,prog,dec,_⟩ := run 0 0 (transfer (fixed 0 0) fit)
   refine ⟨prog,dec,?_⟩
   intro x

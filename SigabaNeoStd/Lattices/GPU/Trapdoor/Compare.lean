@@ -203,23 +203,25 @@ theorem scale {a : ℕ} {x : ℝ} (ha : Represents false a x) {k : ℕ} (hk : k 
   rw [Nat.cast_pow, Nat.cast_ofNat, ← zpow_natCast] at t
   simpa only [zpow_natCast] using scale_pow ha t (by simpa only [zpow_natCast])
 
-private theorem predicate {a b : ℕ} {x y : ℝ} (ha : Represents false a x)
-    (hb : Represents false b y) (p : Rel) :
+theorem signedPredicate {u v : Bool} {a b : ℕ} {x y : ℝ} (ha : Represents u a x)
+    (hb : Represents v b y) (p : Rel) :
     (AluOp.fsetp p f64 false 1).apply [a,b] =
-      if p.holds (some (compare x y)) then 1 else 0 := by
+      if p.holds (some (compare (if u then -x else x) (if v then -y else y))) then 1 else 0 := by
   obtain ⟨s, e, he, hs⟩ := ha
   obtain ⟨t, f, hf, ht⟩ := hb
   let g := min e f
-  let l := Ex.over false s 1 (e-g)
-  let r := Ex.over false t 1 (f-g)
-  have a1 : (l:ℝ)*2^g = x := by
+  let l := Ex.over u s 1 (e-g)
+  let r := Ex.over v t 1 (f-g)
+  have a1 : (l:ℝ)*2^g = (if u then -x else x) := by
     rw [hs]
-    simpa only [Bool.false_eq_true, ↓reduceIte, one_mul] using over false s (min_le_left e f)
-  have a2 : (r:ℝ)*2^g = y := by
+    rw [over u s (min_le_left e f)]
+    cases u <;> simp
+  have a2 : (r:ℝ)*2^g = (if v then -y else y) := by
     rw [ht]
-    simpa only [Bool.false_eq_true, ↓reduceIte, one_mul] using over false t (min_le_right e f)
+    rw [over v t (min_le_right e f)]
+    cases v <;> simp
   have po : (0:ℝ) < 2^g := by positivity
-  have u : compare l r = compare x y := by
+  have cmp : compare l r = compare (if u then -x else x) (if v then -y else y) := by
     rw [← a1, ← a2]
     rcases lt_trichotomy l r with h | h | h
     · rw [Int.compare_eq_lt.mpr h, compare_lt_iff_lt.mpr
@@ -229,7 +231,13 @@ private theorem predicate {a b : ℕ} {x y : ℝ} (ha : Represents false a x)
         (mul_lt_mul_of_pos_right (Int.cast_lt.mpr h) po)]
   rw [AluOp.apply, he, hf, Ex.cmp]
   change (if p.holds (some (compare l r)) then 1 else 0) = _
-  rw [u]
+  rw [cmp]
+
+private theorem predicate {a b : ℕ} {x y : ℝ} (ha : Represents false a x)
+    (hb : Represents false b y) (p : Rel) :
+    (AluOp.fsetp p f64 false 1).apply [a,b] =
+      if p.holds (some (compare x y)) then 1 else 0 := by
+  exact signedPredicate ha hb p
 
 def le (a b : ℕ) := (AluOp.fsetp ⟨true,true,false,false⟩ f64 false 1).apply [a,b]
 

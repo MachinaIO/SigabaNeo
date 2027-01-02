@@ -61,6 +61,10 @@ def Flag.lit (b : Bool) : Flag C := ⟨.lit b, .nat b.toNat, fun _ => rfl⟩
 
 @[simp] theorem Flag.test_lit (b : Bool) (x : C.Input) : (Flag.lit b).test x = b := rfl
 
+def Flag.word (f : Flag C) : Word C 1 :=
+  ⟨.seq f.net .word,f.term,fun x ↦ by
+    rw [Net.eval,Net.eval,BitVec.toNat_ofBool,f.exact]⟩
+
 namespace Word
 
 def bits (a : Word C n) (x : C.Input) : BitVec n := a.net.eval x
@@ -73,6 +77,25 @@ def constant (n v : ℕ) : Word C n where
 @[simp] theorem bits_constant (x : C.Input) (n v : ℕ) :
     (constant n v).bits x = BitVec.ofNat n v := Net.literal_spec _ _
 
+theorem constant_work (n v : ℕ) : (constant (C:=C) n v).net.schedule.count = 0 :=
+  Net.literal_work _
+
+/-- A single input pin costs no NAND gates. -/
+def pin (a : Word C n) (i : ℕ) : Flag C where
+  net := .seq a.net (.get i)
+  term := Formula.slice n i 1 a.term
+  exact x := by
+    rw [Formula.eval_slice _ _ _ _ _ (by rw [a.exact]; exact BitVec.isLt _),a.exact,
+      Net.eval,Net.eval,BitVec.getLsbD,Nat.testBit_eq_decide_div_mod_eq,pow_one]
+    have := Nat.mod_lt ((a.net.eval x).toNat/2^i) (by decide : 0 < 2)
+    by_cases h : (a.net.eval x).toNat / 2^i % 2 = 1
+    · rw [decide_eq_true h]; exact h
+    · rw [decide_eq_false h,Bool.toNat_false]; omega
+
+theorem test_pin (a : Word C n) (i : ℕ) (x : C.Input) :
+    (a.pin i).test x = decide ((a.bits x).toNat / 2^i % 2 = 1) := by
+  exact Nat.testBit_eq_decide_div_mod_eq
+
 def slice (a : Word C n) (off len : ℕ) : Word C len where
   net := .seq a.net (Net.extract n off len)
   term := Formula.slice n off len a.term
@@ -83,6 +106,11 @@ def slice (a : Word C n) (off len : ℕ) : Word C len where
 @[simp] theorem bits_slice (a : Word C n) (off len : ℕ) (x : C.Input) :
     (a.slice off len).bits x = (a.bits x).extractLsb' off len := Net.extract_spec _ _ _
 
+theorem slice_work (a : Word C n) (off len : ℕ) :
+    (a.slice off len).net.schedule.count = a.net.schedule.count := by
+  change a.net.schedule.count + (Net.extract n off len).schedule.count = _
+  rw [Net.extract_work,Nat.add_zero]
+
 def cat (hi : Word C m) (lo : Word C n) : Word C (m+n) where
   net := .seq (.pair hi.net lo.net) (Net.append m n)
   term := .add (.mul hi.term (.nat (2^n))) lo.term
@@ -92,6 +120,11 @@ def cat (hi : Word C m) (lo : Word C n) : Word C (m+n) where
 
 @[simp] theorem bits_cat (hi : Word C m) (lo : Word C n) (x : C.Input) :
     (hi.cat lo).bits x = hi.bits x ++ lo.bits x := Net.append_spec _ _
+
+theorem cat_work (hi : Word C m) (lo : Word C n) :
+    (hi.cat lo).net.schedule.count = hi.net.schedule.count + lo.net.schedule.count := by
+  change hi.net.schedule.count + lo.net.schedule.count + (Net.append m n).schedule.count = _
+  rw [Net.append_work,Nat.add_zero]
 
 def add (a b : Word C n) : Word C n where
   net := .seq (.pair a.net b.net) (.seq (Net.ripple n) .snd)
@@ -104,6 +137,12 @@ def add (a b : Word C n) : Word C n where
     have := (b.bits x).isLt
     unfold bits at *
     omega
+
+theorem add_work (a b : Word C (n+1)) :
+    (a.add b).net.schedule.count = a.net.schedule.count + b.net.schedule.count + (5+n*9) := by
+  change a.net.schedule.count + b.net.schedule.count + (Net.add (n+1)).schedule.count = _
+  rw [Net.add_work ⟨n+1,Nat.succ_pos _⟩]
+  rfl
 
 @[simp] theorem bits_add (a b : Word C n) (x : C.Input) :
     (a.add b).bits x = a.bits x + b.bits x := by

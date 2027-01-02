@@ -25,6 +25,18 @@ See the [overview](README.md) and [verification guide](docs/VERIFICATION.md).
 - The optional documentation skill has one source under `plugin/skills/sigaba/`. Edit it directly.
   Core and the CLI must work without that directory or a client installation.
 
+## Circuit review
+
+- Trace the implementation from the submitted circuit or the GPU certificate to
+  the actual gates. A refinement or distribution proof establishes behavior.
+  Review gate growth separately, including proof-only constructions.
+- Reject truth tables over data, random tapes or interaction histories, including
+  enumeration to find output widths. Bound array selectors by their public
+  element counts. Check that repeated stages share their incoming results.
+- Give the cost in terms of public dimensions, operand widths and retry budgets.
+  Check the NAND counts at increasing sizes in `tests/GPUCircuitCosts.lean`
+  when changing a GPU circuit. Investigate any increase before raising a limit.
+
 ## NanoClimb
 
 1. Follow the [adapter guide](experiments/nanoclimb/README.md). Initialize a fresh run with

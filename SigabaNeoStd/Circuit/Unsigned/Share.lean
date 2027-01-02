@@ -22,15 +22,26 @@ def first (C : Context) (n m : ℕ) : Word (C.extend n m) n :=
 def second (C : Context) (n m : ℕ) : Word (C.extend n m) m :=
   ⟨.seq .fst .snd, .snd (slot C), fun _ => rfl⟩
 
-def share (a : Word C n) (b : Word C m)
-    (f : {D : Context} → Word D n → Word D m → Word D l) : Word C l :=
-  let body := f (first C n m) (second C n m)
+def bindBody (a : Word C n) (b : Word C m) (body : Word (C.extend n m) l) : Word C l :=
   { net := .seq (.pair (.pair a.net b.net) .id) body.net
     term := .app (.family .i body.term) (.pair a.term b.term)
     exact := by
       intro x
       simp only [Term.eval, a.exact, b.exact]
       exact body.exact ((a.net.eval x, b.net.eval x), x) }
+
+def share (a : Word C n) (b : Word C m)
+    (f : {D : Context} → Word D n → Word D m → Word D l) : Word C l :=
+  bindBody a b (f (first C n m) (second C n m))
+
+theorem share_work (a : Word C n) (b : Word C m)
+    (f : {D : Context} → Word D n → Word D m → Word D l) :
+    (a.share b f).net.schedule.count = a.net.schedule.count + b.net.schedule.count +
+      (f (first C n m) (second C n m)).net.schedule.count := rfl
+
+theorem first_work (C : Context) (n m : ℕ) : (first C n m).net.schedule.count = 0 := rfl
+
+theorem second_work (C : Context) (n m : ℕ) : (second C n m).net.schedule.count = 0 := rfl
 
 theorem bits_share {n m k : ℕ} (a : Word C n) (b : Word C m)
     (f : {D : Context} → Word D n → Word D m → Word D k) (x : C.Input) :

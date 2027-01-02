@@ -4,7 +4,7 @@
 // Keep the upstream transform and product grids, including full-width
 // moduli. The sampler supplies integer reciprocals for the reductions
 // and the full-width Shoup path keeps the extra bit of the remainder.
-#include "../../cuda/native/matrix.cuh"
+#include "matrix_view.cuh"
 #include "mp12.cuh"
 
 namespace sigaba::mp12 {

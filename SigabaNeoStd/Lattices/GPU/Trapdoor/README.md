@@ -28,10 +28,22 @@ and [preimage sampling](Controller/Host.lean). It covers the memory
 placements in [`Driver.Setup`](Controller/Pool.lean), arbitrary initial
 contents, and all schedules admitted by the decoded execution model.
 Relocation preserves the result as buffers move between disjoint addresses.
-The pure [finite circuit construction](../../../Circuit/Unsigned/Finite.lean)
-uses a NAND selection tree and an equation page. Its size can grow
-exponentially in the port widths. Running the CUDA API does not require
-materializing that circuit.
+
+[Key generation](Circuit/Key.lean) and [preimage sampling](Circuit/Sample.lean)
+build NAND nets from arithmetic on words, the same public transform stages
+and [shared memory updates](Circuit/Pass.lean). The equation pages follow the
+same wiring. Each key draw scans its allotted words for the first success.
+[The ordered draw proof](Circuit/Serial.lean) allows a single scan of the
+candidate positions per gadget digit, including draws that need extra tie
+words. White-noise ballots operate in fixed-size batches. The
+[retry circuit](Circuit/Retry.lean) uses the public proposal and refinement
+budgets. It selects the final state before applying the online stage once.
+
+The exact comparison uses wide arithmetic, including 224 successive
+448-bit squares on the fallback path. Fixed circuits pay for that path
+even if a particular ticket settles early on the GPU. Each square uses
+the previous product once. See the [review checklist](../../../../docs/GPU.md#reviewing-nand-implementations)
+for the distinction between functional proofs and gate costs.
 
 For each of `trapdoorSample` and `preimageSample` the following theorem
 suffixes describe the same circuit.

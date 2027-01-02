@@ -1,3 +1,4 @@
+import SigabaNeoStd.Circuit.Unsigned.Iterate
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Circuit.Arithmetic
 
 /-!
@@ -37,9 +38,12 @@ def start (a : Pair C) : Pair C :=
   let f := stepNet a
   f 1 (f 2 (f 3 (f 4 (f 5 (.constant _ 0,.constant _ (2^576))))))
 
-def power : (n : ℕ) → {C : Context} → Bool → Value C → Value C
-  | 0, _, _, x => x
-  | n+1, _, u, x => (power n u x).share (.constant 0 0) fun y _ ↦ times u y y
+def power (n : ℕ) (u : Bool) (a : Value C) : Value C :=
+  a.iterate (.constant 0 0) n fun x _ ↦ times u x x
+
+private theorem power_succ (n : ℕ) (u : Bool) (a : Value C) :
+    power (n+1) u a = (power n u a).share (.constant 0 0) (fun x _ ↦ times u x x) :=
+  Word.iterate_last ..
 
 def expNet (a : Pair C) : Pair C :=
   let s := start a
@@ -84,7 +88,7 @@ theorem expNet_eq : Tracks r (expNet a) (expBounds lo hi) := by
   | succ n ih =>
     have h := ih (by omega)
     have e := square_inputs hl hh hle hu hn
-    rw [Function.iterate_succ_apply', power, power]
+    rw [Function.iterate_succ_apply', power_succ, power_succ]
     constructor
     · apply has_share
       intro D s v _ hv _

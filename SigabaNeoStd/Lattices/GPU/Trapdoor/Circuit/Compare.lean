@@ -1,5 +1,5 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Circuit.Operands
-import SigabaNeoStd.Circuit.Unsigned.Lookup
+import SigabaNeoStd.Circuit.Unsigned.Barrel
 
 /-!
 # Three-way comparison on the leading 26 random bits
@@ -12,7 +12,7 @@ of the prefix endpoints. Both endpoints use the very same prefix.
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Gates.Binary
 
 open Double
-open SigabaNeo.Fixed.Unsigned (Word Context U64)
+open SigabaNeo.Fixed.Unsigned (Word Context U64 NatWire)
 
 set_option exponentiation.threshold 2400
 
@@ -25,25 +25,24 @@ def code : Option Bool → BitVec 2
   | none => 2
 
 def edge (bucket : U64 C) (v : Word C 26) (inc : ℕ) : Value C :=
-  let w := (v.slice 0 1152).add (.constant 1152 inc)
-  Word.muxTree 4 bucket fun b ↦ w.shiftLeft (576-(26+b))
+  let w := (NatWire.ofWord v).add (.lit inc)
+  let k := (NatWire.lit 15).sub (NatWire.ofWord bucket)
+  ((w.shlBy k 15).shl 535).low 1152
 
 theorem edge_eq (hb : (bucket.bits r).toNat = i) (hi : i < 16) (hp : (v.bits r).toNat = p.val)
     {inc : ℕ} (hc : inc ≤ 1) :
     Has r (edge bucket v inc) (((p.val:ℝ)+inc) / 2^(26+i)) := by
-  have hn : (bucket.value r).toNat % 2^4 = i := by
-    change (bucket.bits r).toNat % 2^4 = i
-    rw [hb]
-    exact Nat.mod_eq_of_lt hi
+  have hk : ((NatWire.lit 15).sub (NatWire.ofWord bucket)).read r = 15-i := by
+    rw [NatWire.read_sub, NatWire.read_lit, NatWire.read_ofWord, hb]
   have hl : p.val + inc < 2^27 := by have := p.isLt; omega
   have hm : (p.val+inc) * 2^(576-(26+i)) < 2^1152 := by
     refine (Nat.mul_lt_mul_of_pos_right hl (by positivity : 0 < 2^(576-(26+i)))).trans ?_
     rw [← pow_add]
     exact Nat.pow_lt_pow_right (by decide) (by omega)
-  rw [Has, edge, Word.bits_muxTree, hn, shift_nat, Word.bits_add, BitVec.toNat_add,
-    slice_nat, hp, pow_zero, Nat.div_one, Word.bits_constant, BitVec.toNat_ofNat,
-    Nat.mod_eq_of_lt (by omega : p.val < 2^1152), Nat.mod_eq_of_lt (by omega : inc < 2^1152),
-    Nat.mod_eq_of_lt (hl.trans (by decide : 2^27 < 2^1152)), Nat.mod_eq_of_lt hm,
+  rw [Has, edge, NatWire.bits_low, BitVec.toNat_ofNat, NatWire.read_shl,
+    NatWire.read_shlBy (by rw [hk]; omega), hk, NatWire.read_add,
+    NatWire.read_ofWord, hp, NatWire.read_lit, Nat.mul_assoc, ← pow_add,
+    show 15-i+535=576-(26+i) by omega, Nat.mod_eq_of_lt hm,
     Nat.cast_mul, Nat.cast_add, Nat.cast_pow, Nat.cast_ofNat,
     pow_sub₀ _ (by norm_num : (2:ℝ) ≠ 0) (by omega)]
   ring

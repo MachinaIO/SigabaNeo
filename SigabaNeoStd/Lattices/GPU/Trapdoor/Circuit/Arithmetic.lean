@@ -92,13 +92,15 @@ theorem shrink {w k : ℕ} (ha : Has r a x) (h : Represents false w x)
     hm, Nat.mul_div_cancel _ (by positivity), hs, pow_sub₀ _ (by norm_num : (2:ℝ) ≠ 0) (by omega)]
   ring
 
-def publicValue (w : ℕ) : Value C :=
+def publicScaled (w : ℕ) : ℕ :=
   match Lachesis.Float.f64.ex false w with
-  | .num _ n _ e => .constant _ (n*2^(e+576).toNat)
-  | _ => .constant _ 0
+  | .num _ n _ e => n*2^(e+576).toNat
+  | _ => 0
 
-theorem publicValue_eq {w : ℕ} (h : Represents false w x) (hx : InRange x) (r : C.Input) :
-    Has r (publicValue w) x := by
+def publicValue (w : ℕ) : Value C := .constant _ (publicScaled w)
+
+theorem publicScaled_eq {w : ℕ} (h : Represents false w x) (hx : InRange x) :
+    (publicScaled w:ℝ) = x*2^576 ∧ publicScaled w < 2^1152 := by
   obtain ⟨n,e,he,hv⟩ := h
   have hs := scaled (significand_lt he) hv (k := 576) (j := 512) (by decide) (hx.imp_right And.left)
   have hu : x ≤ 2^512 := hx.elim (fun e ↦ by rw [e]; positivity) And.right
@@ -107,8 +109,13 @@ theorem publicValue_eq {w : ℕ} (h : Represents false w x) (hx : InRange x) (r 
     have h' := hs.trans_le hh
     have hn : n * 2^(e+576).toNat ≤ 2^512 * 2^576 := by exact_mod_cast h'
     exact hn.trans_lt (by decide)
-  simp only [Has, publicValue, he, Word.bits_constant, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt]
-  exact hs
+  rw [publicScaled,he]
+  exact ⟨hs,hlt⟩
+
+theorem publicValue_eq {w : ℕ} (h : Represents false w x) (hx : InRange x) (r : C.Input) :
+    Has r (publicValue w) x := by
+  obtain ⟨hs,hlt⟩ := publicScaled_eq h hx
+  rw [Has,publicValue,Word.bits_constant,BitVec.toNat_ofNat,Nat.mod_eq_of_lt hlt,hs]
 
 theorem coefficient_eq {w : ℕ} (hl : 2^52 ≤ w) (hu : w / 2^52 ≤ 1075)
     (hw : 1/2^16 ≤ bits w ∧ bits w ≤ 1/5000) (r : C.Input) :

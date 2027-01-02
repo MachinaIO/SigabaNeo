@@ -319,18 +319,55 @@ private theorem rint_error {n d : ℕ} (hd : 0 < d) (neg : Bool) (k : ℤ) :
     rw [div_le_iff₀ hb, le_div_iff₀ hb]
     constructor <;> linarith
 
+/-- Nearest integer quotient with ties to the even significand. -/
+def evenQuotient (a b : ℕ) :=
+  a/b + if b < 2*(a%b) ∨ (2*(a%b) = b ∧ a/b%2 = 1) then 1 else 0
+
+private theorem even_mul (a b z : ℕ) (hz : 0 < z) :
+    evenQuotient (a*z) (b*z) = evenQuotient a b := by
+  rw [evenQuotient,evenQuotient,Nat.mul_div_mul_right _ _ hz,Nat.mul_mod_mul_right,
+    ← Nat.mul_assoc]
+  simp only [mul_lt_mul_iff_left₀ hz,mul_left_inj' hz.ne']
+
+private theorem even_ratio {a b m n : ℕ} (hb : 0 < b) (hn : 0 < n)
+    (e : (a:ℝ)/b = (m:ℝ)/n) :
+    evenQuotient a b = evenQuotient m n := by
+  have h : a*n = m*b := by
+    have r := (div_eq_div_iff (by positivity) (by positivity)).mp e
+    exact_mod_cast r
+  rw [← even_mul a b n hn,← even_mul m n b hb,h,mul_comm b n]
+
+private theorem rint_even (n d : ℕ) (hd : 0 < d) (neg : Bool) (k : ℤ) :
+    Mode.rn.rint neg n d k = evenQuotient (n * 2^k.toNat) (d * 2^(-k).toNat) := by
+  unfold Mode.rint evenQuotient
+  generalize n * 2^k.toNat = a
+  have hp : 0 < d * 2^(-k).toNat := by positivity
+  generalize d * 2^(-k).toNat = b at *
+  have bit (v : Bool) : v.toNat = if v then 1 else 0 := by cases v <;> rfl
+  simp only [bit, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne,
+    decide_eq_true_eq, beq_iff_eq]
+  split_ifs <;> first | rfl | omega
+
+/-- A normal binary64 result is specified by its exact mantissa for any
+integer ratio representing the argument in units of its last place. -/
+def Nearest (x y : ℝ) :=
+  ∀ a b : ℕ, 0 < b → (a:ℝ)/b = x/ulp x → y = (evenQuotient a b:ℝ)*ulp x
+
 /-- Integer conversion and division for the floor hint use nearest with
 ties to even. Either sign satisfies the error bound of `Geometric.Hint`. -/
-theorem nearest_round (neg : Bool) (n d : ℕ) (q : ℤ) (hd : 0 < d)
+theorem nearest_exact (neg : Bool) (n d : ℕ) (q : ℤ) (hd : 0 < d)
     (h : InRange ((n:ℝ) / d * 2^q)) :
     let x := (n:ℝ) / d * 2^q
     ∃ w y, f64.round .rn false false (.num neg n d q) = some w ∧
-      Represents neg w y ∧ Geometric.Near (if neg then -x else x) (if neg then -y else y) := by
+      Represents neg w y ∧ Nearest x y ∧ Geometric.Near (if neg then -x else x) (if neg then -y else y) := by
   dsimp only
   rcases Nat.eq_zero_or_pos n with rfl | hn
-  · refine ⟨f64.sign neg, 0, ?_, ⟨0, -1074, ?_, by simp⟩, ?_⟩
+  · refine ⟨f64.sign neg, 0, ?_, ⟨0, -1074, ?_, by simp⟩, ?_, ?_⟩
     · rw [Fmt.round, ite_eq_left rfl, ite_eq_left (Nat.zero_le _), Nat.add_zero]
     · cases neg <;> decide +kernel
+    · intro a b hb eq
+      have ha : a = 0 := by simpa [hb.ne'] using eq
+      simp [ha,evenQuotient]
     · simp [Geometric.Near]
   let x := realOf n d q
   let k := q - Int.log 2 x + 52
@@ -354,7 +391,13 @@ theorem nearest_round (neg : Bool) (n d : ℕ) (q : ℤ) (hd : 0 < d)
     have t : (2:ℝ)^53 + 1 ≤ s := by exact_mod_cast Nat.succ_le_iff.mpr e
     linarith only [t, b, (abs_le.mp r).2]
   obtain ⟨w, hw, f⟩ := word hn hd q .rn neg h s h1 h2 rfl
-  refine ⟨w, s * ulp x, hw, f, ?_⟩
+  refine ⟨w, s * ulp x, hw, f, ?_, ?_⟩
+  · intro a b hb ratio
+    change (a:ℝ)/b = realOf n d q / ulp (realOf n d q) at ratio
+    rw [← normalized,shifted] at ratio
+    have eq : evenQuotient a b = s :=
+      (even_ratio hb (by positivity) ratio).trans (rint_even n d hd neg k).symm
+    rw [eq]; rfl
   have ne : Geometric.Near x (s * ulp x) := by
     have m := mul_le_mul_of_nonneg_right r (ulp_pos x).le
     rw [← abs_of_pos (ulp_pos x), ← abs_mul, abs_of_pos (ulp_pos x), sub_mul,
@@ -366,6 +409,14 @@ theorem nearest_round (neg : Bool) (n d : ℕ) (q : ℤ) (hd : 0 < d)
   · change Geometric.Near (-x) (-(s * ulp x))
     rw [Geometric.Near, neg_sub_neg, abs_neg, abs_sub_comm]
     exact ne
+
+theorem nearest_round (neg : Bool) (n d : ℕ) (q : ℤ) (hd : 0 < d)
+    (h : InRange ((n:ℝ) / d * 2^q)) :
+    let x := (n:ℝ) / d * 2^q
+    ∃ w y, f64.round .rn false false (.num neg n d q) = some w ∧
+      Represents neg w y ∧ Geometric.Near (if neg then -x else x) (if neg then -y else y) := by
+  obtain ⟨w,y,e,r,_,bound⟩ := nearest_exact neg n d q hd h
+  exact ⟨w,y,e,r,bound⟩
 
 theorem coefficient {w : ℕ} (hl : 2^52 ≤ w) (hu : w / 2^52 ≤ 1075) :
     Represents false w (bits w) := by

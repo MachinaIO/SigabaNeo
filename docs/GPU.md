@@ -35,6 +35,28 @@ pattern. Never serialize or simplify a kernel to make a proof easier.
    `gpu`, including feature-gated functions, modules and tests. Keep the
    Lean proofs in their corresponding `GPU` module hierarchy.
 
+## Reviewing NAND implementations
+
+1. Follow the certificate to the circuit actually charged. For a fixed
+   circuit inspect its `Net` and its [NAND count](../SigabaNeoStd/Circuit/FixedCount.lean).
+   For an interactive submission inspect the submitted plan and its component
+   bounds. A correctness theorem alone places no limit on the circuit size.
+2. Reject enumeration of all assignments to data, coins or transcripts, even
+   to choose a width. A data-dependent read may select among the entries
+   of a public array. Its size must follow the array length. In particular
+   [`readOrZero_work`](../SigabaNeoStd/Circuit/Unsigned/Lookup.lean) counts
+   the key and data once, one bounds test and at most `max 1 (2*n)`
+   word multiplexers for an array of length `n`.
+3. For each loop identify its bound and the wires shared across iterations.
+   Reusing a Lean expression in both branches can copy its entire network.
+   [`Word.share`](../SigabaNeoStd/Circuit/Unsigned/Share.lean) binds a result
+   to pins. [`Word.iterate`](../SigabaNeoStd/Circuit/Unsigned/Iterate.lean)
+   connects one transition per round and charges every copy.
+4. Run the [growth checks](../tests/GPUCircuitCosts.lean) with
+   `lake env lean -s 131072 --run tests/GPUCircuitCosts.lean` after a build.
+   The checks exercise several sizes. They supplement the parametric bounds
+   and code review. They do not establish a global bound for every entry.
+
 ## Dataflow and memory
 
 - Treat GPU failures as errors. Never use CPU fallback to mask a failed path.
@@ -221,11 +243,27 @@ laws of typed results, ABI replies or displayed results. The
 [agreement](../SigabaNeoStd/GPU/CoinTape.lean) contains the exact tape
 length and `Subcircuit.Refines`.
 
-The [finite circuit construction](../SigabaNeoStd/Circuit/Unsigned/Finite.lean)
-tabulates the word specification as a NAND selection tree. It supplies a
-logical circuit and checked equation page. Its size can grow exponentially
-with the number of input and coin bits. The CUDA driver executes the
-compiled entry directly and never constructs this tree.
+Each operator provides a gate builder and a proof that its wires give
+the specified reply. The PTX execution theorem connects that reply to the
+decoded image. The same wires generate the circuit and its equation page.
+
+* Arithmetic uses adders, word products and
+  [restoring division](../SigabaNeoStd/Circuit/Unsigned/PublicDivision.lean).
+  For an `n`-bit dividend and a positive public divisor of `w` bits,
+  `divide_work` charges at most `max 0 (n-w+1)` rows of `13*w+14` NANDs
+  each, plus the dividend once. Shifts implement power-of-two reduction.
+* A [transform](../SigabaNeoStd/Lattices/GPU/Runtime/TransformCircuit.lean)
+  of degree `N` uses a shared array at each of `log₂ N` levels. Its
+  butterfly outputs take `O(N log N)` word operations per polynomial and limb.
+* Uniform sampling selects the first successful word before reduction.
+  The centered binomial sampler adds bit counts in a balanced tree.
+  In the [Gaussian sampler](../SigabaNeoStd/Lattices/GPU/Runtime/GaussianCircuit.lean)
+  the proof bounds the clock of each rejection loop in terms of the tape
+  length. A proposal uses a linear number of ticks in the word budget
+  `W + 1`. A tick can read from any of `W` words. With fixed register
+  widths this gives `O(A (W+1)²)` gates per draw at `A` attempts.
+  [`clock_work`](../SigabaNeoStd/Lattices/GPU/Runtime/GaussianCircuit/Clock.lean)
+  counts the transition once per tick, including ticks after termination.
 
 These theorems describe a launch with the parameters encoded by the Lean
 specification. For example, the transform uses the supplied roots and
@@ -288,8 +326,9 @@ are in [the family interface](../SigabaNeoStd/GPU/Family.lean).
   equality of the joint output law under the uniform byte convention.
 * `GrowingCorrect u.data backend images` requires `u.data.Realized` and the
   complete interaction of the submitted NAND network for every κ, name
-  and input. Each deterministic step has a device certificate at every
-  transcript length. `growing_read` links the device response to each event.
+  and input. For every history the launch plan must return the exact
+  next event of `u.data.network`. `growing_execution` also covers every
+  framed bit string. `growing_read` links valid frames to each event.
   `growing_joint` gives equality of the output and final
   state for every common oracle handler. The contract leaves the external
   handler itself outside the implementation claim.
@@ -360,9 +399,10 @@ described above is separate. Using it here would change the experiment.
 
 * `event` proves execution of the next response directly from the variable-length
   history. `execution` and `read` cover the framed device interface.
-  The finite Boolean [step circuit](../SigabaNeoStd/Circuit/Staged/Signal.lean)
-  is an exponential-size logical witness. Its truth table and maximum width
-  are never needed by the direct response or single-pass runner.
+  Both use the [submitted NAND plan](../SigabaNeo/Trusted/Circuit/Plan.lean)
+  as the reference. Framing parses the supplied history and the device
+  returns the full event code. There is no second circuit for replay and
+  no maximum over possible histories.
 * `online` proves equality of the full interaction trees for the single-pass
   interpreter with the modeled transport. `joint` specializes this result
   to the joint law of the output and the final oracle state.

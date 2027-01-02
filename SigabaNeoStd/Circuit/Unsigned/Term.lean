@@ -71,7 +71,8 @@ theorem eval_divMod (x : Term Γ ℕ) (ρ : Values Γ) (k n : ℕ) (h : x.eval �
     exact half_step _ _ (by positivity)
 
 def slice (w off len : ℕ) (x : Term Γ ℕ) : Term Γ ℕ :=
-  .snd (divMod (.fst (divMod x off (w - off))) len (w - (off + len)))
+  let q := if off = 0 then x else .fst (divMod x off (w - off))
+  if w ≤ off + len then q else .snd (divMod q len (w - (off + len)))
 
 theorem eval_slice (w off len : ℕ) (x : Term Γ ℕ) (ρ : Values Γ) (h : x.eval ρ < 2^w) :
     (slice w off len x).eval ρ = x.eval ρ / 2^off % 2^len := by
@@ -80,9 +81,17 @@ theorem eval_slice (w off len : ℕ) (x : Term Γ ℕ) (ρ : Values Γ) (h : x.e
   have hq : x.eval ρ / 2^off < 2^(len + (w - (off + len))) := by
     rw [Nat.div_lt_iff_lt_mul (by positivity), ← pow_add]
     exact h.trans_le (Nat.pow_le_pow_right (by decide) (by omega))
-  have he : (Term.fst (divMod x off (w - off))).eval ρ = x.eval ρ / 2^off := by
-    rw [Term.eval, eval_divMod _ _ _ _ hx]
-  rw [slice, Term.eval, eval_divMod _ _ _ _ (by rwa [he]), he]
+  let q := if off = 0 then x else Term.fst (divMod x off (w - off))
+  have he : q.eval ρ = x.eval ρ / 2^off := by
+    unfold q
+    split
+    · subst off; simp
+    · rw [Term.eval, eval_divMod _ _ _ _ hx]
+  change (if w ≤ off + len then q else Term.snd (divMod q len (w - (off + len)))).eval ρ = _
+  split
+  · rw [Nat.sub_eq_zero_of_le ‹_›,Nat.add_zero] at hq
+    rw [Nat.mod_eq_of_lt hq,he]
+  · rw [Term.eval, eval_divMod _ _ _ _ (by rwa [he]), he]
 
 end Formula
 end SigabaNeo.Fixed.Unsigned

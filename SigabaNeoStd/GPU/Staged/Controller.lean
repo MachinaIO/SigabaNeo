@@ -1,5 +1,4 @@
 import SigabaNeoStd.Circuit.Staged.Program
-import SigabaNeoStd.Circuit.Staged.Signal
 import SigabaNeoStd.GPU.Checked
 import SigabaNeoStd.GPU.Family
 
@@ -125,57 +124,32 @@ theorem response (covered : SupportedProgram p.circuit (Handles d.library))
   rw [respond,(d.result _ _).1,erase_interact _ _ covered]
 
 /-- Execute a reply directly from its variable-length history. This form
-requires neither a bound on the output nor evaluation of the circuit witness. -/
+returns the exact event code at its natural width. -/
 theorem response_execution (covered : SupportedProgram p.circuit (Handles d.library))
     (xs : List (List Bool)) :
     (d.respond p xs).plan.Executes (eventCode (next (p.runOracle (xs.headD [])) xs.tail)) := by
   rw [← d.response p covered xs]
   exact LaunchPlan.executes _
 
-def controller (n : Nat) :
-    Hardware.Controller [Fixed.padded n] [Fixed.padded (Signal.width (signal p.runOracle n))] where
-  coinBytes := 0
-  program x _ := ((d.respond p (history (x.get .here).data)).map fun code =>
-    (Fixed.Bundle.cons (F := Fixed.Val) (t := Fixed.padded (Signal.width (signal p.runOracle n)))
-      ⟨BitVec.ofNat _ code⟩ .nil)).plan
-
-def backend : Hardware.Driver where
-  width n := Signal.width (signal p.runOracle n)
-  step n := Signal.step (signal p.runOracle n)
-  deterministic _ := rfl
-  device n := .controller (d.controller p n)
-
-theorem step_correct (covered : SupportedProgram p.circuit (Handles d.library)) (n : Nat) :
-    ((d.backend p).device n).Correct ((d.backend p).step n) images := by
-  refine ⟨⟨rfl,?_⟩,?_⟩
-  · intro x r
-    match x with
-    | .cons ⟨x⟩ .nil =>
-      refine Eq.trans ?_ (Signal.run (signal p.runOracle n) x r).symm
-      let pack := fun code => Fixed.Bundle.cons (F := Fixed.Val)
-        (t := Fixed.padded (Signal.width (signal p.runOracle n))) ⟨BitVec.ofNat _ code⟩ .nil
-      exact (Checked.value_map (d.respond p (history x)) pack).trans
-        (congrArg pack (d.response p covered (history x)))
-  · intro x b _
-    dsimp only [backend,controller]
-    exact ⟨by rw [Checked.count_map]; exact (d.result _ _).2,Checked.registered _⟩
-
-theorem interacts (x : List Bool) :
-    ((d.backend p).logic ops).Executes [x] (p.runOracle x) :=
-  executes_signal _ _ (fun n => Signal.read (signal p.runOracle n)) x
+def backend : Hardware.Driver ops where
+  respond xs := (d.respond p xs).plan
+  online := d.online p
 
 variable {P : Primitive} {R : Registry}
 
-def family (u : SigabaNeo.Submission P R) : GrowingBackend :=
+def family (u : SigabaNeo.Submission P R) : GrowingBackend u.oracle.ops :=
   fun κ name => d.backend (ops := u.oracle.ops) ⟨u.circuit,name,κ⟩
 
 theorem correct (u : SigabaNeo.Submission P R) (realized : u.Realized)
     (covered : SupportedProgram u.circuit (Handles d.library)) :
     GrowingCorrect u (d.family u) images := by
-  refine ⟨realized,fun κ name => ⟨d.step_correct _ covered,fun x => ?_⟩⟩
-  rw [show (u.network κ name).interact (ops := u.oracle.ops) ⟨u.circuit,name,κ⟩ =
-    (Program.mk u.circuit name κ).runOracle from realized κ name]
-  exact d.interacts _ x
+  refine ⟨realized,fun κ name => ?_⟩
+  let v : Program u.oracle.ops := ⟨u.circuit,name,κ⟩
+  have eq : (u.network κ name).interact v = v.runOracle := realized κ name
+  dsimp only [family,backend]
+  rw [eq]
+  refine ⟨fun xs => ?_,funext (d.online_correct v covered)⟩
+  exact ⟨d.response v covered xs,(d.result _ _).2,Checked.registered _⟩
 
 end
 end Service

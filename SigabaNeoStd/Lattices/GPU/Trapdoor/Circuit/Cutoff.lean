@@ -1,6 +1,8 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Circuit.Division
+import SigabaNeoStd.Circuit.Unsigned.Iterate
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Circuit.Mask
+import SigabaNeoStd.Circuit.Unsigned.PublicDivision
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Fixed
-import SigabaNeoStd.Circuit.Unsigned.Lookup
+import SigabaNeoStd.Circuit.Unsigned.Barrel
 
 /-!
 # Fixed-point cutoff for undecided prefixes
@@ -13,7 +15,8 @@ routes the final result.
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Gates
 
-open SigabaNeo.Fixed.Unsigned (Word Context U64)
+open SigabaNeo.Fixed.Unsigned (Word Context U64 NatWire)
+open SigabaNeo.Fixed.Unsigned.PublicDivision (pairBits divide divide_eq)
 
 variable {C : Context} {r : C.Input} {x d i : ℕ}
 
@@ -78,24 +81,30 @@ theorem initial_eq {v : Word C 256} (hv : (v.bits r).toNat = x) (hx : x < 64*2^2
     BitVec.toNat_ofNat, Nat.zero_mod]
   omega
 
-def squares : (k : ℕ) → {C : Context} → Word C 448 → Word C 448
-  | 0, _, a => a
-  | k+1, _, a =>
-    (squares k a).share (.constant 0 0) fun b _ ↦ (b.fullMul b (by decide)).slice 448 448
+def squares (k : ℕ) (a : Word C 448) : Word C 448 :=
+  a.iterate (.constant 0 0) k fun b _ ↦ (b.fullMul b (by decide)).slice 448 448
+
+theorem squares_work (k : ℕ) (a : Word C 448) :
+    (squares k a).net.schedule.count = a.net.schedule.count +
+      k * (SigabaNeo.Fixed.Net.mul 448).schedule.count := by
+  rw [squares,Word.iterate_work,Word.constant_work,Word.slice_work,Nat.zero_add]
+  change a.net.schedule.count + k * (0 + (SigabaNeo.Fixed.Net.mul 448).schedule.count) = _
+  rw [Nat.zero_add]
 
 theorem squares_eq (k : ℕ) {v : Word C 448} (hv : (v.bits r).toNat = x) :
     ((squares k v).bits r).toNat = Fixed.square^[k] x := by
   induction k with
   | zero => exact hv
   | succ k ih =>
-    rw [squares, Function.iterate_succ_apply']
+    rw [squares, Word.iterate_last, Function.iterate_succ_apply']
+    unfold squares at ih
     apply share_nat
     intro D s y _ hy _
     rw [slice_nat, Word.bits_fullMul, hy, ih, Fixed.square, Fixed.slice_eq]
 
 def finalBits (v : Word C 448) (bucket : U64 C) : Word C 192 :=
   v.share bucket fun a b ↦
-    let top := Word.muxTree 4 b fun i ↦ a.slice (256-i) 208
+    let top := (((NatWire.ofWord a).shlBy (NatWire.ofWord b) 15).shr 256).low 208
     top.share (.constant 0 0) fun w _ ↦
       Word.choose (w.lt (.constant 208 (2^192))) (w.slice 0 192) (.constant _ (2^192-1))
 
@@ -112,13 +121,12 @@ theorem finalBits_eq {v : Word C 448} {b : U64 C} (hv : (v.bits r).toNat = x)
   rw [Fixed.pack_eq hx hi, he, finalBits]
   apply share_nat
   intro D s a c ha hc
-  have hc' : (c.value s).toNat % 2^4 = i := by
-    change (c.bits s).toNat % 2^4 = i
-    rw [hc, hb]
-    exact Nat.mod_eq_of_lt hi
+  have hc' : (NatWire.ofWord c).read s = i := by rw [NatWire.read_ofWord, hc, hb]
   apply share_nat
   intro E u w _ hw _
-  rw [Word.bits_muxTree, hc', slice_nat, ha, hv, Nat.mod_eq_of_lt hs] at hw
+  rw [NatWire.bits_low, BitVec.toNat_ofNat, NatWire.read_shr,
+    NatWire.read_shlBy (by rw [hc']; omega), hc', NatWire.read_ofWord, ha, hv, he,
+    Nat.mod_eq_of_lt hs] at hw
   rw [Word.bits_choose, Word.test_lt, hw, Word.bits_constant, BitVec.toNat_ofNat,
     Nat.mod_eq_of_lt (by decide)]
   by_cases h : x / 2^(256-i) < 2^192

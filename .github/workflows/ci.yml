@@ -68,7 +68,7 @@ jobs:
             SigabaNeoStd.Circuit.Examples.FixedSubmission SigabaNeoStd.Circuit.Examples.Fixed \
             SigabaNeoStd.Circuit.Bridge SigabaNeoStd.Circuit.Direct.Assemble SigabaNeoStd.Circuit.Direct.Codec \
             SigabaNeoStd.Circuit.Direct.Copy SigabaNeoStd.Lattices.PKE.Regev.Direct \
-            SigabaNeoStd.Lattices.PKE.Regev.DirectDrivers SigabaNeoStd.Lattices.PKE.Regev.DirectNoise
+            SigabaNeoStd.Lattices.PKE.Regev.DirectDrivers SigabaNeoStd.Circuit.PowerOfTwo.DirectNoise
           lake env lean tests/Standings.lean
           lake env lean tests/Asymptotic.lean
           lake env lean tests/Circuit.lean
@@ -90,6 +90,13 @@ jobs:
           cd ..
           python3 -B -m unittest -v python.tests.test_circuit python.tests.test_nanoclimb.Certificates
           lake -d AssumptionLedger build
+      - name: Check GPU agreement and NAND gate growth
+        run: |
+          lake build SigabaNeoStd.Circuit.FixedCount SigabaNeoStd.Lattices.GPU.Runtime.Execution \
+            SigabaNeoStd.Lattices.GPU.Trapdoor
+          lake env lean -s 131072 tests/GPURuntimeProofs.lean
+          lake env lean -s 131072 tests/MP12Proofs.lean
+          timeout 180s lake env lean -s 131072 --run tests/GPUCircuitCosts.lean
       - name: Independently verify Regev and ExpLUT with AssumptionLedger
         shell: bash
         run: |

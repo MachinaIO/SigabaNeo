@@ -1,5 +1,5 @@
 import SigabaNeo.Trusted.Submission
-import SigabaNeo.Trusted.Circuit.Controller
+import SigabaNeoStd.Circuit.Staged.Transcript
 import SigabaNeoStd.GPU.Controller
 import SigabaNeoStd.GPU.Native
 
@@ -119,85 +119,73 @@ theorem fixed_distribution {p : Fixed.Problem} {u : Fixed.Submission p}
       (u.circuits κ i).law x :=
   (h κ i).distribution x
 
-/-- A growing submission can interact with samplers and oracles. Each event
-is encoded by a deterministic circuit on the entire framed transcript. -/
-structure Driver where
-  width : ℕ → ℕ
-  step : ∀ n, Subcircuit [padded n] [padded (width n)]
-  deterministic : ∀ n, (step n).circuit.coins = 0
-  device : ∀ n, Device [padded n] [padded (width n)]
+/-- Each history selects a deterministic sequence of launches. The single-pass
+transport also exposes the whole interaction before a handler is chosen. -/
+structure Driver (ops : ℕ) where
+  respond : List (List Bool) → LaunchPlan ℕ
+  online : List Bool → SigabaNeo.Circuit.Process ops
 
-def Driver.logic (d : Driver) (ops : ℕ) : SigabaNeo.Circuit.Controller ops where
-  width := d.width
-  logic n := (d.step n).circuit
-  deterministic := d.deterministic
+open SigabaNeo.Circuit (eventCode)
+open SigabaNeo.Circuit.Staged (history history_framed next signal)
 
-/-- Read the event from the typed device output for the framed history. -/
-def Driver.read (d : Driver) (history : List (List Bool)) : ℕ :=
-  let bs := encodeTuple history
-  let out := (d.device bs.length).run (framed (BitVec.ofBoolListLE bs)) ByteArray.empty
-  (out.get .here).data.toNat
+def Driver.device {ops : ℕ} (d : Driver ops) (n : ℕ) (x : Env [padded n]) : LaunchPlan ℕ :=
+  d.respond (history (x.get .here).data)
 
-abbrev GrowingBackend := ℕ → String → Driver
+def Driver.read {ops : ℕ} (d : Driver ops) (xs : List (List Bool)) : ℕ :=
+  let bs := encodeTuple xs
+  (d.device bs.length (framed (BitVec.ofBoolListLE bs))).eval
+
+abbrev GrowingBackend (ops : ℕ) := ℕ → String → Driver ops
 
 variable {P : Primitive} {R : Registry}
 
-/-- The submitted NAND plan determines the complete interaction tree,
-including failure paths and all possible replies. There is no caller-supplied
-validity hypothesis on the security index, the algorithm or its inputs. -/
-def GrowingCorrect (u : SigabaNeo.Submission P R) (backend : GrowingBackend)
+/-- The NAND plan is the one submitted and charged by the project. The device
+must produce its exact next event on every history, with at least one launch
+and no unregistered launch. The online transport must realize the same tree. -/
+def GrowingCorrect (u : SigabaNeo.Submission P R) (backend : GrowingBackend u.oracle.ops)
     (images : List Artifact) : Prop :=
   u.Realized ∧ ∀ κ name,
     let d := backend κ name
-    (∀ n, (d.device n).Correct (d.step n) images) ∧
-    ∀ x, (d.logic u.oracle.ops).Executes [x]
-      ((u.network κ name).interact ⟨u.circuit, name, κ⟩ x)
+    let tree := (u.network κ name).interact (ops := u.oracle.ops) ⟨u.circuit,name,κ⟩
+    (∀ xs, (d.respond xs).eval = eventCode (next (tree (xs.headD [])) xs.tail) ∧
+      0 < (d.respond xs).count (fun _ => 1) ∧
+      (d.respond xs).count (fun a => if a ∈ images then 0 else 1) = 0) ∧
+    d.online = tree
 
-theorem growing_implements {u : SigabaNeo.Submission P R}
-    {backend : GrowingBackend} {images : List Artifact}
-    (h : GrowingCorrect u backend images) (κ : ℕ) (name : String) :
-    ((backend κ name).logic u.oracle.ops).Implements ⟨u.circuit, name, κ⟩ := by
-  intro x
-  have he := (h.2 κ name).2 x
-  rw [show (u.network κ name).interact (ops := u.oracle.ops) ⟨u.circuit, name, κ⟩ =
-      (Program.mk u.circuit name κ).runOracle from h.1 κ name] at he
-  exact he
+variable {u : SigabaNeo.Submission P R} {backend : GrowingBackend u.oracle.ops}
+  {images : List Artifact}
 
-theorem growing_execution {u : SigabaNeo.Submission P R}
-    {backend : GrowingBackend} {images : List Artifact}
-    (h : GrowingCorrect u backend images) (κ : ℕ) (name : String) (n : ℕ)
+theorem growing_implements (h : GrowingCorrect u backend images) (κ : ℕ) (name : String) :
+    (backend κ name).online = (Program.mk u.circuit name κ (ops := u.oracle.ops)).runOracle :=
+  (h.2 κ name).2.trans (h.1 κ name)
+
+/-- The launch result is the untruncated event code of the submitted network.
+The length-indexed parser is total, including on malformed frames. -/
+theorem growing_execution (h : GrowingCorrect u backend images) (κ : ℕ) (name : String) (n : ℕ)
     (x : Env [padded n]) :
-    ((backend κ name).device n).Executes x ByteArray.empty
-      (((backend κ name).step n).circuit.run x 0) :=
-  ((h.2 κ name).1 n).deterministic ((backend κ name).deterministic n) x
+    ((backend κ name).device n x).Executes (signal
+      ((u.network κ name).interact (ops := u.oracle.ops) ⟨u.circuit,name,κ⟩) n
+      (x.get .here).data) := by
+  unfold Driver.device signal
+  rw [← ((h.2 κ name).1 _).1]
+  exact LaunchPlan.executes _
 
-/-- In particular, every output, draw request or oracle query observed on
-the device is exactly the event required by the interaction certificate. -/
-theorem growing_read {u : SigabaNeo.Submission P R}
-    {backend : GrowingBackend} {images : List Artifact}
-    (h : GrowingCorrect u backend images) (κ : ℕ) (name : String) (history : List (List Bool)) :
-    (backend κ name).read history = ((backend κ name).logic u.oracle.ops).read history := by
-  let d := backend κ name
-  let n := (encodeTuple history).length
-  have hz : (d.device n).coinBytes = 0 := by
-    have he := ((h.2 κ name).1 n).agreement.coins
-    rw [d.deterministic n] at he
-    change 0 = 8 * (d.device n).coinBytes at he
-    omega
-  unfold Driver.read SigabaNeo.Circuit.Controller.read
-  dsimp only
-  rw [((h.2 κ name).1 n).agreement.noTape hz]
-  rfl
+theorem growing_read (h : GrowingCorrect u backend images)
+    (κ : ℕ) (name : String) (xs : List (List Bool)) :
+    (backend κ name).read xs =
+      eventCode (next ((u.network κ name).interact (ops := u.oracle.ops)
+        ⟨u.circuit,name,κ⟩ (xs.headD [])) xs.tail) := by
+  change ((backend κ name).respond
+    (history ((BitVec.ofBoolListLE (encodeTuple xs)).setWidth ((encodeTuple xs).length+1)))).eval = _
+  rw [history_framed]
+  exact ((h.2 κ name).1 xs).1
 
-/-- Equality of the joint law of the output and final oracle state. -/
-theorem growing_joint {u : SigabaNeo.Submission P R}
-    {backend : GrowingBackend} {images : List Artifact}
-    (h : GrowingCorrect u backend images) (κ : ℕ) (name : String)
+theorem growing_joint (h : GrowingCorrect u backend images) (κ : ℕ) (name : String)
     {σ : Type} (o : Fin u.oracle.ops × List Bool → StateT σ PMF (List Bool))
-    (x : List Bool) (s : σ) (a : SigabaNeo.Circuit.Process u.oracle.ops)
-    (ha : ((backend κ name).logic u.oracle.ops).Executes [x] a) :
-    Cslib.ProbOracleComp.runWith o a s =
-      (Program.mk u.circuit name κ (ops := u.oracle.ops)).runWith o x s :=
-  SigabaNeo.Circuit.Controller.joint (growing_implements h κ name) o x s a ha
+    (x : List Bool) (s : σ) :
+    Cslib.ProbOracleComp.runWith o ((backend κ name).online x) s =
+      (Program.mk u.circuit name κ (ops := u.oracle.ops)).runWith o x s := by
+  rw [growing_implements h]
+  rfl
 
 end SigabaNeo.Hardware
