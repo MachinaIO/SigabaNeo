@@ -222,6 +222,17 @@ def runtime_ring(gpu, rng):
 
 
 def runtime_conversion(gpu, rng):
+    # X changes evaluation order when only the first tower's root changes.
+    src = Ring(2, (5, 13), roots=(2, 5))
+    slots = [2, 3, 5, 8]
+    for dst, expected in [(Ring(2, (5, 13), roots=(3, 5)), [3, 2, 5, 8]),
+                          (Ring(2, (13, 5), 4, roots=(5, 2)), [5, 8, 2, 3]),
+                          (Ring(2, (13, 5), 4, roots=(5, 3)), [5, 8, 3, 2])]:
+        check(gpu, "modulus_switch", src, [slots], expected, width=dst.width,
+              destination=dst, evaluation=True)
+    check(gpu, "modulus_reduce", src, [slots], [3, 2],
+          destination=Ring(2, (5,), roots=(3,)), evaluation=True)
+
     for moduli in ((17, 97, 257, 193), (1152921504606584833, 576460752301785089, 65537)):
         r = Ring(8, moduli)
         n, p = r.degree, 5
@@ -584,6 +595,11 @@ def runtime_wide(gpu, rng):
 
 def runtime_resident(gpu, rng):
     """Exercise the async path with one metadata upload and two submissions."""
+    with gpu.context():
+        _resident_calls(gpu)
+
+
+def _resident_calls(gpu):
     r = Ring(8, (17, 97))
     a = [3]+[0]*7
     b = [5]+[0]*7
@@ -596,7 +612,7 @@ def runtime_resident(gpu, rng):
     ]
     for draw, inputs, coins, expected, status in cases:
         size = sum(draw.input_bytes) + draw.coin_bytes + draw.output_bytes + draw.workspace_bytes
-        gpu.reserve(size)
+        gpu._reserve(size)
         ptr = DevicePtr()
         gpu.call("cuMemAllocAsync", ct.byref(ptr), SIZE(size), gpu.stream)
         try:

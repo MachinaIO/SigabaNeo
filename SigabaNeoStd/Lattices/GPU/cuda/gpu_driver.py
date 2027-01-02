@@ -7,7 +7,7 @@ import secrets
 import struct
 import subprocess
 import tempfile
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from gpu_runtime import BLOCK, KERNELS, U64 as U64_MODULUS, Ring, export_manifest, extract_entry, plan
@@ -128,18 +128,30 @@ class Driver:
         self.capacity = 0
         self.host, self.base = PTR(), None
         self.stream, self.ready = PTR(), PTR()
-        with ExitStack() as resources:
-            ctx = PTR()
-            self.call("cuDevicePrimaryCtxRetain", ct.byref(ctx), device)
-            resources.callback(self.call, "cuDevicePrimaryCtxRelease_v2", device)
-            self.call("cuCtxPushCurrent_v2", ctx)
-            resources.callback(self.call, "cuCtxPopCurrent_v2", ct.byref(PTR()))
-            self.call("cuStreamCreate", ct.byref(self.stream), 1)  # CU_STREAM_NON_BLOCKING
-            resources.callback(self.call, "cuStreamDestroy_v2", self.stream)
-            self.call("cuEventCreate", ct.byref(self.ready), 2)  # CU_EVENT_DISABLE_TIMING
-            resources.callback(self.call, "cuEventDestroy_v2", self.ready)
-            self.buffers = resources.enter_context(ExitStack())
-            self.resources = resources.pop_all()
+        self.device, self.ctx = device, PTR()
+        self.call("cuDevicePrimaryCtxRetain", ct.byref(self.ctx), device)
+        try:
+            with self.context(), ExitStack() as resources:
+                self.call("cuStreamCreate", ct.byref(self.stream), 1)  # CU_STREAM_NON_BLOCKING
+                resources.callback(self.call, "cuStreamDestroy_v2", self.stream)
+                self.call("cuEventCreate", ct.byref(self.ready), 2)  # CU_EVENT_DISABLE_TIMING
+                resources.callback(self.call, "cuEventDestroy_v2", self.ready)
+                self.buffers = resources.enter_context(ExitStack())
+                self.resources = resources.pop_all()
+        except BaseException:
+            self.call("cuDevicePrimaryCtxRelease_v2", device)
+            raise
+
+    @contextmanager
+    def context(self):
+        """Scope raw driver calls to this device and restore the caller's context."""
+        if not self.ctx:
+            raise RuntimeError("CUDA driver is closed")
+        self.call("cuCtxPushCurrent_v2", self.ctx)
+        try:
+            yield
+        finally:
+            self.call("cuCtxPopCurrent_v2", ct.byref(PTR()))
 
     def call(self, name, *args):
         err = getattr(self.lib, name)(*args)
@@ -149,9 +161,16 @@ class Driver:
             raise RuntimeError(f"{name} failed with {err} {desc.value!r}")
 
     def close(self):
-        self.resources.close()
+        if not self.ctx:
+            return
+        try:
+            with self.context():
+                self.resources.close()
+        finally:
+            self.ctx = None
+            self.call("cuDevicePrimaryCtxRelease_v2", self.device)
 
-    def reserve(self, size):
+    def _reserve(self, size):
         if size <= self.capacity:
             return
         self.buffers.close()
@@ -164,7 +183,7 @@ class Driver:
         self.base = None
         self.capacity = capacity
 
-    def function(self, name, standalone=False):
+    def _function(self, name, standalone=False):
         key = (name, standalone)
         if key in self.functions:
             return self.functions[key]
@@ -199,7 +218,7 @@ class Driver:
     def _submit(self, name, buffers, calls, output):
         """Run the dependent phases in order on the transfer stream."""
         n = len(buffers.data)
-        self.reserve(n)
+        self._reserve(n)
         if self.base is None:
             ptr = U64()
             self.call("cuMemAllocAsync", ct.byref(ptr), SIZE(self.capacity), self.stream)
@@ -225,14 +244,15 @@ class Driver:
         metadata before the first call and checks status after completion.
         No allocation, host transfer or wait occurs here.
         """
-        stream = self.stream if stream is None else PTR(stream)
-        functions = [self.function(symbol) for symbol, _, _ in binding.launches]
-        self.call("cuMemsetD32Async", U64(binding.status_address), 0, SIZE(1), stream)
-        for func, (_, grid, row) in zip(functions, binding.launches):
-            args = [U64(addr) for addr in row]
-            self.call("cuLaunchKernel", func, grid, 1, 1, BLOCK, 1, 1, 0, stream, argv(args), None)
-            self.count += 1
-            self.submissions += 1
+        with self.context():
+            stream = self.stream if stream is None else PTR(stream)
+            functions = [self._function(symbol) for symbol, _, _ in binding.launches]
+            self.call("cuMemsetD32Async", U64(binding.status_address), 0, SIZE(1), stream)
+            for func, (_, grid, row) in zip(functions, binding.launches):
+                args = [U64(addr) for addr in row]
+                self.call("cuLaunchKernel", func, grid, 1, 1, BLOCK, 1, 1, 0, stream, argv(args), None)
+                self.count += 1
+                self.submissions += 1
 
     def sample(self, op, ring, *, random_bytes=secrets.token_bytes, **options):
         """Grow each lane's tape on exhaustion, keeping every sampled prefix.
@@ -280,12 +300,13 @@ class Driver:
         buffers = Buffers()
         external = [(buffers.put(v), len(v)) for v in inputs]
         calls, results = [], []
-        for i, launch in enumerate(plan.launches):
-            src = [external[-j-1] if j < 0 else results[j] for j in launch.inputs]
-            row, dst = buffers.append(launch, src, coins if i == 0 else b"")
-            calls.append((self.function(launch.symbol, standalone=standalone), launch.grid, row))
-            results.append(dst)
-        return self._submit(plan.op, buffers, calls, results[-1])
+        with self.context():
+            for i, launch in enumerate(plan.launches):
+                src = [external[-j-1] if j < 0 else results[j] for j in launch.inputs]
+                row, dst = buffers.append(launch, src, coins if i == 0 else b"")
+                calls.append((self._function(launch.symbol, standalone=standalone), launch.grid, row))
+                results.append(dst)
+            return self._submit(plan.op, buffers, calls, results[-1])
 
 
 def _read(stream, size):

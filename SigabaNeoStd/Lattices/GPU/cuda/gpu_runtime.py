@@ -582,17 +582,30 @@ def _indices(source, target):
 
 
 @_op("project", "modulus_reduce")
-def _project(b, *, destination):
+def _project(b, *, destination, evaluation=False):
+    _boolean(evaluation)
     _require(isinstance(destination, Ring) and destination.degree == b.ring.degree,
              "projection must preserve degree")
     if not set(destination.moduli) <= set(b.ring.moduli):
         _require(prod(b.ring.moduli) % prod(destination.moduli) == 0,
                  "expected a divisor of the source modulus")
-        _change(b, destination, 0)
+        _change(b, destination, 0, evaluation=evaluation)
         return
     indices = _indices(b.ring.moduli, destination.moduli)
-    b.launch((destination.limbs, destination.width, _divider(destination.limbs), *indices), (b.input(),),
-             kernel="modulus_reduce", size=b.polys*destination.bytes, work=b.polys*destination.words)
+    # A slot is tied to an odd power of the chosen root. Reordering
+    # towers alone is sufficient only when each retained root agrees.
+    realign = False
+    if evaluation:
+        roots = b.ring.ntt_roots()
+        realign = tuple(roots[i] for i in indices) != destination.ntt_roots()
+    src = b.input()
+    if realign:
+        src = b.ntt(src, True)
+    y = b.launch((destination.limbs, destination.width, _divider(destination.limbs), *indices),
+                 (src,), kernel="modulus_reduce", size=b.polys*destination.bytes,
+                 work=b.polys*destination.words)
+    if realign:
+        b.ntt(y, False, destination)
 
 
 def _integers(b, source, start, count, *, positions=None, plaintext=None, output_bool=False):
@@ -727,7 +740,7 @@ def _round(b, *, destination=None, start=0, length=None, evaluation=False,
         _require(not start and length is None and not output_bool,
                  "divisor-ring switching preserves all coefficients")
         if set(destination.moduli) == set(b.ring.moduli):
-            _project(b, destination=destination)
+            _project(b, destination=destination, evaluation=evaluation)
             return
         _change(b, destination, 2, evaluation=evaluation)
     else:

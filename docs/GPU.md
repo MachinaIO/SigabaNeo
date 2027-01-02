@@ -138,6 +138,12 @@ modular inverses. The planner checks sizes and addresses in 64-bit words.
 | Sampling | Signed interval, uniform residues, centered binomial parameter, Gaussian width and cutoff, tape and attempt budgets |
 | Wide arithmetic | Raw word counts, comparison width, independent groups, window count and contraction length |
 
+In evaluation form use `evaluation=True` when projecting or switching
+the basis. Projection preserves slots when the retained prime and root
+pairs match, even after reordering towers. If any retained root changes,
+the planner converts to coefficients and transforms the projected result
+with the destination roots.
+
 Gadget radices can be any integer at least two. Gadget columns use the
 radix modulo each limb. In decomposition, a radix of at least 2⁶⁴ already
 fits each residue into a single digit. A rounding shift of at least 65
@@ -484,7 +490,9 @@ compare against independent integer and random-tape calculations. The
 [driver](../SigabaNeoStd/Lattices/GPU/cuda/gpu_driver.py) checks status,
 guards and immutable inputs. It uses asynchronous copies on a nonblocking
 stream and waits for an event at readback. Resident buffers can stay on
-the device across submissions. The MP12 module has its own
+the device across submissions. The driver restores the caller's CUDA
+context after initialization, execution and cleanup. Wrap any raw CUDA
+calls on its resources in `with gpu.context():`. The MP12 module has its own
 [build and device checks](../SigabaNeoStd/Lattices/GPU/Trapdoor/README.md#checks).
 
 ### Provenance

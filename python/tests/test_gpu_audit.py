@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 PROJECT = Path(__file__).resolve().parents[2]
 CUDA = PROJECT / "SigabaNeoStd/Lattices/GPU/cuda"
@@ -59,6 +59,58 @@ class DeviceTransport(unittest.TestCase):
         self.gpu.execute.return_value = b""
         with self.assertRaises(ValueError):
             self.transact(self.header + self.entry + self.call + b"abcdefghend\n")
+
+
+class DeviceContexts(unittest.TestCase):
+    def test_driver_restores_callers_context(self):
+        # Model two physical devices and a pre-existing caller context. Raw
+        # operations must see their owner even when another driver is active.
+        stack, released = [42], []
+
+        def call(driver, name, *args):
+            if name == "cuDeviceGet":
+                args[0]._obj.value = args[1]
+            elif name == "cuDevicePrimaryCtxRetain":
+                args[0]._obj.value = 100 + args[1].value
+            elif name == "cuDevicePrimaryCtxRelease_v2":
+                self.assertEqual(stack, [42])
+                released.append(args[0].value)
+            elif name == "cuCtxPushCurrent_v2":
+                stack.append(args[0].value)
+            elif name == "cuCtxPopCurrent_v2":
+                args[0]._obj.value = stack.pop()
+            elif hasattr(driver, "device"):
+                self.assertEqual(stack[-1], 100 + driver.device.value, name)
+                if name == "cuEventCreate" and driver.device.value == 2:
+                    raise RuntimeError("event creation failed")
+                if name == "cuMemAllocHost_v2":
+                    raise RuntimeError("allocation failed")
+
+        request = plan("widen_add", Ring(1, (1 << 64,)))
+        symbol = request.launches[0].symbol
+        bound = request.bind([(8, 4), (16, 4)], (24, 8), (32, request.workspace_bytes))
+        with (patch.object(gpu_driver.ct, "CDLL"), patch.object(gpu_driver.Driver, "call", call),
+              patch("builtins.print")):
+            first = gpu_driver.Driver(device_id=0)
+            second = gpu_driver.Driver(device_id=1)
+            self.assertEqual(stack, [42])
+            first.symbols[symbol] = ("Runtime", b"test")
+            with second.context():
+                first.enqueue(bound)
+                self.assertEqual(stack, [42, 101])
+                with self.assertRaisesRegex(RuntimeError, "allocation failed"):
+                    first.execute(request, (bytes(4), bytes(4)))
+                self.assertEqual(stack, [42, 101])
+            first.close()
+            first.close()
+            self.assertEqual(stack, [42])
+            with self.assertRaisesRegex(RuntimeError, "closed"):
+                first.enqueue(bound)
+            second.close()
+            with self.assertRaisesRegex(RuntimeError, "event creation failed"):
+                gpu_driver.Driver(device_id=2)
+        self.assertEqual(stack, [42])
+        self.assertEqual(released, [0, 1, 2])
 
 
 class Catalog(unittest.TestCase):
@@ -159,6 +211,18 @@ exit 0
         mod["bindings"]["lattice.gaussian_sample"] = KERNELS["cbd_sample"]
         with self.assertRaises(ValueError):
             check_gpu.runtime_module(CUDA, mod)
+
+    def test_project_matches_roots_per_modulus(self):
+        src = Ring(2, (5, 13), roots=(2, 5))
+        same = Ring(2, (13, 5), roots=(5, 2))
+        changed = Ring(2, (13, 5), roots=(5, 3))
+        for dst, evaluation, symbols in [(same, True, ["modulus_reduce"]),
+                                         (changed, False, ["modulus_reduce"]),
+                                         (changed, True, ["ntt", "modulus_reduce", "ntt"])]:
+            request = plan("modulus_switch", src, destination=dst, evaluation=evaluation)
+            self.assertEqual([x.symbol for x in request.launches], [KERNELS[k] for k in symbols])
+        with self.assertRaises(ValueError):
+            plan("modulus_switch", src, destination=Ring(2, (5, 13), roots=(1, 5)), evaluation=True)
 
     def test_parameters_are_runtime_data(self):
         a = plan("matrix_mul", Ring(7, (17, 37), 4), rows=2, cols=3, inner=9)
