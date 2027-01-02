@@ -27,6 +27,36 @@ jobs:
             python.tests.test_release.Hashes python.tests.test_statement python.tests.test_std \
             python.tests.test_distribution.Packaging python.tests.test_project.ParallelBuild
 
+  # Keep the PTX builds and the independent submission replays on separate
+  # runners so they do not share a disk or a six-hour job limit.
+  gpu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Provision the pinned Lean environment
+        run: bash .github/scripts/setup_lean.sh
+      - name: Check runtime PTX agreement
+        run: |
+          lake build SigabaNeoStd.Circuit.FixedCount SigabaNeoStd.Lattices.GPU.Runtime.Execution
+          lake env lean -s 131072 tests/GPURuntimeProofs.lean
+      - name: Build the largest MP12 decoding proofs one at a time
+        run: |
+          # A single decoder can use over 9 GiB. Use separate Lake invocations
+          # so their peaks cannot overlap, even with parallel elaboration.
+          for entry in NormV DecisionFirst DecisionRefillParse GadgetParse WhiteParse; do
+            lake build "SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Decode$entry"
+          done
+      - name: Check MP12 agreement and NAND gate growth
+        run: |
+          lake build SigabaNeoStd.Lattices.GPU.Trapdoor
+          lake env lean -s 131072 tests/MP12Proofs.lean
+          timeout 180s lake env lean -s 131072 --run tests/GPUCircuitCosts.lean
+
   project:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -38,21 +68,9 @@ jobs:
           persist-credentials: false
       - name: Provision the pinned Lean environment and isolation
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bubblewrap elan zstd \
+          bash .github/scripts/setup_lean.sh bubblewrap \
             texlive-xetex texlive-science texlive-latex-extra lmodern fonts-dejavu-core
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          # The full ExpLUT replay can exceed the runner's physical memory.
-          swap_dir=/
-          if [[ -d /mnt && $(df --output=avail /mnt | tail -1) -gt $(df --output=avail / | tail -1) ]]; then
-            swap_dir=/mnt
-          fi
-          swap=$(sudo mktemp -p "$swap_dir" sigaba-swap.XXXXXXXX)
-          sudo fallocate -l 16G "$swap"
-          sudo mkswap "$swap"
-          sudo swapon "$swap"
-          elan toolchain install "$(cat lean-toolchain)"
-          lake exe cache get
           lake build SigabaNeo SigabaNeoDSL SigabaNeoStd.Encode.Enum
           ./bin/sigaba doctor --json
       - name: Check the cryptography interfaces, circuit costs and both circuit submissions
@@ -90,13 +108,6 @@ jobs:
           cd ..
           python3 -B -m unittest -v python.tests.test_circuit python.tests.test_nanoclimb.Certificates
           lake -d AssumptionLedger build
-      - name: Check GPU agreement and NAND gate growth
-        run: |
-          lake build SigabaNeoStd.Circuit.FixedCount SigabaNeoStd.Lattices.GPU.Runtime.Execution \
-            SigabaNeoStd.Lattices.GPU.Trapdoor
-          lake env lean -s 131072 tests/GPURuntimeProofs.lean
-          lake env lean -s 131072 tests/MP12Proofs.lean
-          timeout 180s lake env lean -s 131072 --run tests/GPUCircuitCosts.lean
       - name: Independently verify Regev and ExpLUT with AssumptionLedger
         shell: bash
         run: |
