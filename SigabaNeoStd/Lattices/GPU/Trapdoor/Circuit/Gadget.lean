@@ -37,11 +37,11 @@ theorem edits_eq (h : p.Valid) (hx : x.read r = b)
     rfl
 
 def writeAll (u : Buffers) (p : Plan) (x : Ram C) (z : ℕ → Output p C) :=
-  let y := Write.scatter x (p.digits*p.s.n) (edits p x z)
   let st := worst (x.word 6 p.s.outStatus 4) (report p x z) p.s.n
-  freeze u (y.put 6 p.s.outStatus 4 st)
+  Write.store u x (p.digits*p.s.n) (edits p x z) [⟨6,p.s.outStatus,4,st⟩]
 
 theorem writeAll_eq (u : Buffers) (h : p.Valid) (hx : x.read r = b)
+    {v : BitVec (Store.offset u 9)} (hb : b = view u v)
     (hz : ∀ k < p.s.n, (z k).bits r = output p (p.row (Sample.gadgetData p.s b) k)) :
     view u ((writeAll u p x z).bits r) =
       u.save (p.image (Sample.gadgetData p.s b) b.memory) := by
@@ -49,7 +49,8 @@ theorem writeAll_eq (u : Buffers) (h : p.Valid) (hx : x.read r = b)
     (b.word 6 p.s.outStatus 4) _ (by rw [Ram.read_word,hx]) (fun k hk ↦ report_eq hx (hz k hk))
   have prior : x.read r = observe b.memory := by rw [hx,observe_memory]
   have data := Write.scatter_eq prior _ (edits_eq h hx hz)
-  rw [writeAll,NAND.save_eq _ _ _ (Ram.put_eq data _ _ _ _),st]
+  rw [writeAll,Write.store_eq (hx.trans hb),Write.patch,List.foldl_cons,List.foldl_nil,
+    NAND.save_eq _ _ _ (Ram.put_eq data _ _ _ _),st]
   rfl
 
 def process (u : Buffers) (h : p.Valid) :
@@ -58,7 +59,7 @@ def process (u : Buffers) (h : p.Valid) :
   correct _ a r := by
     apply rows_eq _ _ _ _ (fun z ↦ view u z = _)
     intro D d y z hy hz
-    apply writeAll_eq u h hy
+    apply writeAll_eq u h hy rfl
     intro k hk
     rw [hz _ hk,row_eq h _ _ hk,read_wires]
 

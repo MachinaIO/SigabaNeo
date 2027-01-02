@@ -23,8 +23,8 @@ def tiled (u : Buffers) (t : ℕ) {C : Context} (x : Frame u C) (v : q.Vector C)
         if q.inv then q.mul32 b (q.scale32 b z) i else z
     else
       let j := Tile.bits q.inv t
-      let data := q.tilePass b (Tile.shift q.n.log2 q.inv t) j (lane q.w a)
-      tiled u (t-j) y (ports q.w q.n data)
+      let data := q.tilePass u y (Tile.shift q.n.log2 q.inv t) j (lane q.w a)
+      tiled u (t-j) y data
 termination_by t
 decreasing_by have := Tile.bits_ok q.inv (show 0 < t by omega); omega
 
@@ -61,14 +61,12 @@ theorem tiled_eq (pow : q.n = 2^q.n.log2) (hw : q.w = 4)
       let k := Tile.shift q.n.log2 q.inv t
       have bound : t-j < t := by unfold j; omega
       let v' := Tile.pass d q.n q.inv k j vals
-      let z := ports q.w q.n (q.tilePass (wires u y) k j (lane q.w a))
+      let z := q.tilePass u y k j (lane q.w a)
       have sm : Tile.Small v' := Tile.pass_small _ _ _ _ _ _
       have e : ∀ l < q.n, extracts q.w (z.bits s) l = v' l := by
         intro l hl
         unfold z
-        rw [ports_extracts _ _ _ hl,q.tilePass_eq pow _ _ k j h.1 room _ vals prev _ hl,
-          read_wires,hy]
-        exact Nat.mod_eq_of_lt (show v' l < 2^(8*q.w) by rw [hw]; exact sm l)
+        rw [q.tilePass_eq pow hw _ _ k j h.1 room _ vals prev _ hl,hy]
       have he := ih _ bound (by omega) y z s v' sm e
       rw [hy] at he
       exact he

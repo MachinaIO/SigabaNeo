@@ -23,9 +23,10 @@ def diagonal (x : Ram C) (i : ℕ) :=
 def identity (u : Buffers) : Kernel u (Key.identity s u) where
   gates _ z :=
     let x := wires u z
-    freeze u (x.paint 6 (s.gram 0) 4 (Identity.diagonal s) (diagonal s x))
+    x.storeArray u 6 (s.gram 0) 4 (Identity.diagonal s) (diagonal s x)
   correct _ z r := by
     let x := wires u z
+    rw [Ram.storeArray_eq _ _ _ _ 4 _ _ (by decide)]
     apply save_eq
     have e := Ram.paint_eq (Ram.memory x r) 6 (s.gram 0) 4 (Identity.diagonal s) (diagonal s x)
     simp only [diagonal,read_mux,NatWire.test_eq,read_clip,read_add,read_lit,
@@ -100,16 +101,16 @@ theorem flag_eq (a : NatWire C) (r : C.Input) :
   simp only [flag,read_mux,Flag.test_and,test_lt,read_lit,Bool.and_eq_true,decide_eq_true_eq,
     Norm.flag,Norm.permitted]
 
-def record (x : Ram C) (a : NatWire C) :=
-  let y := x.paint 6 (s.gram 1) 4 (Norm.select s) fun i ↦ Scratch.normalize (value s x i)
+def record (u : Buffers) (x : Ram C) (a : NatWire C) :=
+  let y := x.storeArray u 6 (s.gram 1) 4 (Norm.select s) fun i ↦ Scratch.normalize (value s x i)
   let b := larger (x.word 6 s.bound 8) a
   let st := larger (x.word 6 s.keyStatus 4) (flag s a)
-  (y.put 6 s.bound 8 b).put 6 s.keyStatus 4 st
+  Ram.storeWord u (Ram.storeWord u y 6 s.bound 8 b) 6 s.keyStatus 4 st
 
-theorem record_eq (x : Ram C) (a : NatWire C) (r : C.Input) :
+theorem record_eq (u : Buffers) (x : Ram C) (a : NatWire C) (r : C.Input) :
     let B := x.read r
     let M := Norm.image s (plane s B 0) (plane s B 1) B.memory
-    (record s x a).read r = observe (Norm.record s
+    view u ((record s u x a).bits r) = u.save (Norm.record s
       (max (B.word 6 s.bound 8) (a.read r),max (B.word 6 s.keyStatus 4) (Norm.flag s (a.read r))) M) := by
   have image := Ram.paint_eq (Ram.memory x r) 6 (s.gram 1) 4 (Norm.select s)
     (fun i ↦ Scratch.normalize (value s x i))
@@ -117,19 +118,21 @@ theorem record_eq (x : Ram C) (a : NatWire C) (r : C.Input) :
   have first := Ram.put_eq image 6 s.bound 8 (larger (x.word 6 s.bound 8) a)
   have last := Ram.put_eq first 6 s.keyStatus 4 (larger (x.word 6 s.keyStatus 4) (flag s a))
   rw [larger_eq,larger_eq,flag_eq,Ram.read_word,Ram.read_word] at last
-  exact last
+  unfold record
+  rw [Ram.storeWord_eq (Ram.storeWord_eq (Ram.storeArray_eq _ r _ _ 4 _ _ (by decide)) _ _ _ _)]
+  exact save_eq _ _ _ last
 
 def norm (u : Buffers) : Kernel u (Key.norm s u) where
   gates _ x :=
     x.share (largest s (wires u x)).wire fun y a ↦
-      freeze u (record s (wires u y) (ofWord a))
+      record s u (wires u y) (ofWord a)
   correct _ x r := by
     apply shared _ _ _ _ (fun z ↦ view u z = Key.norm s u (view u (x.bits r)))
     intro D d y a hy ha
     have h : (ofWord a).read d = (largest s (wires u x)).read r := by rw [read_ofWord,ha]; rfl
-    have e := record_eq s (wires u y) (ofWord a) d
+    have e := record_eq s u (wires u y) (ofWord a) d
     dsimp only at e
     rw [h,largest_eq,read_wires,read_wires,hy] at e
-    exact save_eq _ _ _ e
+    exact e
 
 end SigabaNeo.Lattices.GPU.Trapdoor.NAND.Gram

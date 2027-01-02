@@ -114,11 +114,12 @@ def update (s : Shape) (u : Buffers) (v : Bank → Digits.Values)
       Planes.signedDigit d (field ((f x i).read r) d) = v (x.read r) i d) :
     Kernel u (fun B ↦ u.save (Digits.updated s B.memory (v B))) where
   gates _ x := rows u x s.cells (fun i ↦ unpack (f (wires u x) i)) fun y z ↦
-    freeze u (Write.scatter y s.cells fun j ↦ edits s (z j) j planes)
+    Write.store u y s.cells (fun j ↦ edits s (z j) j planes)
   correct _ x r := by
     apply rows_eq _ _ _ _ (fun a ↦ view u a =
       u.save (Digits.updated s (view u (x.bits r)).memory (v (view u (x.bits r)))))
     intro D d y z hy hz
+    rw [Write.store_eq hy]
     apply save_eq
     apply Write.scatter_eq (by rw [hy,observe_memory])
     intro i hi

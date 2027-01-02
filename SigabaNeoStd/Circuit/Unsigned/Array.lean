@@ -60,6 +60,17 @@ def collectBlocks (f : ℕ → Word C w) : (n : ℕ) → Word C (w*n)
   | 0 => constant _ 0
   | k+1 => ((f k).cat (collectBlocks f k)).cast (by rw [Nat.mul_succ,Nat.add_comm])
 
+theorem cast_work (h : n = m) (a : Word C n) :
+    (a.cast h).net.schedule.count = a.net.schedule.count := by subst h; rfl
+
+theorem collectBlocks_work (f : ℕ → Word C w) (n : ℕ) :
+    (collectBlocks f n).net.schedule.count =
+      ∑ i ∈ Finset.range n, (f i).net.schedule.count := by
+  induction n with
+  | zero => simp [collectBlocks,constant_work]
+  | succ n ih =>
+    rw [collectBlocks,cast_work,cat_work,ih,Finset.sum_range_succ,Nat.add_comm]
+
 theorem blockAt_collect (f : ℕ → Word C w) (x : C.Input) (i : ℕ) (h : i < n) :
     blockAt w ((collectBlocks f n).bits x) i = (f i).bits x := by
   induction n with

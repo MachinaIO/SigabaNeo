@@ -48,28 +48,48 @@ end Arithmetic
 
 namespace Scale
 
+private def factorWire {C : Context} (v : Input) (x : Bus C) (k : ℕ) :=
+  let q := v.s.modulus k
+  if v.words = 0 then (load x 8 k).rem q else integer x 0 v.words q
+
 def operator (v : Input) : Operator 2 where
   name := ⟨"MatrixScale",by decide⟩
   image := matrixScaleArt
   apply x y :=
     let u := {v with scalar := x, x := y}
     ⟨u.call,u.value,0⟩
-  gates x y := reply v.s.width v.s.count fun i ↦
-    let a := if v.words = 0 then load x 8 (v.s.limb i) else integer x 0 v.words (v.s.q i)
-    ((load y v.s.width i).mul a).rem (v.s.q i)
+  gates x y :=
+    (ports 8 v.s.limbs (factorWire v x)).share (ports v.s.width v.s.count y) fun factors data ↦
+      reply v.s.width v.s.count fun i ↦
+        let q := v.s.q i
+        let a := (lane 8 factors (v.s.limb i)).clip (q.log2+1)
+        (((lane v.s.width data i).rem q).mul a).rem q
 
-theorem computes (v : Input) : (operator v).Computes := by
+theorem computes (v : Input) (h : Valid v) : (operator v).Computes := by
   intro C x y r
+  let u := {v with scalar := values x r, x := values y r}
+  apply Word.share_eq
+  intro D s a b ha hb
   apply Network.output_eq
-  intro i _
-  rw [read_rem,read_mul,read_load]
-  simp only [apply_ite (fun z : NatWire C ↦ z.read r),read_load,read_integer x 0 v.words
-    (v.s.q i) v.data.count]
+  intro i hi
+  have q := h.shape.q i
+  have eq : (factorWire v x (v.s.limb i)).read r = u.factor i % v.s.q i := by
+    simp only [factorWire,apply_ite (fun z : NatWire C ↦ z.read r),read_rem,read_load,
+      read_integer x 0 v.words (v.s.modulus (v.s.limb i)) v.data.count,Input.factor,
+      show u.words = v.words from rfl]
+    split
+    · rfl
+    · rw [Nat.mod_eq_of_lt (Multiword.below u.data 0 v.words q.1)]
+      rfl
+  have lt := Nat.mod_lt (u.factor i) q.1
+  rw [read_rem,read_mul,read_rem,read_lane,hb,ports_at _ _ _ hi,read_clip,read_lane,ha,
+    ports_at _ _ _ (h.shape.limb i),eq,Nat.mod_eq_of_lt (lt.trans_le q.2),
+    Nat.mod_eq_of_lt (lt.trans Nat.lt_log2_self),← Nat.mul_mod]
   rfl
 
 theorem kernel_correct (v : Input) (h : Valid v) (fit : v.call.Fits) :
     (operator v).kernel.Correct (operator v).circuit .interleaved := by
-  apply Operator.certify _ fit rfl (computes v)
+  apply Operator.certify _ fit rfl (computes v h)
   · intro x y
     simp only [Operator.sizes,Prod.mk.injEq]
     refine ⟨rfl,rfl,rfl,rfl,?_⟩

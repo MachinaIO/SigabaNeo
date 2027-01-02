@@ -56,6 +56,17 @@ theorem ports_eq (data : Bus C) (f : Words) (r : C.Input)
 def reply (w n : ℕ) (data : Bus C) (status : NatWire C := .lit 0) :
     Word C (32+8*(w*n)) := (status.low 32).cat (ports w n data)
 
+theorem ports_work (w n : ℕ) (data : Bus C) :
+    (ports w n data).net.schedule.count =
+      ∑ i ∈ Finset.range n, (data i).wire.net.schedule.count := by
+  simp only [ports,Word.cast_work,Word.collectBlocks_work,NatWire.low,Word.slice_work]
+
+theorem output_work (w n : ℕ) (data : Bus C) :
+    (reply w n data).net.schedule.count =
+      ∑ i ∈ Finset.range n, (data i).wire.net.schedule.count := by
+  simp only [reply,Word.cat_work,ports_work,NatWire.low,Word.slice_work,NatWire.lit,
+    NatWire.ofWord,Word.constant_work,Nat.zero_add]
+
 theorem reply_eq (data : Bus C) (status : NatWire C) (r : C.Input) (f : Words) (st : UInt32)
     (ok : status.read r = st.toNat) (eq : ∀ i < n, (data i).read r = f i) :
     (reply w n data status).bits r =

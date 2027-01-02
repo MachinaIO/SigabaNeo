@@ -33,6 +33,40 @@ Relocation preserves the result as buffers move between disjoint addresses.
 build NAND nets from arithmetic on words, the same public transform stages
 and [shared memory updates](Circuit/Pass.lean). The equation pages follow the
 same wiring. Each key draw scans its allotted words for the first success.
+[Key generation](Circuit/Uniform.lean) records the value and failure flag
+of each secret draw once for the entire CRT basis. With `S` secret
+coefficients and `T` trials there are `S T` candidate checks. Each tower
+has its own public draw and residue conversion. The [write circuit](Circuit/Edit.lean)
+binds each computed word before routing its bytes in the original write order.
+For regular arrays, `Ram.storeArray` binds one value per selected field.
+`Ram.storeWord` does the same for a single bound or status field. The
+regressions cover projection, correction, Gram updates and status reduction.
+
+The [ordinary transform](Circuit/Butterfly.lean) computes one pair of
+outputs per butterfly. The [compact transform](Circuit/Radix.lean) also
+binds both intermediate pairs of a radix-four group. Each direction uses
+one twiddle multiplication per butterfly. The inverse direction shares
+the twisted input between the sum and difference. Each Shoup product
+binds its operand before forming the product and quotient estimate.
+For primes below `2^31`, a 32-bit operand needs only the compact
+multiplication, including in the ordinary kernel. A wider operand can
+select either reduction at run time. Both reductions reuse the same
+product, even for noncanonical words supplied by the caller.
+Both transforms use `N log₂ N / 2` butterflies for a row of length `N`,
+in addition to the initial or final scaling.
+
+The [matrix circuit](Circuit/RawDot.lean) keeps the PTX batch boundaries
+and 128-bit wraparound, even on noncanonical inputs. For a batch capacity
+of `b` and inner dimension `m`, the four thread rows perform
+`4 ⌊m / (4 b)⌋ + min(4, m mod (4 b))` reductions in total. The separate
+unbatched path reduces each product. Neither empty rows nor an already
+reduced final batch need a further division.
+
+The [proposal norm](Circuit/Norm.lean) reconstructs each component of
+each coefficient once. A bias of `2^63` lets the vector, squares and cross
+products reuse the same 64-bit fields. [Tickets](Circuit/Offers.lean)
+share the first-set-bit search across all consumers and the offset
+between sign branches. A power-of-two step uses a shift.
 [The ordered draw proof](Circuit/Serial.lean) allows a single scan of the
 candidate positions per gadget digit, including draws that need extra tie
 words. White-noise ballots operate in fixed-size batches. The

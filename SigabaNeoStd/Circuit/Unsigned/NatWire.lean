@@ -184,6 +184,41 @@ def rem (a : NatWire C) (d : ℕ) : NatWire C :=
       Nat.mod_eq_of_lt ((Nat.mod_lt _ hd).trans Nat.lt_log2_self)]
     rfl
 
+/-- Multiplication by a public power of two is only a change of pins. -/
+def mulConst (k : ℕ) (a : NatWire C) :=
+  if k = 0 then lit 0 else if k = 2^k.log2 then a.shl k.log2 else (lit k).mul a
+
+@[simp] theorem read_mulConst (k : ℕ) (a : NatWire C) (r : C.Input) :
+    (mulConst k a).read r = k * a.read r := by
+  rw [mulConst]
+  split
+  · simp [*]
+  split
+  · rename_i h
+    rw [read_shl,← h,Nat.mul_comm]
+  · rw [read_mul,read_lit]
+
+/-- Read both results of a single division. Public power-of-two divisors
+split the input wires directly. -/
+def divRem (d : ℕ) (z : Word C n) : Word C (n+n) :=
+  if d = 0 ∨ d = 2^d.log2 then
+    z.share (.constant 0 0) fun x _ ↦
+      let a := ofWord x
+      ((a.div d).low n).cat ((a.rem d).low n)
+  else PublicDivision.divide d z n
+
+theorem divRem_eq (d : ℕ) (z : Word C n) (r : C.Input) :
+    (divRem d z).bits r =
+      PublicDivision.pairBits n ((z.bits r).toNat/d) ((z.bits r).toNat%d) := by
+  rw [divRem]
+  split
+  · apply Word.share_eq
+    intro D s a _ ha _
+    rw [Word.bits_cat,bits_low,bits_low,read_div,read_rem,read_ofWord,ha]; rfl
+  · have hd : 0 < d := by omega
+    exact PublicDivision.divide_eq z hd rfl
+      ((z.bits r).isLt.trans_le (Nat.le_mul_of_pos_left _ hd))
+
 /-- Share both inputs in the schedule and in the printed formula. The body can
 choose its own result width, so there is no implicit narrowing at a loop boundary. -/
 def share (a b : NatWire C)

@@ -45,17 +45,21 @@ theorem loop_lt {u v : ℕ → ℕ} (hp : 0 < p) (lim : p < 2^64)
         · exact ih _ _ _ _ hs (Nat.mod_lt _ (by decide))
     · exact ⟨hs,hw⟩
 
+theorem slice_lt {m : ℕ} {x y : Fin m → ℕ} (hp : 0 < p) (lim : p < 2^64)
+    (hx : ∀ i, x i < 2^64) (hy : ∀ i, y i < 2^64) (i : ℕ) :
+    slice p x y i < p := by
+  have h := loop_lt hp lim (gather_lt (by decide) hx) (gather_lt (by decide) hy)
+    m (batch p) m i 0 0 0 hp (by decide)
+  unfold slice flush
+  split
+  · rw [wideMod_eq hp h.2,Nat.mod_eq_of_lt ((Nat.mod_lt _ hp).trans lim)]
+    exact Nat.mod_lt _ hp
+  · exact h.1
+
 theorem product {m : ℕ} {x y : Fin m → ℕ} (hp : 0 < p) (lim : p < 2^64)
     (hx : ∀ i, x i < 2^64) (hy : ∀ i, y i < 2^64) :
     Dot.product p x y < p := by
-  have part (i : ℕ) : slice p x y i < p := by
-    have h := loop_lt hp lim (gather_lt (by decide) hx) (gather_lt (by decide) hy)
-      m (batch p) m i 0 0 0 hp (by decide)
-    unfold slice flush
-    split
-    · rw [wideMod_eq hp h.2,Nat.mod_eq_of_lt ((Nat.mod_lt _ hp).trans lim)]
-      exact Nat.mod_lt _ hp
-    · exact h.1
+  have part := slice_lt hp lim hx hy
   exact add hp lim (add hp lim (add hp lim (part 0) (part 1)) (part 2)) (part 3)
 
 end ProductBound

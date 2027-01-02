@@ -36,7 +36,8 @@ class StandardLibrary(unittest.TestCase):
     def test_gpu_circuits_do_not_enumerate_inputs(self):
         """Catch full-domain builders early, even in code used only for proofs."""
         std = ROOT / "SigabaNeoStd"
-        paths = [std / "GPU/Family.lean"]
+        paths = [std / "GPU/Family.lean", std / "Circuit/IntegerWire.lean",
+                 std / "Circuit/FixedCount.lean", ROOT / "AdvancedCryptography/PE/ExpLUT/GPU.lean"]
         for directory in ("Circuit/Unsigned", "Circuit/Staged", "GPU/Staged",
                           "Lattices/GPU/Runtime", "Lattices/GPU/Trapdoor/Circuit"):
             paths.extend((std / directory).rglob("*.lean"))

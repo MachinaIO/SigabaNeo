@@ -16,9 +16,10 @@ variable (s : Shape) (u : Buffers) {C : Context}
 def project (t : Modulus) : Kernel u (Sample.project s u t) where
   gates _ x :=
     let y := wires u x
-    freeze u (y.paint 3 s.drawBytes 8 (fun i ↦ decide (i < s.coords))
-      (fun i ↦ residue t.p (y.array 3 0 8 i)))
+    y.storeArray u 3 s.drawBytes 8 (fun i ↦ decide (i < s.coords))
+      (fun i ↦ residue t.p (y.array 3 0 8 i))
   correct _ x r := by
+    rw [Ram.storeArray_eq _ _ _ _ 8 _ _ (by decide)]
     apply save_eq
     rw [Ram.paint_eq (Ram.memory _ _)]
     simp only [residue_eq,Ram.read_array,read_wires]
@@ -55,8 +56,9 @@ def edits (y : Ram C) (i : ℕ) : List (Write C) :=
   else [a 0 false,a 0 true,a 1 false,a 1 true]
 
 def lift : Kernel u (Sample.lift s u) where
-  gates _ x := freeze u (Write.scatter (wires u x) s.coords (edits s (wires u x)))
+  gates _ x := Write.store u (wires u x) s.coords (edits s (wires u x))
   correct _ x r := by
+    rw [Write.store_eq (read_wires u x r)]
     apply save_eq
     apply Write.scatter_eq (by rw [read_wires,observe_memory])
     intro j _
@@ -83,14 +85,14 @@ def finish : Kernel u (Sample.finish s u) where
   gates _ x :=
     let y := wires u x
     Word.choose ((y.word 6 s.outStatus 4).eq (lit 0))
-      (freeze u (y.paint 6 0 8 (fun i ↦ decide (i < s.m*s.n)) (corrected s y)))
+      (y.storeArray u 6 0 8 (fun i ↦ decide (i < s.m*s.n)) (corrected s y))
       (freeze u (y.paint 6 0 8 (fun i ↦ decide (i < s.coords)) (fun _ ↦ lit 0)))
   correct _ x r := by
     simp only [Word.bits_choose,test_eq,Ram.read_word,read_wires,read_lit,
       decide_eq_true_eq,Sample.finish]
     split
     · rename_i h
-      rw [h]
+      rw [h,Ram.storeArray_eq _ _ _ _ 8 _ _ (by decide)]
       apply save_eq
       rw [Ram.paint_eq (Ram.memory _ _)]
       simp only [corrected_eq,read_wires,Finish.length,ite_true]

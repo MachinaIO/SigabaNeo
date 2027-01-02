@@ -11,11 +11,12 @@ open Store Compiled Compiled.Sum PtxSym
 variable {C : Context} {r : C.Input} (p : Decide.Plan) (u : Buffers)
 
 def flag (a : Ram C) (status : NatWire C) :=
-  freeze u (a.put 3 p.s.drawStatus 4 status)
+  Ram.storeWord u (freeze u a) 3 p.s.drawStatus 4 status
 
 theorem flag_eq (a : Ram C) (st : NatWire C) (r : C.Input) :
-    view u ((flag p u a st).bits r) = u.save (p.flag (a.read r).memory (st.read r)) :=
-  save_eq _ _ _ (Ram.put_eq (Ram.memory _ _) _ _ _ _)
+    view u ((flag p u a st).bits r) = u.save (p.flag (a.read r).memory (st.read r)) := by
+  rw [flag,Ram.storeWord_eq rfl]
+  exact save_eq _ _ _ (Ram.put_eq (Ram.memory _ _) _ _ _ _)
 
 def remember (a : Ram C) :=
   if p.mode = .first then a.paint 3 p.baseCoin 8 (fun j ↦ decide (j < 3)) (comparison p a)
@@ -37,6 +38,7 @@ def save (a : Ram C) (x y : NatWire C) :=
 theorem save_eq' (a : Ram C) (x y : NatWire C) (r : C.Input) :
     view u ((save p u a x y).bits r) =
       u.save (p.save (Sample.inputs p (a.read r)) (x.read r) (y.read r) (a.read r).memory) := by
+  rw [save,flag,Ram.storeWord_eq rfl]
   apply save_eq
   rw [Ram.put_eq (Ram.paint_eq (Ram.paint_eq (remember_eq p a r) _ _ _ _ _) _ _ _ _ _)]
   simp only [word_eq,read_lit,Decide.Plan.save,Decide.Plan.flag]

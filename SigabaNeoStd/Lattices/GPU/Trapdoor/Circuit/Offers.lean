@@ -55,7 +55,7 @@ private theorem miss (hw : (w.bits r).toNat = x)
 def offsetBits (h : ℕ) (b : NatWire C) (w e : U64 C) : NatWire C :=
   let a := if 2^21 < h then e else w.slice 17 64
   let z := ofWord (a.bitAnd (.constant 64 (mask h)))
-  (z.add ((lit h).mul b)).clip 64
+  (z.add (mulConst h b)).clip 64
 
 theorem offsetBits_eq (h : ℕ) (b : NatWire C) (w e : U64 C) (r : C.Input) :
     (offsetBits h b w e).read r =
@@ -64,49 +64,63 @@ theorem offsetBits_eq (h : ℕ) (b : NatWire C) (w e : U64 C) (r : C.Input) :
   have sh : (w.bits r).toNat / 2^17 < 2^64 :=
     (Nat.div_le_self ..).trans_lt (w.bits r).isLt
   simp only [offsetBits,read_clip,read_add,read_ofWord,Gates.and_nat,Word.bits_constant,
-    BitVec.toNat_ofNat,Nat.mod_eq_of_lt me,read_mul,read_lit,amount]
+    BitVec.toNat_ofNat,Nat.mod_eq_of_lt me,read_mulConst,amount]
   split <;> simp only [Gates.slice_nat,Nat.mod_eq_of_lt sh]
 
 def displace (w : U64 C) (a : NatWire C) : NatWire C :=
-  (mux (testAt w 16) (a.add (lit 1)) ((lit (2^64)).sub a)).clip 64
+  a.share (bit (testAt w 16)) fun x b ↦
+    (mux (b.eq (lit 1)) (x.add (lit 1)) ((lit (2^64)).sub x)).clip 64
 
 theorem displace_eq (w : U64 C) (a : NatWire C) (r : C.Input) :
     (displace w a).read r = delta (w.bits r).toNat (a.read r) := by
-  rw [displace,read_clip,read_mux,testAt_eq,read_add,read_sub,read_lit,read_lit,delta]
+  apply read_share
+  intro D s x b hx hb
+  simp only [read_clip,read_mux,NatWire.test_eq,hb,read_bit,testAt_eq,read_add,
+    read_sub,hx,read_lit,decide_eq_true_eq,Bool.toNat_eq_one,delta]
   split <;> rfl
 
 abbrev Ticket (C : Context) := Word C 95
-def pack (b : NatWire C) (v : U64 C) (p : Word C 26) : Ticket C :=
-  (b.low 5).cat (v.cat p)
-
 def code (o : Offer) := BitVec.ofNat 5 o.b ++
   (BitVec.ofNat 64 o.value ++ BitVec.ofNat 26 o.top.val)
 
+/-- The bucket feeds the offset, validity test and ticket field. The sign
+selection in `displace` also shares the entire offset calculation. -/
 def issue (c : NatWire C) (h : ℕ) (w e : U64 C) : Ticket C :=
-  let b := first w 0 16
-  let a := offsetBits h b w e
-  let v := ((displace w a).add c).low 64
-  Word.choose (b.lt (lit 16)) (pack b v (w.slice 38 26))
-    (pack b (.constant 64 0) (.constant 26 0))
+  c.wire.shareThree (first w 0 16).wire (w.cat e) fun y j z ↦
+    let b := ofWord j
+    let a := Word.upper 64 64 z
+    let d := offsetBits h b a (Word.lower 64 64 z)
+    let v := ((displace a d).add (ofWord y)).low 64
+    (b.low 5).cat (Word.choose (b.lt (lit 16)) (v.cat (a.slice 38 26)) ((Word.constant 64 0).cat (.constant 26 0)))
 
 theorem issue_eq (c : NatWire C) (h : ℕ) (w e : U64 C) (r : C.Input) :
     (issue c h w e).bits r = code (sample (c.read r) h (w.bits r).toNat (e.bits r).toNat) := by
-  rw [issue,Word.bits_choose,test_lt,read_lit,sample]
+  apply Word.shareThree_eq
+  intro D s y j z hy hj hz
+  rw [Word.bits_cat] at hz
+  obtain ⟨hw,he⟩ := Word.split_bits hz
+  have bucketPin : (ofWord j).read s = (first w 0 16).read r := congrArg BitVec.toNat hj
+  have centerPin : (ofWord y).read s = c.read r := congrArg BitVec.toNat hy
+  rw [Word.bits_cat,bits_low,Word.bits_choose,test_lt,bucketPin,read_lit,sample]
   cases hb : bucket (Candidate.bitsOf (w.bits r).toNat) with
   | none =>
-    rw [miss (w:=w) (r:=r) (i:=0) (n:=16) rfl hb (by decide),ite_eq_right (by decide),pack,Word.bits_cat,Word.bits_cat,
-      bits_low,miss (w:=w) (r:=r) (i:=0) (n:=16) rfl hb (by decide),Word.bits_constant,Word.bits_constant]
+    rw [miss (w:=w) (r:=r) (i:=0) (n:=16) rfl hb (by decide),
+      ite_eq_right (by decide),Word.bits_cat,Word.bits_constant,Word.bits_constant]
     rfl
   | some b =>
-    have he := hit (w:=w) (r:=r) (i:=0) (n:=16) rfl hb (Nat.zero_le _) b.isLt
-    rw [he,ite_eq_left (decide_eq_true b.isLt),pack,Word.bits_cat,Word.bits_cat,bits_low,bits_low,
-      read_add,displace_eq,offsetBits_eq,he]
-    simp only [code,prefixOf]
-    congr 2
-    · apply BitVec.eq_of_toNat_eq
+    have hit' := hit (w:=w) (r:=r) (i:=0) (n:=16) rfl hb (Nat.zero_le _) b.isLt
+    rw [hit',ite_eq_left (decide_eq_true b.isLt),Word.bits_cat,bits_low,read_add,
+      displace_eq,offsetBits_eq,bucketPin,hit',centerPin,hw,he]
+    have low (n : ℕ) : BitVec.ofNat 64 n = BitVec.ofNat 64 (n%2^64) := by
+      apply BitVec.eq_of_toNat_eq
       simp
-    · apply BitVec.eq_of_toNat_eq
-      rw [Gates.slice_nat,BitVec.toNat_ofNat,Nat.mod_mod]
+    have top : ((Word.upper 64 64 z).slice 38 26).bits s =
+        BitVec.ofNat 26 (prefixOf (w.bits r).toNat).val := by
+      apply BitVec.eq_of_toNat_eq
+      rw [Gates.slice_nat,hw,BitVec.toNat_ofNat,prefixOf]
+      simp
+    rw [top,low]
+    rfl
 
 def group (z : Ticket C) := (Word.upper 5 90 z).slice 0 64
 def value (z : Ticket C) := Word.upper 64 26 (Word.lower 5 90 z)

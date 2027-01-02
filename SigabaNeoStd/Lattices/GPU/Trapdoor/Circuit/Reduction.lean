@@ -28,13 +28,22 @@ def hi (z : IntWire C) := (z.div (2^64)).unsigned 64
   rw [hi,IntWire.read_unsigned,IntWire.read_div,Int.natCast_pow,Int.cast_ofNat_Int]; rfl
 
 /-- The shuffle moves exactly two 64-bit halves. A signed 128-bit slice
-handles overflow on arbitrary malformed input as well. -/
-def transfer (z : IntWire C) := IntWire.signed 128 (z.unsigned 128)
+handles overflow on arbitrary malformed input as well. Narrow lanes,
+including public padding, already fit and need only wires. -/
+def transfer (z : IntWire C) :=
+  if z.data.width ≤ 127 ∧ z.bias ≤ 2^127 then z
+  else IntWire.signed 128 (z.unsigned 128)
 
 @[simp] theorem transfer_eq (z : IntWire C) (r : C.Input) :
     (transfer z).read r = Reduction.transfer (z.read r) := by
-  rw [transfer,IntWire.read_signed,IntWire.read_unsigned,Reduction.transfer,Int.bmod_def]
-  split_ifs <;> omega
+  rw [transfer,Reduction.transfer]
+  split
+  · rename_i h
+    have := (z.data.bound r).trans_le (Nat.pow_le_pow_right (by decide) h.1)
+    rw [IntWire.read,Int.bmod_def]
+    split <;> omega
+  · rw [IntWire.read_signed,IntWire.read_unsigned,Int.bmod_def]
+    split_ifs <;> omega
 
 def warp : ℕ → Lanes C → Lanes C
   | 0, x => x

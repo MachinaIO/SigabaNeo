@@ -71,13 +71,15 @@ def scale (a : IntWire C) (n : ℕ) : IntWire C :=
     push_cast
     ring
 
+/-- Use wiring for zero and power-of-two biases. In particular, a signed
+word stored with a bias of half its range needs only one data product. -/
 def mul (a b : IntWire C) : IntWire C :=
   let u := 2^a.data.width
   let v := 2^b.data.width
   ⟨a.data.share b.data fun x y ↦
       let lo := (x.mul y).add (.lit (a.bias*b.bias))
-      let lx := ((NatWire.lit u).sub x).mul (.lit b.bias)
-      let ly := ((NatWire.lit v).sub y).mul (.lit a.bias)
+      let lx := NatWire.mulConst b.bias ((NatWire.lit u).sub x)
+      let ly := NatWire.mulConst a.bias ((NatWire.lit v).sub y)
       lo.add (lx.add ly),
     u*b.bias+v*a.bias⟩
 
@@ -86,10 +88,11 @@ def mul (a b : IntWire C) : IntWire C :=
   let u := 2^a.data.width
   let v := 2^b.data.width
   have e : (a.mul b).data.read r = (a.data.read r*b.data.read r+a.bias*b.bias) +
-      ((u-a.data.read r)*b.bias+(v-b.data.read r)*a.bias) := by
+      (b.bias*(u-a.data.read r)+a.bias*(v-b.data.read r)) := by
     apply NatWire.read_share
     intro D s x y hx hy
-    simp only [NatWire.read_add,NatWire.read_mul,NatWire.read_lit,NatWire.read_sub,hx,hy,u,v]
+    simp only [NatWire.read_add,NatWire.read_mul,NatWire.read_mulConst,NatWire.read_lit,
+      NatWire.read_sub,hx,hy,u,v]
   unfold read
   rw [e]
   change _ - ((u*b.bias+v*a.bias:ℕ):ℤ) = _

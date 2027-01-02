@@ -68,20 +68,27 @@ theorem offer_eq (h : a.Valid) (hx : x.bits r = argument a) (hj : after a j ≤ 
     rfl
 
 def distance (p : Plan) (i : ℕ) (x : Source p C) (v : Ticket C) :=
-  let u := ((((ofWord (value v)).add (lit (2^64))).sub (floor p x)).clip 64)
-  let d := lit (config p i).divisor
-  let l := ((d.mul u).add (lit (2^192))).sub (rest p x)
-  let m := (d.mul (((lit (2^64)).sub u).clip 64)).add (rest p x)
-  (mux ((IntWire.const 0).lt (IntWire.signed 64 u)) l m).low 192
+  let delta := (((ofWord (value v)).add (lit (2^64))).sub (floor p x)).low 64
+  delta.share (rest p x).wire fun z b ↦
+    let u := ofWord z
+    let d := (config p i).divisor
+    let l := ((mulConst d u).add (lit (2^192))).sub (ofWord b)
+    let m := (mulConst d (((lit (2^64)).sub u).clip 64)).add (ofWord b)
+    (mux ((IntWire.const 0).lt (IntWire.signed 64 u)) l m).low 192
 
 theorem distance_eq {v : Ticket C} (h : a.Valid) (hx : x.bits r = argument a)
     (hv : v.bits r = code (a.offer j 0)) :
     ((distance p a.state.i x v).bits r).toNat = a.distance j 0 := by
   obtain ⟨_,e,_⟩ := fields hv (a.bucket_le ..) (a.value_lt ..)
   obtain ⟨b,c⟩ := params_eq h hx
-  simp only [distance,bits_low,BitVec.toNat_ofNat,read_mux,IntWire.test_lt,
-    IntWire.read_const,Scratch.signed_eq,read_clip,read_sub,read_add,read_lit,read_mul,
-    b,c,read_ofWord,e,decide_eq_true_eq]
+  unfold distance
+  apply Gates.share_nat
+  intro D s z t hz ht
+  rw [bits_low,BitVec.toNat_ofNat,read_sub,read_add,read_lit,b,read_ofWord,e] at hz
+  have ht' : (t.bits s).toNat = a.rem := ht.trans c
+  simp only [bits_low,BitVec.toNat_ofNat,read_mux,IntWire.test_lt,IntWire.read_const,
+    Scratch.signed_eq,read_clip,read_sub,read_add,read_lit,read_mulConst,read_ofWord,
+    hz,ht',decide_eq_true_eq]
   rw [Draw.distance]
   change (if 0 < Lachesis.toInt 64 (a.delta j 0) then _ else _)%2^192 = _
   split <;> rfl

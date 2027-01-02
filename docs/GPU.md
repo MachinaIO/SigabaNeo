@@ -51,7 +51,25 @@ pattern. Never serialize or simplify a kernel to make a proof easier.
    Reusing a Lean expression in both branches can copy its entire network.
    [`Word.share`](../SigabaNeoStd/Circuit/Unsigned/Share.lean) binds a result
    to pins. [`Word.iterate`](../SigabaNeoStd/Circuit/Unsigned/Iterate.lean)
-   connects one transition per round and charges every copy.
+   connects one transition per round and charges every copy. Trace the
+   callers too. Building the first `d` stages again for each output `d`
+   makes a linear loop quadratic. A scalar reduction used in two sign
+   branches or at several coefficients must feed them through pins.
+   Trace both inputs of a matrix product and both outputs of each butterfly.
+   Check each implementation separately. For example, the generic transform
+   and the [MP12 transform](../SigabaNeoStd/Lattices/GPU/Trapdoor/Circuit/Transform.lean)
+   put the twist on opposite sides of the butterfly. Test both directions
+   and the intermediate pairs of a fused radix-four pass. Vary storage
+   width, prime size and degree independently through the kernel selector.
+   A public width bound can eliminate a branch even when a private operand
+   would otherwise require a test. For batched reductions, count empty
+   slices and test the sizes immediately before, at and after each batch
+   boundary. In a sampler,
+   trace each reconstructed coefficient into the returned vector and its
+   norm, and each ticket into both the acceptance test and the result.
+   Projecting bytes from a computed expression can repeat the computation for
+   every byte. Bind the word first, then project the pins.
+   Vary input lengths and destination counts independently in the cost tests.
 4. Run the [growth checks](../tests/GPUCircuitCosts.lean) with
    `lake env lean -s 131072 --run tests/GPUCircuitCosts.lean` after a build.
    The checks exercise several sizes. They supplement the parametric bounds
@@ -252,9 +270,51 @@ decoded image. The same wires generate the circuit and its equation page.
   For an `n`-bit dividend and a positive public divisor of `w` bits,
   `divide_work` charges at most `max 0 (n-w+1)` rows of `13*w+14` NANDs
   each, plus the dividend once. Shifts implement power-of-two reduction.
+  The [equation](../SigabaNeoStd/Circuit/Unsigned/Term.lean) for a slice
+  binds a half-length operation once and calls it twice. Its expression
+  size grows logarithmically with the input width. This affects generation
+  of the mathematical page, with no change to the charged wires.
+* [Scale](../SigabaNeoStd/Lattices/GPU/Runtime/Pointwise.lean) and
+  [Lift](../SigabaNeoStd/Lattices/GPU/Runtime/LayoutCircuits.lean) reduce a
+  multiword scalar once per scalar index and limb, before selecting the sign.
+  Each step reads one 64-bit word and carries a residue to the next step.
+  For `S` scalars of `W` words and `L` limbs the circuit uses `S L W` steps.
+  `Lift.gates_work` proves that broadcasting those residues costs no NANDs,
+  including in evaluation form. Scale also multiplies once per coefficient.
+* [Dense products](../SigabaNeoStd/Lattices/GPU/Runtime/MatrixCircuits.lean)
+  with inner dimension `K`, `C` output columns, `L` limbs and degree `N`
+  have `K C L N` right operand slots. The signed reduction of a compact
+  word happens once per slot, independent of the output row count and
+  the convolution offset. Both sides of the multiplier use the bit width
+  of the largest residue. Inputs already fitting that width can use the
+  product's final reduction. The direct convolution has `N²` terms per
+  polynomial product, evaluation form has `N`.
 * A [transform](../SigabaNeoStd/Lattices/GPU/Runtime/TransformCircuit.lean)
-  of degree `N` uses a shared array at each of `log₂ N` levels. Its
-  butterfly outputs take `O(N log N)` word operations per polynomial and limb.
+  of degree `N` uses shared arrays at each of `log₂ N` levels. A forward
+  butterfly feeds a single twisted value to both outputs. An inverse
+  butterfly multiplies only its difference by the twist. Both directions
+  use `O(N log N)` word operations per polynomial and limb.
+* [Multiplication by a monomial](../SigabaNeoStd/Lattices/GPU/Runtime/MonomialCircuit.lean)
+  in coefficient form shifts a window of signed fields by a variable
+  offset. Each layer drops unreachable fields. The exact cost in
+  [`window_work`](../SigabaNeoStd/Circuit/Unsigned/Barrel.lean) gives
+  `O(N log N)` word selectors per polynomial and limb. In evaluation
+  form each limb's `N` powers feed all polynomials.
+  [Automorphisms](../SigabaNeoStd/Lattices/GPU/Runtime/AutomorphismCircuit.lean)
+  compute `N` address and sign records once for all polynomials and limbs.
+  Each output then selects from `N` coefficients in its own limb. These
+  selectors cost `O(N²)` word multiplexers per polynomial and limb.
+* [Gadget decomposition](../SigabaNeoStd/Lattices/GPU/Runtime/DigitCircuit.lean)
+  advances one quotient per digit of each retained coefficient. Each step
+  produces a signed digit and the next quotient from one division. The
+  `rounds_work` theorem charges one transition per digit. With `S` retained
+  coefficients and `D` digits, the circuit uses `S D` transitions. Broadcast
+  to `L` target limbs adds `S D L` conversions. Unsigned byte splitting of
+  a full 64-bit word into a compact result uses only wires.
+* [Basis conversion](../SigabaNeoStd/Lattices/GPU/Runtime/BasisCircuit.lean)
+  shares one mixed-radix representative per source group and coefficient
+  across the target limbs. Weighted conversion shares the normalized input
+  words and computes the target-specific weighted sums separately.
 * Uniform sampling selects the first successful word before reduction.
   The centered binomial sampler adds bit counts in a balanced tree.
   In the [Gaussian sampler](../SigabaNeoStd/Lattices/GPU/Runtime/GaussianCircuit.lean)

@@ -26,7 +26,8 @@ theorem magnitude_eq {v : U64 C} {d : ℕ} (hv : (v.bits r).toNat = d) :
   exact Nat.mod_eq_of_lt h
 
 def screen (p : Plan) (v : Ticket C) :=
-  fast ((Gates.Shape.white p.exponent).operands (magnitude (value v))) (group v) (top v)
+  v.share (magnitude (value v)) fun t m ↦
+    fast ((Gates.Shape.white p.exponent).operands m) (group t) (top t)
 
 theorem fits (h : p.s.Valid) (a : Round p) (i : ℕ) :
     Double.PTX.Fits ((Gates.Shape.white p.exponent).argument (a.distance i)) :=
@@ -37,9 +38,12 @@ theorem bound (a : Round p) (i : ℕ) : (a.offer i).b ≤ 16 :=
 
 theorem screen_eq {v : Ticket C} (h : p.s.Valid) (hv : v.bits r = code (a.offer i)) :
     (screen p v).bits r = Gates.Binary.code (a.quick i) := by
-  obtain ⟨hb,hv',ht⟩ := fields hv (bound a i) (a.value_lt i)
+  apply Word.share_eq
+  intro D s t m ht' hm
+  obtain ⟨hb,_,ht⟩ := fields (ht'.trans hv) (bound a i) (a.value_lt i)
+  have mag := magnitude_eq (fields hv (bound a i) (a.value_lt i)).2.1
   have hk : p.exponent < 64 := (p.width h).trans_lt (by decide)
-  exact fast_eq (Gates.Shape.operands_eq (magnitude_eq hv') (fits h a i))
+  exact fast_eq (Gates.Shape.operands_eq ((congrArg BitVec.toNat hm).trans mag) (fits h a i))
     (Double.PTX.white_eq hk (a.distance_lt i)) (Screen.whiteEnds hk (a.distance_lt i))
     hb (bound a i) ht
 

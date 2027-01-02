@@ -28,7 +28,7 @@ variable (u : Buffers) (b : Bank) (v : s.Valid)
 def prepare (n : ℕ) (v : s.Valid) : Pass u n (fun z B ↦
     let A := Key.root s u s.upper 1 B
     let D := s.basis.zipIdx.foldl
-      (fun x e ↦ Key.prepareOne s u (original n s b z) e.1 e.2 x) A
+      (fun x e ↦ Key.prepareOne s u (KeyDraw.original s b z) e.1 e.2 x) A
     let F := (Key.forward s).apply u D
     let G := (Key.gramProduct s).apply u F
     let H := Key.identity s u G
