@@ -1,119 +1,98 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionConvertWords
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionClampLayout
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionCoin
 
-/-!
-# Instructions 864 to 872 of decision_first_kernel
+/-! # Loads of the comparison tape and the two directed binary64 conversions -/
 
-Registers 735, 736 and 737 hold words 6 and 7 of the lower bound `x - 256`, the last one
-shifted up by 32 bits. Registers 718 and 722 hold accumulator 6 and word 7 of the upper
-bound `x + y + 256`. The kernel converts the prefix of the lower bound rounding down and
-the incremented prefix of the upper bound rounding up, and scales both by `2^-32`.
-Registers 758 and 764 receive the two endpoints of `Double.PTX.endpoints`.
--/
+namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Decide
 
-namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.DecisionFirst
-open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
-open Lachesis Lachesis.Front Lachesis.Exec Lachesis.Float
+open PtxSym PtxSym.Block PtxSym.Block.Scalar PtxSym.Block.Scalar.IntOp
+open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 4200000
-set_option exponentiation.threshold 2048
 
-variable {radix width : ℕ}
-variable {T : Type} {P : Machine T} {t : T} {R : WriteSet} {M N : Mem}
-    {s : Thread} {x y : ℕ} {acc : ℕ} {v : UInt64}
+set_option maxRecDepth 65536
+set_option maxHeartbeats 15500000
 
-/-- The registers that instructions 864 to 872 keep: the parameter pointer in register 755
-above the registers of the addition. -/
-def convertKept (x y : ℕ) (acc : ℕ) (v : UInt64) : SymRegs :=
-  (755,v)::added x y acc 1572864 1572896
 
-/-- Registers on arrival at instruction 864. -/
-def convertIn (x y : ℕ) (acc : ℕ) (v : UInt64) : SymRegs :=
-  (735,u (Fixed.word (x-256) 6))::(736,u (Fixed.word (x-256) 7))::
-    (737,u (Fixed.word (x-256) 7 * 2^32))::convertKept x y acc v
+namespace Plan
 
-/-- The lower endpoint, in register 758 on arrival at instruction 873. -/
-def convertLow (x y : ℕ) : ℕ := (Double.PTX.endpoints ⟨x-256,x+y+256⟩).1
+variable {p : Plan} {d : Data} {heap : List Alloc} {t : Id} {M N : Mem}
+  {R W : WriteSet} {i j k x : ℕ} {l : Loc}
 
-/-- The upper endpoint, in register 764 on arrival at instruction 873. -/
-def convertHigh (x y : ℕ) : ℕ := (Double.PTX.endpoints ⟨x-256,x+y+256⟩).2
 
-/-- Registers on arrival at instruction 873. -/
-def convertOut (x y : ℕ) (acc : ℕ) (v : UInt64) : SymRegs :=
-  (758,u (convertLow x y))::(764,u (convertHigh x y))::convertKept x y acc v
+open SigabaNeo.Lattices.GPU.Trapdoor.Double SigabaNeo.Lattices.GPU.Trapdoor.Double.PTX
 
-theorem convertLow_lt (hx : x < 2^230) : convertLow x y < 2^64 :=
-  (convertDown (n := (x-256) / 2^192)
-    ((Nat.div_lt_iff_lt_mul (by positivity)).mpr (by omega))).2.2.2
+def keepDigits (p : Plan) (x y : ℕ) :=
+  p.mode.atSite []
+    (p.lowDigits x ++ p.highDigits x y ++ [(1307,Fixed.word (p.hiBound x y) 7)]) ++
+      p.contractWords y ++ p.later
 
-theorem convertHigh_lt (hx : x < 2^230) (hy : y < 2^230) : convertHigh x y < 2^64 :=
-  (convertUp (n := (x+y+256) / 2^192 + 1) (convertPrefix_lt (by omega))).2.2.2
+def filterInput (p : Plan) (d : Data) (x y : ℕ) := point (p.mode.atSite 1112 1683)
+  ([(p.mode.atSite 923 1355,screenLo (p.lower x)),
+    (p.mode.atSite 929 1361,screenHi (p.hiBound x y)),
+    (p.mode.atSite 932 1363,d.prefix.val)] ++ p.keepDigits x y)
 
-/-- Every register written by instructions 864 to 872, newest first. -/
-def convertAll (x y : ℕ) (acc : ℕ) (v : UInt64) : SymRegs :=
-  (764,u (convertHigh x y))::
-  (763,u (Double.PTX.fromWord .rp ((x+y+256) / 2^192 + 1)))::
-  (762,u ((x+y+256) / 2^192 + 1))::(761,u ((x+y+256) / 2^192))::
-  (760,u (Fixed.word (x+y+256) 6))::(759,u (Fixed.word (x+y+256) 7))::
-  (758,u (convertLow x y))::
-  (757,u (Double.PTX.fromWord .rm ((x-256) / 2^192)))::
-  (756,u ((x-256) / 2^192))::convertIn x y acc v
+def filterOutput (p : Plan) (x y : ℕ) (o : Option Bool) :=
+  point (p.mode.atSite 1200 1771) ((p.mode.atSite 934 1365,Screen.code o)::p.keepDigits x y)
 
-theorem convertLive : Live (convertAll x y acc v) (convertOut x y acc v) :=
-  (by live)
+theorem conversionLow {a x : ℕ} (e : a = leading x) :
+    (PTX.alu .mul .rn).apply [fromWord .rm a,4463067230724161536] = screenLo x := by
+  rw [e];rfl
 
-/-- A lane runs instructions 864 to 872 without a store and reaches 873 with the two
-endpoints of the bounds `x - 256` and `x + y + 256` in registers 758 and 764. -/
-theorem convertRun (hc : (P.env t).code = (kernel radix width).body)
-    (hw : (P.env t).window = 0) (hx : x < 2^230) (hy : y < 2^230)
-    (hs : Abs s 864 (convertIn x y acc v)) :
-    ∃ z, Lane P t R M N s z blank ∧ Abs z 873 (convertOut x y acc v) := by
-  have lo : x - 256 < 2^256 := by omega
-  have hi : x + y + 256 < 2^256 := by omega
-  have lp : (x-256) / 2^192 < 2^64 := (Nat.div_lt_iff_lt_mul (by positivity)).mpr lo
-  have hp : (x+y+256) / 2^192 + 1 < 2^64 := convertPrefix_lt (by omega)
-  obtain ⟨d₁,d₂,d₃,d₄⟩ := convertDown lp
-  obtain ⟨u₁,u₂,u₃,u₄⟩ := convertUp hp
-  have r : Reach P t R M N s 864 _ := ⟨s,Lane.nil s,hs⟩
-  replace r := r.next fun _ h => op h hc hw rfl rfl rfl rfl (u ((x-256) / 2^192))
-    (convertJoin lo)
-  replace r := r.next fun _ h => op (o := convertOp .rm) h hc hw rfl rfl rfl
-    (by rw [List.map_singleton,toNat_ofNat_lt lp]; exact d₁)
-    (u (Double.PTX.fromWord .rm ((x-256) / 2^192)))
-    (by rw [List.map_singleton,toNat_ofNat_lt lp,toNat_ofNat_lt d₂]; rfl)
-  replace r := r.next fun _ h => op (o := convertMul) h hc hw rfl rfl rfl
-    (by
-      change convertMul.unspec [(u _).toNat,convertScale] = none
-      rw [toNat_ofNat_lt d₂]
-      exact d₃)
-    (u (convertLow x y))
-    (by
-      change convertMul.apply [(u _).toNat,convertScale] = _
-      rw [toNat_ofNat_lt d₂,toNat_ofNat_lt (convertLow_lt hx)]
-      rfl)
-  replace r := r.next fun _ h => op h hc hw rfl rfl rfl rfl (u (Fixed.word (x+y+256) 7))
-    (convertKeep _ _)
-  replace r := r.next fun _ h => op h hc hw rfl rfl rfl rfl (u (Fixed.word (x+y+256) 6))
-    (convertMask x y)
-  replace r := r.next fun _ h => op h hc hw rfl rfl rfl rfl (u ((x+y+256) / 2^192))
-    (convertInsert hi)
-  replace r := r.next fun _ h => op h hc hw rfl rfl rfl rfl (u ((x+y+256) / 2^192 + 1))
-    (convertSucc hp)
-  replace r := r.next fun _ h => op (o := convertOp .rp) h hc hw rfl rfl rfl
-    (by rw [List.map_singleton,toNat_ofNat_lt hp]; exact u₁)
-    (u (Double.PTX.fromWord .rp ((x+y+256) / 2^192 + 1)))
-    (by rw [List.map_singleton,toNat_ofNat_lt hp,toNat_ofNat_lt u₂]; rfl)
-  replace r := r.next fun _ h => op (o := convertMul) h hc hw rfl rfl rfl
-    (by
-      change convertMul.unspec [(u _).toNat,convertScale] = none
-      rw [toNat_ofNat_lt u₂]
-      exact u₃)
-    (u (convertHigh x y))
-    (by
-      change convertMul.apply [(u _).toNat,convertScale] = _
-      rw [toNat_ofNat_lt u₂,toNat_ofNat_lt (convertHigh_lt hx hy)]
-      rfl)
-  obtain ⟨z,l,hz⟩ := r
-  exact ⟨z,l,hz.sub (Live.sub convertLive)⟩
+theorem conversionHigh {a x : ℕ} (e : a = headUp x) :
+    (PTX.alu .mul .rn).apply [fromWord .rp a,4463067230724161536] = screenHi x := by
+  rw [e];rfl
 
-end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.DecisionFirst
+theorem Link.firstCoin (b : p.Link heap d) (a : p.mode = .first) (h : p.Same heap M) (x y : ℕ) :
+    Through (p.prog heap) lead p.readSet blank M (p.preCoin x y) M (p.filterInput d x y) := by
+  have hc := (p.device heap).code lead
+  rw [a] at hc
+  have el := firstLo_eq (p.lower x)
+  have eh := above_eq .first (p.low x) y
+  have l := el.trans_lt (leading_lt _)
+  have u := eh.trans_lt (headUp_lt _)
+  have read := b.loadCoin h 0 (by decide) (R:=p.readSet) (fun _ => Or.inl)
+  unfold preCoin filterInput packedLo keepDigits upperRegs contractWords later
+  rw [a]
+  refine through (path:=.block 12 [.load (d.comparison 0)] .stop) hc ?_
+  exact path%[1,⟨rfl,Screen.downCast l⟩,⟨rfl,scaleDown l⟩,4,⟨rfl,Screen.upCast u⟩,⟨rfl,scaleUp u⟩,read,2,rfl,rfl,
+    congrArg some (conversionLow el),congrArg some (conversionHigh eh),
+    congrArg some (Candidate.pre_eq (b.coin_lt 0 (by decide))),kept% 9]
+
+theorem Link.nextCoin (b : p.Link heap d) (a : p.mode = .refill) (h : p.Same heap M) (x y : ℕ) :
+    Moves (p.prog heap) lead p.readSet (p.strip 43 6) M (p.fill M 43 6 d.ticket)
+      (p.preCoin x y) (p.filterInput d x y) := by
+  have hc := (p.device heap).code lead
+  rw [a] at hc
+  have el := secondLo_eq (p.lower x)
+  have eh := above_eq .refill (p.low x) y
+  have l := el.trans_lt (leading_lt _)
+  have u := eh.trans_lt (headUp_lt _)
+  have read (i : ℕ) (hi : i < 3) := b.loadCoin h i hi (R:=p.readSet) (fun _ => Or.inl)
+  have fit : 43+6 ≤ p.mode.frameSpace.words := by rw [p.space a];decide
+  have dst := p.filled M 43 6 d.ticket
+  have putLo (i : ℕ) (hi : i < 3) :=
+    dst.store (p.localMemory heap lead) fit (i:=4-2*i) (by omega) (b.ticketPair i hi).1
+  have putHi (i : ℕ) (hi : i < 3) :=
+    dst.store (p.localMemory heap lead) fit (i:=5-2*i) (by omega) (b.ticketPair i hi).2
+  unfold preCoin filterInput packedLo keepDigits upperRegs contractWords later
+  rw [a]
+  refine moves (path:=.read
+        (.block 6 [.load (d.comparison 2),
+          .load (d.comparison 1),
+          .load (d.comparison 0)] .stop)
+      (.send (p.cell 43) false
+      (.send (p.cell 44) false
+      (.send (p.cell 45) false
+      (.send (p.cell 46) false
+      (.send (p.cell 47) false
+      (.send (p.cell 48) false (.read
+        (.block 13 [] .stop) .stop)))))))) hc (fun _ => Iff.rfl) ?_
+  exact path%[read 2 (by decide),1,read 1 (by decide),1,read 0 (by decide),1,rfl,putLo 2 (by decide),True.intro,
+    putHi 2 (by decide),True.intro,putLo 1 (by decide),True.intro,putHi 1 (by decide),True.intro,
+    putLo 0 (by decide),True.intro,putHi 0 (by decide),True.intro,3,⟨rfl,Screen.downCast l⟩,⟨rfl,scaleDown l⟩,
+    4,⟨rfl,Screen.upCast u⟩,⟨rfl,scaleUp u⟩,2,rfl,rfl,congrArg some (conversionLow el),
+    congrArg some (conversionHigh eh),congrArg some (Candidate.pre_eq (b.coin_lt 0 (by decide))),kept% 37]
+end Plan
+
+
+end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Decide

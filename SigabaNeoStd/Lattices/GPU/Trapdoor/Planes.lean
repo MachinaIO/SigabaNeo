@@ -2,23 +2,11 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Refine
 import SigabaNeoStd.Lattices.Trapdoor.MP12.SamplePre
 
 /-!
-# The carry chain of `advance_kernel`
+# Runtime carry and signed radix planes
 
-`advance_kernel` in `cuda/perturb.cuh` receives eleven exactly recovered integer planes
-`r 0, …, r 10` of one coordinate. Their weighted sum `∑ j, r j * 2^(24 j)` is the
-coordinate of `K w` in units of `2^-208`. The kernel runs thirteen carry steps, the last
-two without an input, keeps the low 24 bits of every step and stores the eleven radix
-`2^24` digits of the carried number that start at bit 36. The highest stored digit is
-signed.
-
-`result_eq` proves that the stored digits recombine to `⌊(∑ j, r j * 2^(24 j)) / 2^36⌋`
-whenever that floor fits 264 signed bits. `acc_bound` shows that planes of size at most
-`2^59` keep the `int64_t` accumulator and carry far from overflow, so the model over `ℤ`
-is the machine computation. `floorIterates_step` identifies the result with one step of
-`floorIterates` for `D = 2^208` and `H = 2^-36 XᵀX`.
-
-The recovery of the planes from their residues is proved separately. Here `r` is the
-exact signed value returned by `recover`.
+Each recovered value supplies one 24-bit plane. The incoming carry uses
+floor division even for a negative coefficient. The runtime gap determines
+how many complete planes to skip and where to join the two adjacent digits.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Planes
@@ -27,7 +15,7 @@ open Matrix
 open SigabaNeo.Lattices.Trapdoor
 open SigabaNeo.Lattices.Trapdoor.MP12 (Integral realM)
 
-/-- The addend of step `j`: a recovered plane for `j < 11`, nothing in the two extensions. -/
+/-- The addend of step `j`: a recovered plane for `j < 11`, zero for every extension. -/
 def input (r : ℕ → ℤ) (j : ℕ) : ℤ := if j < 11 then r j else 0
 
 /-- The value `c` of step `j`: the incoming carry `c >> 24` plus the addend. -/
@@ -38,32 +26,33 @@ def acc (r : ℕ → ℤ) : ℕ → ℤ
 /-- `digit = uint32_t(c) & mask24`. -/
 def digit (r : ℕ → ℤ) (j : ℕ) : ℤ := acc r j % 2^24
 
-/-- The masked word `((prev >> 12) | (digit << 12)) & mask24` of step `k+2`. -/
-def word (r : ℕ → ℤ) (k : ℕ) : ℤ := digit r (k+1) / 2^12 + digit r (k+2) % 2^12 * 2^12
+/-- The low 24 bits of the two adjacent words after shifting. -/
+def word (gap : ℕ) (r : ℕ → ℤ) (k : ℕ) : ℤ :=
+  let j := k+gap/24
+  (digit r j / 2^(gap%24) + digit r (j+1) * 2^(24-gap%24)) % 2^24
 
-/-- The value written by `store_digit`: plane 10 is read as a signed 24-bit integer. -/
-def stored (r : ℕ → ℤ) (k : ℕ) : ℤ :=
-  if k = 10 ∧ 2^23 ≤ word r k then word r k - 2^24 else word r k
+def signedDigit (k : ℕ) (d : ℤ) : ℤ :=
+  if k = 10 ∧ 2^23 ≤ d then d - 2^24 else d
 
-/-- The integer represented by the eleven stored planes. -/
-def result (r : ℕ → ℤ) : ℤ := ∑ k ∈ Finset.range 11, stored r k * 2^(24*k)
+def stored (gap : ℕ) (r : ℕ → ℤ) (k : ℕ) : ℤ :=
+  signedDigit k (word gap r k)
+
+def result (gap : ℕ) (r : ℕ → ℤ) : ℤ :=
+  ∑ k ∈ Finset.range 11, stored gap r k * 2^(24*k)
 
 /-- The integer represented by the eleven recovered planes. -/
 def planeSum (r : ℕ → ℤ) : ℤ := ∑ j ∈ Finset.range 11, r j * 2^(24*j)
 
-/-- The `uint32_t` expression handed to `store_digit` masks to `word`. The left shift
-drops the high bits of `digit`, and the two parts do not overlap. -/
-theorem masked_word (prev digit : ℕ) (hp : prev < 2^24) :
-    ((prev >>> 12) ||| (digit <<< 12 % 2^32)) % 2^24 = prev / 2^12 + digit % 2^12 * 2^12 := by
-  have e : digit <<< 12 % 2^32 = (digit % 2^20) <<< 12 := by
-    simp only [Nat.shiftLeft_eq]
-    omega
-  have l : prev >>> 12 < 2^12 := by
-    rw [Nat.shiftRight_eq_div_pow]
-    omega
-  rw [e, Nat.lor_comm, ← Nat.shiftLeft_add_eq_or_of_lt l, Nat.shiftLeft_eq,
-    Nat.shiftRight_eq_div_pow]
-  omega
+theorem masked_word {prev digit shift : ℕ} (hp : prev < 2^24) (hs : shift ≤ 24) :
+    ((digit <<< (24-shift) % 2^32) ||| (prev >>> shift)) % 2^24 =
+        (prev / 2^shift + digit * 2^(24-shift)) % 2^24 := by
+  have bound : prev >>> shift < 2^(24-shift) := by
+    rw [Nat.shiftRight_eq_div_pow,Nat.div_lt_iff_lt_mul (by positivity),
+      ← pow_add,Nat.sub_add_cancel hs]
+    exact hp
+  rw [Nat.or_mod_two_pow,Nat.mod_mod_of_dvd _ (pow_dvd_pow 2 (by decide : 24 ≤ 32)),
+    ← Nat.or_mod_two_pow,← Nat.shiftLeft_add_eq_or_of_lt bound, Nat.add_comm,
+    Nat.shiftRight_eq_div_pow,Nat.shiftLeft_eq]
 
 /-- Bit 23 of a 24-bit word is set exactly when the word is at least `2^23`. -/
 theorem sign_bit (d : ℕ) (h : d < 2^24) : d &&& 2^23 ≠ 0 ↔ 2^23 ≤ d := by
@@ -84,38 +73,92 @@ theorem carried (r : ℕ → ℤ) (m : ℕ) :
     rw [show 24*(m+1) = 24*m + 24 by ring, pow_add]
     linear_combination (2:ℤ)^(24*m) * e
 
-/-- The stored planes hold the floor of the recovered sum divided by `2^36`. -/
-theorem result_eq (r : ℕ → ℤ) (lo : -2^263 ≤ planeSum r / 2^36)
-    (hi : planeSum r / 2^36 < 2^263) : result r = planeSum r / 2^36 := by
-  have h := carried r 13
-  have hs : ∑ j ∈ Finset.range 13, input r j * 2^(24*j) = planeSum r := by
-    rw [Finset.sum_range_succ (n := 12), Finset.sum_range_succ (n := 11), planeSum]
-    simp only [input, lt_irrefl, show ¬ 12 < 11 by omega, ite_false,
-      zero_mul, add_zero]
-    refine Finset.sum_congr rfl fun j hj ↦ ?_
-    simp only [Finset.mem_range.mp hj, ite_true]
-  rw [hs] at h
-  have b : ∀ j, 0 ≤ digit r j ∧ digit r j < 2^24 := fun j ↦
-    ⟨Int.emod_nonneg _ (by norm_num), Int.emod_lt_of_pos _ (by norm_num)⟩
-  have b1 := b 1; have b2 := b 2; have b3 := b 3; have b4 := b 4
-  have b5 := b 5; have b6 := b 6; have b7 := b 7; have b8 := b 8; have b9 := b 9
-  have b10 := b 10; have b11 := b 11; have b12 := b 12; have b0 := b 0
-  clear b hs
-  rw [← h] at lo hi ⊢
-  set_option exponentiation.threshold 400 in
-  norm_num [result, stored, word, Finset.sum_range_succ] at lo hi ⊢
-  split_ifs <;> omega
+private def remaining (r : ℕ → ℤ) (m : ℕ) : ℤ :=
+  ∑ j ∈ Finset.range (11-m), r (j+m) * 2^(24*j)
 
-/-- Planes of size at most `2^59` keep the accumulator within `2^59 + 2^36`, so neither
+private theorem remaining_succ (r : ℕ → ℤ) (m : ℕ) :
+    remaining r m = input r m + remaining r (m+1)*2^24 := by
+  unfold remaining input
+  split
+  · rename_i hm
+    rw [show 11-m = 11-(m+1)+1 by omega,Finset.sum_range_succ',Finset.sum_mul]
+    simp only [Nat.zero_add,Nat.mul_zero,pow_zero,mul_one]
+    rw [add_comm]
+    congr 1
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [show j+1+m = j+(m+1) by omega,Nat.mul_succ,pow_add,mul_assoc]
+  · rename_i hm
+    simp [show 11-m = 0 by omega,show 11-(m+1) = 0 by omega]
+
+private theorem expand (r : ℕ → ℤ) (m : ℕ) :
+    planeSum r / 2^(24*m) = acc r m + remaining r (m+1)*2^24 := by
+  induction m with
+  | zero =>
+    have e : planeSum r = remaining r 0 := by simp [planeSum,remaining]
+    rw [e,remaining_succ]
+    simp [acc]
+  | succ m ih =>
+    rw [Nat.mul_succ,pow_add,← Int.ediv_ediv_of_nonneg (by positivity),ih,
+      Int.add_mul_ediv_right _ _ (by norm_num),remaining_succ r (m+1),acc,add_assoc (acc r m / 2^24)]
+
+theorem digit_eq (r : ℕ → ℤ) (m : ℕ) :
+    digit r m = planeSum r / 2^(24*m) % 2^24 := by
+  rw [expand,Int.add_mul_emod_self_right,digit]
+
+theorem word_eq (gap : ℕ) (r : ℕ → ℤ) (k : ℕ) :
+    word gap r k = planeSum r / 2^gap / 2^(24*k) % 2^24 := by
+  let j := k+gap/24
+  let d := gap%24
+  let v := planeSum r / 2^(24*j)
+  have hd : d ≤ 24 := by unfold d; omega
+  have eq : planeSum r / 2^gap / 2^(24*k) = v / 2^d := by
+    unfold v j d
+    rw [Int.ediv_ediv_of_nonneg (by positivity), Int.ediv_ediv_of_nonneg (by positivity),
+      ← pow_add,← pow_add,show gap+24*k = 24*(k+gap/24)+gap%24 by omega]
+  have low : digit r j = v % 2^24 := digit_eq ..
+  have high : digit r (j+1) = v / 2^24 % 2^24 := by
+    rw [digit_eq,Nat.mul_succ,pow_add,← Int.ediv_ediv_of_nonneg (by positivity)]
+  have split : v / 2^d = (v%2^24) / 2^d + v/2^24 * 2^(24-d) := by
+    nth_rw 1 [← Int.emod_add_mul_ediv v (2^24)]
+    rw [show (2:ℤ)^24*(v/2^24) = v/2^24 * 2^(24-d) * 2^d by
+      rw [mul_assoc,← pow_add,Nat.sub_add_cancel hd,mul_comm],Int.add_mul_ediv_right _ _ (by positivity)]
+  change (digit r j / 2^d + digit r (j+1)*2^(24-d)) % 2^24 = _
+  rw [eq,split,low,high]
+  exact (Int.ModEq.add (Int.ModEq.refl _) ((Int.mod_modEq _ _).mul_right _)).eq
+
+theorem lower_sum (x : ℤ) (width k : ℕ) :
+    ∑ j ∈ Finset.range k, x / 2^(width*j) % 2^width * 2^(width*j) =
+      x % 2^(width*k) := by
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    rw [Finset.sum_range_succ, ih, Nat.mul_succ, pow_add]
+    simp only [Int.emod_def, ← Int.ediv_ediv_of_nonneg (by positivity : (0:ℤ) ≤ 2^(width*k))]
+    ring
+
+theorem result_eq (gap : ℕ) (r : ℕ → ℤ) (lo : -2^263 ≤ planeSum r / 2^gap)
+    (hi : planeSum r / 2^gap < 2^263) : result gap r = planeSum r / 2^gap := by
+  let x := planeSum r / 2^gap
+  have lower : ∑ j ∈ Finset.range 10, stored gap r j * 2^(24*j) = x % 2^240 := by
+    refine Eq.trans ?_ (lower_sum x 24 10)
+    refine Finset.sum_congr rfl fun j hj => ?_
+    have := Finset.mem_range.mp hj
+    simp only [x,stored,signedDigit,word_eq,ite_eq_right (by omega : ¬(j = 10 ∧
+      2^23 ≤ planeSum r / 2^gap / 2^(24*j) % 2^24))]
+  rw [result,Finset.sum_range_succ,lower,stored,word_eq,signedDigit]
+  dsimp only [x]
+  split <;> omega
+
+/-- Planes of size at most `2^61` keep the accumulator within `2^61 + 2^38`, so neither
 the `int64_t` sum nor the carry wraps. -/
-theorem acc_bound (r : ℕ → ℤ) (hr : ∀ j, |r j| ≤ 2^59) (j : ℕ) :
-    |acc r j| ≤ 2^59 + 2^36 ∧ |acc r j / 2^24| ≤ 2^36 := by
-  have hin : ∀ j, |input r j| ≤ 2^59 := fun j ↦ by
+theorem acc_bound (r : ℕ → ℤ) (hr : ∀ j < 11, |r j| ≤ 2^61) (j : ℕ) :
+    |acc r j| ≤ 2^61 + 2^38 ∧ |acc r j / 2^24| ≤ 2^38 := by
+  have hin : ∀ j, |input r j| ≤ 2^61 := fun j ↦ by
     unfold input
     split
-    · exact hr j
+    · exact hr j (by assumption)
     · norm_num
-  have key : ∀ j, |acc r j| ≤ 2^59 + 2^36 := fun j ↦ by
+  have key : ∀ j, |acc r j| ≤ 2^61 + 2^38 := fun j ↦ by
     induction j with
     | zero => exact (hin 0).trans (by norm_num)
     | succ j ih =>
@@ -141,22 +184,23 @@ theorem planeSum_mulVec (K : Matrix (Fin n) (Fin n) ℤ) (a : ℕ → Fin n → 
   exact Finset.sum_congr rfl fun l _ ↦ Finset.sum_congr rfl fun j _ ↦ by ring
 
 /-- One step of `floorIterates` on a vector of multiples of `2^-208` is the integer floor
-of `K W / 2^36` for the integer Gram matrix `K = XᵀX`. -/
-theorem floorIterates_step (X : Integral m n) (v : MP12.RV n) (j : ℕ) (W : Fin n → ℤ)
-    (hW : ∀ l, floorIterates (scaledGram (realM X)) v (2^208) j l = W l / 2^208)
+of `K W / 2^gap` for the integer Gram matrix `K = XᵀX`. -/
+theorem floorIterates_step (gap : ℕ) (X : Integral m n) (v : MP12.RV n) (j : ℕ) (W : Fin n → ℤ)
+    (hW : ∀ l, floorIterates ((1/2^gap : ℝ) • ((realM X)ᵀ * realM X)) v (2^208) j l = W l / 2^208)
     (i : Fin n) :
-    floorIterates (scaledGram (realM X)) v (2^208) (j+1) i =
-      ((((Xᵀ * X) *ᵥ W) i / 2^36 : ℤ) : ℝ) / 2^208 := by
+    floorIterates ((1/2^gap : ℝ) • ((realM X)ᵀ * realM X)) v (2^208) (j+1) i =
+      ((((Xᵀ * X) *ᵥ W) i / 2^gap : ℤ) : ℝ) / 2^208 := by
   have e : (realM X)ᵀ * realM X = (Xᵀ * X).map (Int.castRingHom ℝ) := by
     rw [realM, Matrix.map_mul, Matrix.transpose_map]
-  have x : (2:ℝ)^208 * (scaledGram (realM X) *ᵥ floorIterates (scaledGram (realM X)) v
-      (2^208) j) i = (((Xᵀ * X) *ᵥ W) i : ℤ) / ((2^36 : ℕ) : ℝ) := by
-    rw [funext hW, scaledGram, e]
+  have x : (2:ℝ)^208 * (((1/2^gap : ℝ) • ((realM X)ᵀ * realM X)) *ᵥ
+      floorIterates ((1/2^gap : ℝ) • ((realM X)ᵀ * realM X)) v
+      (2^208) j) i = (((Xᵀ * X) *ᵥ W) i : ℤ) / ((2^gap : ℕ) : ℝ) := by
+    rw [funext hW, e]
     simp only [mulVec, dotProduct, Matrix.smul_apply, Matrix.map_apply, Int.coe_castRingHom,
       smul_eq_mul]
     push_cast
     rw [Finset.mul_sum, Finset.sum_div]
-    exact Finset.sum_congr rfl fun l _ ↦ by field_simp; ring
+    exact Finset.sum_congr rfl fun l _ ↦ by field_simp
   change (⌊(2:ℝ)^208 * _⌋ : ℝ) / 2^208 = _
   rw [x, Int.floor_div_natCast, Int.floor_intCast]
   norm_num

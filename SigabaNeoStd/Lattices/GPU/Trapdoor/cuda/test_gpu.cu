@@ -2,6 +2,7 @@
 // supply repeatable test tapes only. The sampler API takes explicit random words.
 #include "mp12.cu"
 #include "arguments.cuh"
+#include "test_vectors.cuh"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -156,6 +157,7 @@ static Vec transform(unsigned count, uint32_t p, F f) {
 }
 
 static uint32_t first(const uint64_t *t, unsigned n, uint32_t p) {
+    if (p == 1) return 0;
     for (unsigned i = 0; i < n; ++i)
         if (t[i] < UINT64_MAX/p*p) return t[i]%p;
     throw std::runtime_error("unexpected exhausted reference draw");
@@ -186,13 +188,13 @@ static void check_roots(const Parameters &cfg, const Key &key, unsigned limb, ui
 
 static void check_key(const Parameters &cfg, const Key &key, const uint64_t *t) {
     require(*cfg.key_status(&key) == ok && *cfg.row_bound(&key) < (1ULL<<35), "key status / bound");
-    Vec a = transform(M, q, [&](unsigned i) { return first(t+i*ta, ta, q); });
+    Vec a = transform(cfg.sampling.columns, q, [&](unsigned i) { return first(t+i*cfg.sampling.public_trials, cfg.sampling.public_trials, q); });
     require(std::equal(a.begin(), a.end(), cfg.a(&key)), "public tape or twist");
     for (unsigned l = 0; l < 2; ++l) {
         uint32_t p = l ? aux : q;
         check_roots(cfg, key, l, p);
-        auto b = transform(cfg.W*M, p, [&](unsigned i) {
-            return int(first(t+ta*M*N+i*tt, tt, 2*eta+1))-int(eta);
+        auto b = transform(cfg.W*cfg.sampling.columns, p, [&](unsigned i) {
+            return int(first(t+cfg.sampling.public_trials*cfg.sampling.columns*N+i*cfg.sampling.secret_trials, cfg.sampling.secret_trials, 2*cfg.sampling.radius+1))-int(cfg.sampling.radius);
         });
         require(std::equal(b.begin(), b.end(), cfg.t(&key, l)), "secret tape or twist");
         for (unsigned k = 0; k < N; ++k) {
@@ -200,11 +202,11 @@ static void check_key(const Parameters &cfg, const Key &key, const uint64_t *t) 
             for (unsigned j = 0; j < cfg.W; ++j) {
                 unsigned col = (k+7*j)%cfg.W;
                 i128 u = g, c = j == col;
-                for (unsigned i = 0; i < M; ++i) {
-                    u -= i128(a[i*N+k])*b[(j*M+i)*N+k];
-                    c += i128(b[(j*M+i)*N+N-1-k])*b[(col*M+i)*N+k];
+                for (unsigned i = 0; i < cfg.sampling.columns; ++i) {
+                    u -= i128(a[i*N+k])*b[(j*cfg.sampling.columns+i)*N+k];
+                    c += i128(b[(j*cfg.sampling.columns+i)*N+N-1-k])*b[(col*cfg.sampling.columns+i)*N+k];
                 }
-                if (!l) require(mod(u, q) == cfg.a(&key)[(M+j)*N+k], "G - A T");
+                if (!l) require(mod(u, q) == cfg.a(&key)[(cfg.sampling.columns+j)*N+k], "G - A T");
                 require(mod(c, p) == cfg.gram(&key, l)[(j*cfg.W+col)*N+k], "adjoint Gram");
                 g = uint64_t(g)*cfg.base%q;
             }
@@ -234,10 +236,10 @@ static bool trial(uint64_t word, uint64_t extension, uint64_t h, long double cen
 
 static void check_white(const Parameters &cfg, const Proposal &draw, const uint64_t *t) {
     for (unsigned i = 0; i < cfg.D*N; i += white_per_warp) {
-        auto extra = t+32*white_rounds*cfg.proposal_words;
-        auto end = extra+3*tie_slots;
+        auto extra = t+32*cfg.sampling.white_rounds*cfg.proposal_words;
+        auto end = extra+3*cfg.sampling.white_ties;
         unsigned used = 0;
-        for (unsigned j = 0; j < 32*white_rounds && used < white_per_warp; ++j) {
+        for (unsigned j = 0; j < 32*cfg.sampling.white_rounds && used < white_per_warp; ++j) {
             auto a = t + (j/32)*32*cfg.proposal_words + j%32;
             int64_t x;
             if (trial(a[0], cfg.proposal_words == 2 ? a[32] : 0, cfg.S/2, 0, cfg.S,
@@ -247,7 +249,7 @@ static void check_white(const Parameters &cfg, const Proposal &draw, const uint6
             }
         }
         require(used == white_per_warp, "white tape");
-        t += 32*white_rounds*cfg.proposal_words+3*tie_slots;
+        t += 32*cfg.sampling.white_rounds*cfg.proposal_words+3*cfg.sampling.white_ties;
     }
 }
 
@@ -268,7 +270,7 @@ static void check_digits(const Parameters &cfg, const Proposal &draw, const Outp
             }
         };
         auto output = [&](unsigned j) {
-            return cfg.x(&out)[(M+j)*N+k] - cfg.p(&draw)[(M+j)*N+k];
+            return cfg.x(&out)[(cfg.sampling.columns+j)*N+k] - cfg.p(&draw)[(cfg.sampling.columns+j)*N+k];
         };
         i128 v = i128(target[k])-cfg.ap(&draw)[k];
         uint64_t g = 1;
@@ -309,15 +311,15 @@ static void check_result(const Parameters &cfg, const Key &key, const Proposal &
         auto t = cfg.t(&key, l);
         for (unsigned k = 0; k < N; ++k) {
             for (unsigned j = 0; j < cfg.W; ++j) {
-                i128 z = y[(M+j)*N+k];
-                for (unsigned i = 0; i < M; ++i)
-                    z += i128(t[(j*M+i)*N+N-1-k])*y[i*N+k];
+                i128 z = y[(cfg.sampling.columns+j)*N+k];
+                for (unsigned i = 0; i < cfg.sampling.columns; ++i)
+                    z += i128(t[(j*cfg.sampling.columns+i)*N+N-1-k])*y[i*N+k];
                 require(mod(z,p) == v[j*N+k], "X* p");
             }
-            for (unsigned i = 0; i < M; ++i) {
+            for (unsigned i = 0; i < cfg.sampling.columns; ++i) {
                 i128 z = y[i*N+k];
                 for (unsigned j = 0; j < cfg.W; ++j)
-                    z += i128(t[(j*M+i)*N+k])*(i128(x[(M+j)*N+k])-y[(M+j)*N+k]);
+                    z += i128(t[(j*cfg.sampling.columns+i)*N+k])*(i128(x[(cfg.sampling.columns+j)*N+k])-y[(cfg.sampling.columns+j)*N+k]);
                 require(mod(z,p) == x[i*N+k], "integer top correction");
             }
             if (!l) {
@@ -362,7 +364,7 @@ static void run(const Parameters &cfg, unsigned repeats) {
            cfg.key_words*8, cfg.perturb_words*8, cfg.online_words*8);
     fill(cfg.key_words);
     // Hit the second trial in both blocks.
-    tape.host[0] = tape.host[ta*M*N] = UINT64_MAX;
+    tape.host[0] = tape.host[cfg.sampling.public_trials*cfg.sampling.columns*N] = UINT64_MAX;
     float key_copy = upload(cfg.key_words);
     stream.begin();
     check(prepare(cfg, key.dev,tape.dev,s));
@@ -371,6 +373,8 @@ static void run(const Parameters &cfg, unsigned repeats) {
     key.download();
     require(read(cfg.key_status(key.dev)) == ok, "prepare");
     check_key(cfg, *key.host,tape.host);
+    DeviceVectors vectors(cfg);
+    vectors.key(cfg.a(key.host));
     printf("key_ms=%.4f key_copy_ms=%.4f norm_bound=%llu\n",
            key_time,key_copy,(unsigned long long)*cfg.row_bound(key.host));
     unsigned attempts = 0, refinements = 0;
@@ -381,7 +385,7 @@ static void run(const Parameters &cfg, unsigned repeats) {
         target.host[1] = q-1;
         target.upload();
         for (unsigned j = 0;; ++j) {
-            require(j < max_proposals, "proposal cap");
+            require(j < cfg.sampling.proposals, "proposal cap");
             fill(cfg.perturb_words);
             ++attempts;
             upload_off += upload(cfg.perturb_words);
@@ -435,6 +439,7 @@ static void run(const Parameters &cfg, unsigned repeats) {
         require(*cfg.out_status(out.host) == ok, "unexpected online failure");
         check_digits(cfg, *draw.host,*out.host,tape.host,target.host);
         check_result(cfg, *key.host,*draw.host,*out.host,target.host);
+        vectors.reply(target.host,cfg.x(out.host));
     }
     printf("passes=%u proposals=%u refinements=%u offline_ms=%.4f online_ms=%.4f "
            "proposal_copy_ms=%.4f online_copy_ms=%.4f\n",
@@ -457,22 +462,22 @@ static void run(const Parameters &cfg, unsigned repeats) {
     check(cudaMemsetAsync(tape.dev,0,cfg.perturb_words*8,s));
     check(propose(cfg, key.dev,draw.dev,work.dev,tape.dev,s));
     require(read(cfg.draw_status(draw.dev)) == exhausted, "white tape exhaustion");
-    check(cudaMemsetAsync(tape.dev,255,ta*8,s));
+    check(cudaMemsetAsync(tape.dev,255,cfg.sampling.public_trials*8,s));
     check(prepare(cfg, key.dev,tape.dev,s));
     require(read(cfg.key_status(key.dev)) == exhausted, "key tape exhaustion");
     // With T = 0 and p_bottom[0] = -S/4 the first three terms are
     // 2^-40, 2^-76 and 2^-112. Put the coin strictly between the two
     // refined thresholds. This exercises another round on the same data.
-    std::fill_n(tape.host, cfg.key_words, uint64_t(eta));
+    std::fill_n(tape.host, cfg.key_words, uint64_t(cfg.sampling.radius));
     upload(cfg.key_words);
     check(prepare(cfg, key.dev, tape.dev, s));
     require(read(cfg.key_status(key.dev)) == ok, "identity Gram key");
     std::fill_n(tape.host, cfg.perturb_words, 0);
-    const unsigned per = cfg.proposal_words*32*white_rounds + 3*tie_slots;
+    const unsigned per = cfg.white_offset(1);
     for (unsigned warp = 0; warp < cfg.D*N/white_per_warp; ++warp)
         for (unsigned j = 0; j < white_per_warp; ++j)
             tape.host[warp*per+(j/32)*32*cfg.proposal_words+j%32] = 1;
-    auto single = tape.host + (M*N/white_per_warp)*per;
+    auto single = tape.host + (cfg.sampling.columns*N/white_per_warp)*per;
     if (cfg.proposal_words == 1) single[0] |= (cfg.S/4) << 17;
     else single[32] = cfg.S/4;
     Fixed exponent{};

@@ -15,14 +15,14 @@ template<int L> static void write_hex(const Wide<L> &v) {
 }
 
 int main() {
-    uint64_t hi, lo, a, b, width;
+    uint64_t high, hi, lo, ah, al, bh, bl, width;
     unsigned bucket;
     std::cout << std::hex << std::setfill('0');
-    while (std::cin >> hi >> lo >> a >> b >> width >> bucket) {
+    while (std::cin >> high >> hi >> lo >> ah >> al >> bh >> bl >> width >> bucket) {
+        u128 a = (u128(ah)<<64)+al, b = (u128(bh)<<64)+bl;
         if (!a || !b || !width || bucket >= 16) return 2;
-        auto d = from128((u128(hi) << 64) | lo);
-        auto m = product(from128(u128(a)*b), from128(u128(width)*width));
-        Fixed r = quotient(product(d, d), m);
+        Triple d{(u128(hi) << 64) | lo, high};
+        Fixed r = exponent(d,a,b,width);
         write_hex(r);
         std::cout << ' ';
         write_hex(cutoff(r, bucket));

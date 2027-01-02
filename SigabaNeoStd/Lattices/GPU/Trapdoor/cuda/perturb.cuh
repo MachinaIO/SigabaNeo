@@ -20,11 +20,11 @@ __device__ inline void partial(const Shape &cfg, Work *work, unsigned k, i128 x,
 }
 
 __global__ void norm_v_kernel(Shape cfg, Proposal *draw, Work *work) {
-    unsigned i = blockIdx.x * blockDim.x + threadIdx.x;
+    size_t i = size_t(blockIdx.x)*blockDim.x+threadIdx.x;
     unsigned N = cfg.N;
     bool active = i < cfg.cells();
     if (!active) i = 0;
-    unsigned idx = (i/N)*cfg.components*N + i%N;
+    size_t idx = (i/N)*cfg.components*N + i%N;
     i128 a = recover(cfg.right(work, 0)[idx], cfg.right(work, 1)[idx]);
     i128 b = cfg.components == 1 ? 0 : recover(cfg.right(work, 0)[idx+N], cfg.right(work, 1)[idx+N]);
     if (!active) a = b = 0;
@@ -36,22 +36,23 @@ __global__ void norm_v_kernel(Shape cfg, Proposal *draw, Work *work) {
     }
 }
 
-__device__ inline unsigned address(unsigned N, unsigned i, unsigned j) {
+__device__ inline size_t address(unsigned N, size_t i, unsigned j) {
     return ((i/N)*planes+j)*N + i%N;
 }
 
-__device__ inline void store_digit(const Shape &cfg, Work *work, unsigned i, unsigned j, uint32_t digit) {
+__device__ inline void store_digit(const Shape &cfg, Work *work, size_t i, unsigned j, uint32_t digit) {
     int32_t d = int32_t(digit & mask24);
     if (j == planes-1 && (d & (1<<23))) d -= 1<<24;
-    unsigned at = address(cfg.N, i, j);
+    size_t at = address(cfg.N, i, j);
     cfg.left(work, 0)[at] = residue(d, q);
     cfg.left(work, 1)[at] = residue(d, aux);
 }
 
 __global__ void init_digits_kernel(Shape cfg, const Proposal *draw, Work *work) {
-    unsigned i = blockIdx.x * blockDim.x + threadIdx.x;
+    size_t i = size_t(blockIdx.x)*blockDim.x+threadIdx.x;
     if (i >= cfg.cells()) return;
     i128 v = cfg.v(draw)[i];
+#pragma unroll 1
     for (int j = 0; j < int(planes); ++j) {
         int shift = j*24 - (208-int(cfg.scale));
         uint32_t a = shift <= -24 ? 0 : shift < 0 ? uint32_t(v) << -shift : uint32_t(v >> shift);
@@ -63,15 +64,16 @@ __global__ void init_digits_kernel(Shape cfg, const Proposal *draw, Work *work) 
 // exactly since (2^24-1) ||K||_infinity < q*aux/2. The first gap bits are
 // discarded once after carrying, including for negative coordinates.
 __global__ void advance_kernel(Shape cfg, Work *work) {
-    unsigned i = blockIdx.x * blockDim.x + threadIdx.x;
+    size_t i = size_t(blockIdx.x)*blockDim.x+threadIdx.x;
     if (i >= cfg.cells()) return;
     unsigned skip = cfg.gap/24, shift = cfg.gap%24;
     int64_t carry = 0;
     uint32_t prev = 0;
+#pragma unroll 1
     for (unsigned j = 0; j < planes+skip+1; ++j) {
         int64_t c = carry;
         if (j < planes) {
-            unsigned idx = address(cfg.N, i, j);
+            size_t idx = address(cfg.N, i, j);
             c += recover(cfg.right(work, 0)[idx], cfg.right(work, 1)[idx]);
         }
         uint32_t digit = uint32_t(c) & mask24;
@@ -82,7 +84,8 @@ __global__ void advance_kernel(Shape cfg, Work *work) {
 }
 
 __global__ void dot_kernel(Shape cfg, const Proposal *draw, Work *work) {
-    unsigned i = blockIdx.x * blockDim.x + threadIdx.x, j = blockIdx.y;
+    size_t i = size_t(blockIdx.x)*blockDim.x+threadIdx.x;
+    unsigned j = blockIdx.y;
     bool active = i < cfg.cells();
     if (!active) i = 0;
     int32_t digit = centered(cfg.left(work, 0)[address(cfg.N, i, j)]);
@@ -93,7 +96,7 @@ using Sum = Wide<11>;
 
 // Add signed v times 2^shift, including the sign extension of cross terms.
 __device__ inline void add_term(Sum &sum, i128 v, int shift) {
-    u128 abs_v = v < 0 ? -v : v;
+    u128 abs_v = v < 0 ? -u128(v) : u128(v);
     uint64_t carry = 0;
     for (int i = 0; i < 11; ++i) {
         int k = 32*i-shift;
@@ -131,7 +134,7 @@ __device__ inline void decide(const Shape &cfg, Proposal *draw, Work *work, cons
     for (int i = 0; i < 8; ++i) {
         unsigned shift = 64+cfg.scale+cfg.gap-36;
         unsigned j = i+shift/32;
-        uint64_t pair = total.x[j];
+        uint64_t pair = j < 11 ? total.x[j] : 0;
         if (j+1 < 11) pair |= uint64_t(total.x[j+1]) << 32;
         lo.x[i] = uint32_t(pair >> (shift%32));
         if (!first) tail.x[i] = cfg.bound(work)[i];
@@ -142,7 +145,7 @@ __device__ inline void decide(const Shape &cfg, Proposal *draw, Work *work, cons
     }
     tail = first ? contract(lo, 2 * *cfg.row_bound(key), cfg.gap) : contract(tail, *cfg.row_bound(key), cfg.gap);
     // Floor error per coordinate is <2^-208. Contraction by at most 1/2
-    // bounds the accumulated dot-product error through step 224 by 2^-216.
+    // bounds the accumulated dot-product error through the default 224 steps by 2^-216.
     Fixed hi = lo;
     uint64_t carry = 256;
     for (int i = 0; i < 8; ++i) {
@@ -159,7 +162,7 @@ __device__ inline void decide(const Shape &cfg, Proposal *draw, Work *work, cons
     Test test = compare({0, 0, uint32_t(coins[0] >> 38)}, l, h);
     if (test == tie && !first) {
         if (c.cmp(cutoff(hi, 0)) < 0) test = yes;
-        else if (round == max_refinements || c.cmp(cutoff(lo, 0)) >= 0) test = no;
+        else if (round == cfg.sampling.refinements || c.cmp(cutoff(lo, 0)) >= 0) test = no;
     }
     *cfg.draw_status(draw) = test == yes ? ok : test == no ? retry : refine;
     if (test == tie) {
@@ -184,9 +187,9 @@ __global__ void decision_kernel(Shape cfg, const Key *key, Proposal *draw, Work 
     const unsigned count = First ? 2*cfg.components-1 : planes;
     for (unsigned j = 0; j < count; ++j) {
         i128 term = 0;
-        for (unsigned i = threadIdx.x; i < cfg.tiles; i += blockDim.x) {
+        for (size_t i = threadIdx.x; i < cfg.tiles; i += blockDim.x) {
             auto a = cfg.partial(work, j, i);
-            term += i128((u128(a[1]) << 64) | a[0]);
+            term = i128(u128(term) + ((u128(a[1]) << 64) | a[0]));
         }
         auto sum = sum_block(term, j != 0);
         if (!threadIdx.x) {

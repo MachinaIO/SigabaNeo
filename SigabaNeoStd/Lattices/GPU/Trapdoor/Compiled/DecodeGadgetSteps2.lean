@@ -9,6 +9,8 @@ set_option maxRecDepth 500000
 set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
-certify_ptx_calls gadget from GadgetText entry "_ZN6sigaba4mp1213gadget_kernelEPKNS0_8ProposalEPKjPKmPNS0_4WorkEPNS0_6OutputE" stage "2" 5
+certify_ptx_calls gadget from GadgetText
+  entry "_ZN6sigaba4mp1213gadget_kernelENS0_5ShapeENS0_5TowerEPKNS0_8ProposalEPKmS7_PNS0_4WorkEPNS0_6OutputE"
+  stage "2" 5
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled

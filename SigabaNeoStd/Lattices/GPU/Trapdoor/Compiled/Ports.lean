@@ -23,6 +23,12 @@ structure Ports where
   storeFlag : Reg
   warpFlag : Reg
   laneFlag : Reg
+  original : Option Reg
+
+/-- Some kernels narrow the saved thread identifier after the last shuffle. -/
+def Ports.early (p : Ports) : Ports := {p with tid := p.original.getD p.tid}
+
+def Ports.testLen (p : Ports) := if p.original.isSome then 3 else 2
 
 def pins (p : Ports) (i : ℕ) (rs : SymRegs) : SymRegs := (p.tid,UInt64.ofNat i)::rs
 

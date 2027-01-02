@@ -392,19 +392,18 @@ theorem significand_lt {w n : ℕ} {q : ℤ} (e : f64.ex false w = .num false n 
     simp only [Bool.false_eq_true, ↓reduceIte, show f64.fracWidth = 52 by decide] at he
     split at he <;> omega
 
-/-- Shifting an integer significand by a power of two within the normal
-range involves no rounding. This also covers the integer prefixes. -/
-theorem round_shift (neg : Bool) (n : ℕ) (q : ℤ) {a : ℕ} {b : ℤ} (hs : a < 2^53)
-    (small : (n:ℝ)*2^q = a*(2:ℝ)^b)
-    (h : InRange (n * (2:ℝ)^q)) :
-    ∃ v, f64.round .rn false false (.num neg n 1 q) = some v ∧
-      Represents neg v (n * (2:ℝ)^q) := by
+/-- Exact rounding of a quotient whose value fits a binary64 significand. -/
+theorem round_ratio (neg : Bool) (n d : ℕ) (q : ℤ) (hd : 0 < d) {a : ℕ} {b : ℤ} (hs : a < 2^53)
+    (small : (n:ℝ)/d*2^q = a*(2:ℝ)^b)
+    (h : InRange ((n:ℝ) / d * (2:ℝ)^q)) :
+    ∃ v, f64.round .rn false false (.num neg n d q) = some v ∧
+      Represents neg v ((n:ℝ) / d * (2:ℝ)^q) := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · refine ⟨f64.sign neg, ?_, ⟨0, -1074, ?_, by simp⟩⟩
     · rw [Fmt.round, ite_eq_left rfl, ite_eq_left (Nat.zero_le _), Nat.add_zero]
     · cases neg <;> decide +kernel
-  let x := (n:ℝ) * 2^q
-  have he : realOf n 1 q = x := by simp [realOf, x]
+  let x := (n:ℝ) / d * 2^q
+  have he : realOf n d q = x := rfl
   have lt : x < (2:ℝ)^(b + 53) := by
     unfold x
     rw [small, zpow_add₀ (by norm_num) b 53, mul_comm]
@@ -423,27 +422,37 @@ theorem round_shift (neg : Bool) (n : ℕ) (q : ℤ) {a : ℕ} {b : ℤ} (hs : a
     exact mul_div_assoc _ _ _
   have s := significands pos
   rw [grid, Int.floor_natCast, Int.ceil_natCast] at s
-  let k := q - Int.log 2 (realOf n 1 q) + 52
-  have err := rint_error (n := n) (d := 1) (by decide) neg k
+  let k := q - Int.log 2 (realOf n d q) + 52
+  have err := rint_error (n := n) (d := d) hd neg k
   unfold k at err
   rw [normalized, he, grid, abs_le] at err
-  have err' : (Mode.rn.rint neg n 1 k : ℝ) = m := by
+  have err' : (Mode.rn.rint neg n d k : ℝ) = m := by
     by_contra! neq
     rcases lt_or_gt_of_ne neq with a | a
-    · have t : Mode.rn.rint neg n 1 k < m := by exact_mod_cast a
-      have u : (Mode.rn.rint neg n 1 k : ℝ) + 1 ≤ m := by exact_mod_cast t
+    · have t : Mode.rn.rint neg n d k < m := by exact_mod_cast a
+      have u : (Mode.rn.rint neg n d k : ℝ) + 1 ≤ m := by exact_mod_cast t
       unfold k at u
       rw [he] at u
       linarith only [err.1, u]
-    · have t : m < Mode.rn.rint neg n 1 k := by exact_mod_cast a
-      have u : (m:ℝ) + 1 ≤ Mode.rn.rint neg n 1 k := by exact_mod_cast t
+    · have t : m < Mode.rn.rint neg n d k := by exact_mod_cast a
+      have u : (m:ℝ) + 1 ≤ Mode.rn.rint neg n d k := by exact_mod_cast t
       unfold k at u
       rw [he] at u
       linarith only [err.2, u]
-  have t := word hn (by decide : 0 < 1) q .rn neg (by rwa [he]) m
+  have t := word hn hd q .rn neg (by rwa [he]) m
     (by omega) (by omega) (by exact_mod_cast err')
   rw [he, ← grid, div_mul_cancel₀ _ (ulp_pos x).ne'] at t
   exact t
+
+/-- Shifting an integer significand by a power of two within the normal
+range involves no rounding. This also covers the integer prefixes. -/
+theorem round_shift (neg : Bool) (n : ℕ) (q : ℤ) {a : ℕ} {b : ℤ} (hs : a < 2^53)
+    (small : (n:ℝ)*2^q = a*(2:ℝ)^b)
+    (h : InRange (n * (2:ℝ)^q)) :
+    ∃ v, f64.round .rn false false (.num neg n 1 q) = some v ∧
+      Represents neg v (n * (2:ℝ)^q) := by
+  simpa only [Nat.cast_one, div_one] using
+    round_ratio neg n 1 q (by decide) hs (b := b) (by simpa using small) (by simpa using h)
 
 theorem round_exact (neg : Bool) (n : ℕ) (q : ℤ) (hs : n < 2^53)
     (h : InRange (n * (2:ℝ)^q)) :

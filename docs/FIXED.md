@@ -116,7 +116,10 @@ of joint output laws. Review mathematical conventions and Lean instances used
 by overloaded symbols along with the displayed equations. TeX layout itself is
 outside the Lean kernel. `Subcircuit.Refines` states the kernel contract on
 all inputs and tapes. [The CUDA library](GPU.md) connects it to decoded PTX,
-typed readback and equality of the joint output laws.
+typed readback and equality of the joint output laws. To certify a whole
+submission, [bind the GPU theorem](GPU.md#certifying-a-submission) to
+`u.data.algorithm κ i` for every index and every algorithm. A theorem
+about one subcircuit or the preview index alone cannot establish this.
 
 ## Machine boundary
 

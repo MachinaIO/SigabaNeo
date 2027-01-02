@@ -38,9 +38,9 @@ def inWarp (x : ℕ → ℤ) (w : ℕ) := Reduction.warp 5 (fun k => x (w*32+k))
 theorem Scatter.write (h : Scatter C p rs) (hc : (P.env t).code = C)
     (hw : (P.env t).window = 0) (a : Table (P.env t) c) (snap : Snapshot c x N)
     (hi : i < 256)
-    (hs : Abs s p.partialSum.pc (regs p p.partialSum i (inWarp x (i/32) (i%32)) rs)) :
+    (hs : Abs s p.partialSum.pc (regs p.early p.partialSum i (inWarp x (i/32) (i%32)) rs)) :
     ∃ z, Lane P t blank M N s z (share c i) ∧ Abs z p.bar (pins p i rs) := by
-  obtain ⟨y,start,hy⟩ := (h.test i _).run (M := M) (N := N) (R := blank) hc hw hs
+  obtain ⟨y,start,hy⟩ := (h.test i _ hi).run (M := M) (N := N) (R := blank) hc hw hs
   rw [valueTest_eq _ hi] at hy
   unfold share
   by_cases he : i%32 = 0

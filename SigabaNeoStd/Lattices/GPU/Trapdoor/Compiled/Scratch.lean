@@ -1,5 +1,6 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Tree
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Masks
+import SigabaNeoStd.GPU.PTX.Block.View
+import SigabaNeoStd.GPU.PTX.Launch
 import SigabaNeoStd.GPU.PTX.Block.SharedPair
 
 /-!
@@ -25,9 +26,9 @@ def cells (x : ℕ → ℤ) (j : ℕ) : UInt64 :=
   let a := Reduction.totals x (j/2)
   u (if j%2 = 0 then lo a else hi a)
 
-def install (x : ℕ → ℕ → ℤ) (m : Mem) : Mem
+def install (n : ℕ) (x : ℕ → ℕ → ℤ) (m : Mem) : Mem
   | l@(.byte name (some (c,none)) i) =>
-    if name = symbol ∧ i < 128 then .num (bits (cells (x c) (i/8)).toNat (8*(i%8)) 8)
+    if name = symbol ∧ i < 128 ∧ c < n then .num (bits (cells (x c) (i/8)).toNat (8*(i%8)) 8)
     else m l
   | l => m l
 
@@ -35,10 +36,10 @@ def Snapshot (c : ℕ) (x : ℕ → ℤ) (m : Mem) := Shared.holds symbol c 16 (
 
 variable {c d i j : ℕ} {l : Loc} {e : Env Reg Loc} {m : Mem} {x : ℕ → ℤ}
 
-theorem installed (v : ℕ → ℕ → ℤ) (m : Mem) (c : ℕ) :
-    Snapshot c (v c) (install v m) := by
+theorem installed {n : ℕ} (v : ℕ → ℕ → ℤ) (m : Mem) (c : Fin n) :
+    Snapshot c (v c) (install n v m) := by
   intro i hi j hj
-  simp [install,sharedLoc,show 8*i+j < 128 by omega,show (8*i+j)/8 = i by omega,
+  simp [install,sharedLoc,c.isLt,show 8*i+j < 128 by omega,show (8*i+j)/8 = i by omega,
     show (8*i+j)%8 = j by omega]
 
 theorem owns (h : slot c i l) :
@@ -92,28 +93,9 @@ def putAt (i : ℕ) :=
 def readAt (i : ℕ) := low32 (low32 (1024 + shl32 (u i) 4))
 
 theorem readAt_eq (h : i < 8) : (readAt i).toNat = 1024+8*(2*i) := by
-  unfold readAt shl32
-  rw [toNat_ofNat_lt (by omega : i < 2^64)]
-  change (low32 (low32 (u 1024 + u ((i <<< 4) % 2^32)))).toNat = _
-  rw [Nat.shiftLeft_eq,← UInt64.ofNat_add,low32_ofNat (by omega),
-    low32_ofNat (by omega),toNat_ofNat_lt (by omega)]
-  omega
+  interval_cases i <;> decide
 
 theorem putAt_eq (h : i < 8) : (putAt (32*i)).toNat = 1024+8*(2*i) := by
-  have eq : shrw 32 (u (32*i)) 1 = shl32 (u i) (u 4) := by
-    unfold shrw shl32
-    rw [toNat_ofNat_lt (by omega : 32*i < 2^64),toNat_ofNat_lt (by omega : i < 2^64)]
-    change u ((32*i%2^32) >>> 1) = u ((i <<< 4)%2^32)
-    rw [Nat.shiftRight_eq_div_pow,Nat.shiftLeft_eq]
-    exact congrArg u (by omega)
-  unfold putAt
-  rw [eq]
-  have z := Digits.shiftMask (m := 27) (n := 4) (by decide) (by decide) (u i)
-  change low32 (shl32 (u i) (u 4) &&& 2147483632) = _ at z
-  rw [z,toNat_ofNat_lt (by omega)]
-  change (low32 (low32 (u 1024 + u (i%2^27*2^4)))).toNat = _
-  rw [← UInt64.ofNat_add,low32_ofNat (by omega),low32_ofNat (by omega),
-    toNat_ofNat_lt (by omega)]
-  omega
+  interval_cases i <;> decide
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum

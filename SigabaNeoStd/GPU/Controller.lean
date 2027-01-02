@@ -1,4 +1,5 @@
 import SigabaNeoStd.GPU.Certificate
+import SigabaNeoStd.GPU.PTX.Resident
 
 /-! # Finite controllers for several PTX invocations
 
@@ -16,6 +17,9 @@ inductive LaunchPlan : Type → Type 1 where
   | invoke {a o : ℕ} {Γ Δ : List Ty} (k : Kernel a Γ Δ o) (order : ExecutionOrder)
       (x : Env Γ) (b : ByteArray) (size : b.size = k.coinBytes)
       (cert : k.Realizes order) : LaunchPlan (Env Δ)
+  | resident (image : Artifact) (ℓ : Lachesis.Front.KLaunch) (numOut : ℕ)
+      (after : Contents ℓ.allocs) (cert : Resident image ℓ numOut after) :
+      LaunchPlan (Contents ℓ.allocs)
   | batch {ι α : Type} [Fintype ι] (f : ι → LaunchPlan α) : LaunchPlan (ι → α)
   | bind {α β : Type} (p : LaunchPlan α) (f : α → LaunchPlan β) : LaunchPlan β
 
@@ -28,6 +32,7 @@ def map (p : LaunchPlan α) (f : α → β) : LaunchPlan β := .bind p (fun a =>
 def eval : {α : Type} → LaunchPlan α → α
   | _, .pure x => x
   | _, .invoke k _ x b _ _ => k.run x b
+  | _, .resident _ _ _ after _ => after
   | _, @LaunchPlan.batch _ _ _ f => fun i => (f i).eval
   | _, .bind p f => (f p.eval).eval
 
@@ -41,6 +46,7 @@ def Executes : {α : Type} → LaunchPlan α → α → Prop
   | _, .invoke k order x b _ _, z =>
     ∃ p, decodePtx k.image = some p ∧ (k.call x).Fits b.size ∧
       (k.call x).Executes p b (k.encode z) order
+  | _, .resident image ℓ n _ _, z => Resident image ℓ n z
   | _, @LaunchPlan.batch _ _ _ f, z => ∀ i, (f i).Executes (z i)
   | _, .bind p f, z => ∃ y, p.Executes y ∧ (f y).Executes z
 
@@ -50,6 +56,7 @@ theorem executes (p : LaunchPlan α) : p.Executes p.eval := by
   | invoke k order x b size cert =>
     obtain ⟨prog,hd,hr⟩ := cert
     exact ⟨prog,hd,size.symm ▸ (hr x).1,(hr x).2 b size⟩
+  | resident _ _ _ _ cert => exact cert
   | batch f ih => exact ih
   | bind p f ih step => exact ⟨p.eval,ih,step _⟩
 
@@ -57,6 +64,7 @@ theorem executes (p : LaunchPlan α) : p.Executes p.eval := by
 def count (weight : Artifact → ℕ) : {α : Type} → LaunchPlan α → ℕ
   | _, .pure _ => 0
   | _, .invoke k _ _ _ _ _ => weight k.image
+  | _, .resident image _ _ _ _ => weight image
   | _, @LaunchPlan.batch _ _ _ f => ∑ i, (f i).count weight
   | _, .bind p f => p.count weight + (f p.eval).count weight
 

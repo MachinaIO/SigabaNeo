@@ -1,6 +1,6 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Refine
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Gram
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Widths
+import SigabaNeoStd.Lattices.Trapdoor.MP12.Gram
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Mass
 
 /-!
 # The fixed-point bounds passed to the correction comparison
@@ -23,21 +23,6 @@ open scoped Matrix
 namespace Decision
 
 variable {n m : ℕ}
-
-def shift (b : ℕ) := Geometric.gLog b - 4
-
-theorem shift_le (b : ℕ) : shift b ≤ 30 := by
-  have h := Geometric.gLog_le b
-  unfold shift
-  omega
-
-theorem gadgetWidth_eq {b : ℕ} (hb : 2 ≤ b) : gadgetWidth (shift b) = Profile.G b := by
-  have h := Nat.clog_pos (by decide : 1 < 2) (lt_min hb (by decide : 1 < 2013265921))
-  unfold gadgetWidth shift Geometric.gLog Profile.G
-  rw [Nat.add_sub_of_le (by omega)]
-
-theorem proposalWidth_eq {b : ℕ} (hb : 2 ≤ b) : proposalWidth (shift b) = Profile.S b := by
-  rw [proposalWidth, gadgetWidth_eq hb, Profile.S]
 
 def firstTerm (v : RV n) : ℝ := SigabaNeo.Lattices.Trapdoor.MP12.sq v / 2^80
 

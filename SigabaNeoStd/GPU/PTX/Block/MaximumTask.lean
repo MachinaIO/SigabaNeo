@@ -1,8 +1,9 @@
 import SigabaNeoStd.GPU.PTX.Block.MaximumPath
+import SigabaNeoStd.GPU.PTX.Block.MaximumTarget
 import SigabaNeoStd.GPU.PTX.Block.Bounded
 
 /-!
-# Rely and guarantee conditions for one maximum
+# Rely and guarantee conditions for concurrent maxima
 
 Other lanes may raise the value at any instruction boundary. They must
 keep it under the common upper bound and leave this lane's payload alone.
@@ -14,24 +15,24 @@ open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.
 set_option maxHeartbeats 1500000
 set_option maxRecDepth 8192
 
-variable {T : Type} {P : Machine T} {t : T} {s z : Thread} {w : Word}
-  {R W U V : Loc → Prop} {M N : Mem} {a b i k v cap : ℕ} {H J : Thread → Prop}
+variable {T : Type} {P : Machine T} {t : T} {s z : Thread} {α : Type} [SemilatticeSup α] {w : Target α}
+  {R W U V : Loc → Prop} {M N : Mem} {i k : ℕ} {a b v cap : α} {H J : Thread → Prop}
 
-def Word.Grows (w : Word) (cap : ℕ) (m m' : Mem) :=
+def Target.Grows (w : Target α) (cap : α) (m m' : Mem) :=
   ∀ a, w.Has m a → a ≤ cap → ∃ b, w.Has m' b ∧ a ≤ b ∧ b ≤ cap
 
-theorem Word.Grows.same {m m' : Mem} (eq : ∀ l, w.owns l → m l = m' l) :
+theorem Target.Grows.same {m m' : Mem} (eq : ∀ l, w.owns l → m l = m' l) :
     w.Grows cap m m' :=
-  fun a ha h => ⟨a,ha.same eq,le_rfl,h⟩
+  fun a ha h => ⟨a,w.same ha eq,le_rfl,h⟩
 
-theorem Word.Grows.trans {m₁ m₂ m₃ : Mem}
+theorem Target.Grows.trans {m₁ m₂ m₃ : Mem}
     (p : w.Grows cap m₁ m₂) (q : w.Grows cap m₂ m₃) : w.Grows cap m₁ m₃ := by
   intro a ha h
   obtain ⟨b,hb,le,hb'⟩ := p a ha h
   obtain ⟨c,hc,le',hc'⟩ := q b hb hb'
   exact ⟨c,hc,le.trans le',hc'⟩
 
-def group (P : Machine T) (g : T → Prop) (r : ℕ) (w : Word) (R W : Loc → Prop) (cap : ℕ) :
+def group (P : Machine T) (g : T → Prop) (r : ℕ) (w : Target α) (R W : Loc → Prop) (cap : α) :
     Rule (State T) (Event T) where
   edge := Next P
   permits := fun e => g e.1 ∧ level e.2 ≤ r
@@ -39,10 +40,10 @@ def group (P : Machine T) (g : T → Prop) (r : ℕ) (w : Word) (R W : Loc → P
   effect := fun x e y => effect g (fun _ => True)
     (fun l => W l ∨ w.owns l) x e y ∧ w.Grows cap x.mem y.mem
 
-abbrev task (P : Machine T) (t : T) := group P (· = t) 0
+abbrev task (P : Machine T) (t : T) (w : Target α) := group P (· = t) 0 w
 
-structure Check (t : T) (w : Word) (R U : Loc → Prop) (M N : Mem)
-    (H : Thread → Prop) (b cap : ℕ) (x : State T) : Prop where
+structure Check (t : T) (w : Target α) (R U : Loc → Prop) (M N : Mem)
+    (H : Thread → Prop) (b cap : α) (x : State T) : Prop where
   lane : H (x.thread t)
   input : ∀ l, R l → M l = x.mem l
   output : ∀ l, U l → N l = x.mem l
@@ -78,12 +79,12 @@ theorem plain {g : T → Prop} {r : ℕ} {F K : State T → Prop}
     refine ⟨can,fun e z he hz => ?_⟩
     obtain ⟨good,hz'⟩ := go e z he hz
     refine ⟨⟨good.mono (fun _ => id) (fun _ _ => trivial) (fun l hl => .inl (sub l hl)),
-      Word.Grows.same ?_⟩,ih hz' (keep _ _ _ good (stable _ _ hy start))⟩
+      Target.Grows.same ?_⟩,ih hz' (keep _ _ _ good (stable _ _ hy start))⟩
     exact fun l hl => good.1.bytes _ (fun hv => free _ (sub _ hv) hl)
 
 theorem regular (h : Lane P t R M N s z V)
     (sub : ∀ l, V l → W l) (old : ∀ l, U l → W l)
-    (free : ∀ l, W l → ¬R l) (sep : ∀ l, W l → ¬w.owns l) (cap b : ℕ) :
+    (free : ∀ l, W l → ¬R l) (sep : ∀ l, W l → ¬w.owns l) (cap b : α) :
     ∃ k, ∀ x, Check t w R U M N (· = s) b cap x →
       (task P t w R W cap).Bounded
         (Check t w R (fun l => U l ∨ V l) M N (· = z) b cap) k x := by
@@ -107,6 +108,6 @@ theorem regular (h : Lane P t R M N s z V)
     exact ⟨trivial,fun l hl => (g.input l hl).trans
       (he.1.bytes l fun hv => free l (sub l hv) hl),
       fun l hl => (g.output l hl).trans (he.1.bytes l hl.2),
-      a,ha.same (fun l hl => he.1.bytes l fun hv => sep l (sub l hv) hl),lo,hi⟩
+      a,w.same ha (fun l hl => he.1.bytes l fun hv => sep l (sub l hv) hl),lo,hi⟩
 
 end PtxSym.Block.Maximum

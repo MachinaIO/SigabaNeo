@@ -1,70 +1,68 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetBegin
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetReadSites
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetDistanceRun
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetDistance
 
-/-!
-# Form the candidate, recompute its divisor and measure the distance
--/
+/-! # From bounded prefix reads to the vote of a single lane -/
 
-namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Offer
-open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
-open Lachesis Lachesis.Front Lachesis.Exec
+namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget
 
-set_option maxRecDepth 100000
-set_option maxHeartbeats 6000000
+open PtxSym PtxSym.Block PtxSym.Block.Scalar PtxSym.Block.Scalar.IntOp
+open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
+open Shape
 
-open Geometric
-open LiftFix (lo hi Yields)
-open Distance (Trace)
-open Distance.Trace (block enter push)
-open Entry (Params Id machine coeff lane)
+set_option maxRecDepth 65536
+set_option maxHeartbeats 8700000
 
-variable {base w e k l : ℕ} {q : Trial.Params} {d : LoopState}
-  {p : Params} {t : Id p} {s : Thread} {R : WriteSet} {M N : Mem}
 
-variable {r : Trial.Prefix}
+namespace Draw
+variable {p : Plan} {a : Draw p} {pos i k j x y : ℕ} {M N : Mem}
+  {R W : WriteSet} {s z : Thread} {T : Type} {P : Machine T} {t : T}
 
-def fields (q : Trial.Params) (r : Trial.Prefix) : SymRegs :=
-  (335,u (Trial.distance q r % 2^64))::(336,u (Trial.distance q r / 2^64))::
-    push (Candidate.result q r) []
 
-def proposed (t : Id p) (d : LoopState) (q : Trial.Params) (k : ℕ) (r : Trial.Prefix) :=
-  (307,u 0)::(fields q r ++ Context.ballot t d q k)
+def ballotSite : Ballot.Site := ⟨817,698,262,699⟩
 
-def denom (d : LoopState) (e : ℕ) : LiftFix.Words :=
-  [(141,d.i),(117,e),(125,d.norm)]
+theorem ballot_code : ballotSite.Code gadget_kernel.body := rfl
 
-private theorem divisor (h : d.Ready base w q) :
-    Yields (block 359 5) (denom d (extraCount base w)) [(307,0),(311,q.D)] := by
-  have ⟨I,E⟩ := Begin.bounds h
-  exact ⟨_,rfl,rfl,congrArg some ((Update.choose I E 1 2013265921 d.norm).trans h.den),trivial⟩
+theorem Valid.propose (h : a.Valid) (u : Screen.At .gadget P t) (pos i : ℕ) :
+    Moves P t blank blank M N (a.words pos i (a.first pos i) (a.extra pos i))
+      (a.candidate pos i) := by
+  intro s hs
+  obtain ⟨v,path,live,kept⟩ := Candidate.gadget (c:=a.floor) (e:=a.extra pos i)
+    (M:=M) (N:=N) u h.state.half_lt (a.first_lt pos i) s (hs.cut rfl (kept% 6))
+  have regs : holds v (a.loopRegs pos i) := hs.save kept rfl (kept% 55)
+  exact ⟨v,path,(Live.refl live.safe).cut live.pc ⟨live.reg _ _ rfl,live.reg _ _ rfl,live.reg _ _ rfl,regs⟩⟩
 
-private def written (i : ℕ) := decide (307 ≤ i ∧ i ≤ 311)
+theorem Valid.filtered (h : a.Valid) (u : Screen.At .gadget P t) (pos i : ℕ) :
+    Moves P t blank blank M N (a.comparePoint pos i) (a.compared pos i) := by
+  intro s hs
+  have width : p.s.logG < 64 := by have := h.state.plan.shape.exponent_bound;omega
+  obtain ⟨v,path,live,kept⟩ := Screen.previewGadget (M:=M) (N:=N)
+    (o:=a.offer pos i) u width (a.distance_lt pos i) h.state.left_range h.state.right_range
+    (a.bucket_le pos i) s (hs.cut rfl (kept% 9))
+  have regs : holds v (a.prepared pos i) := hs.save kept rfl (kept% 61)
+  exact ⟨v,path,(Live.refl live.safe).cut live.pc ⟨live.reg _ _ rfl,regs⟩⟩
 
-theorem run (h : d.Ready p.base p.width q) (hs : Abs s 336 (Read.initial t d q k r)) :
-    ∃ z, Lane (machine p) t R M N s z blank ∧ Abs z 396 (proposed t d q k r) := by
-  obtain ⟨v,l,hv⟩ := Candidate.run (R := R) (M := M) (N := N) (Entry.code t) h.valid
-    (γ := Context.ballot t d q k) (r := r) (fun e he => (Context.ballot_regs e he).1) hs (by live)
-  have bd := Begin.bounds h
-  have a := enter (P := machine p) (t := t) (R := R) (M := M) (N := N)
-    (ρ := denom d (extraCount p.base p.width)) written hv
-    ⟨bd.1.trans (by decide),bd.2.trans (by decide),h.length.trans (by decide),trivial⟩ (by live)
-  have b := a.more (Entry.code t) 5 rfl (divisor h)
-  obtain ⟨y,m,hy⟩ := b.leave ⟨by decide,h.valid.divisor.2.trans (by decide),trivial⟩ hv (by
-    simp [push,Candidate.result,Context.ballot,Context.kept,Context.steady,Context.fixed,
-      Context.complete,Context.destination,Entry.initial,written])
-  have read : ∀ i v, look (push [(307,0),(311,q.D)] (push (Candidate.result q r)
-      (Context.ballot t d q k))) i = some (u v) → v < 2^64 → y.regs i = some v :=
-    fun i v e lt => (hy.2.2 i _ e).trans (congrArg some (toNat_ofNat_lt lt))
-  have rem := h.valid.rem_lt
-  have hd := h.valid.divisor.2
-  obtain ⟨z,n,hz⟩ := Distance.run (R := R) (M := M) (N := N) (Entry.code t) (by
-    simp [push,Candidate.result,Context.ballot,Context.kept,Context.steady,Context.fixed,
-      Context.complete,Context.destination,Entry.initial,Distance.written]) hy
-    (read _ (lo (Trial.value q r)) rfl (Hint.lo_lt _))
-    (read _ (lo (Trial.center q)) rfl (Hint.lo_lt _))
-    (read _ q.D rfl (by omega)) (read _ (Trial.rem q) rfl (by omega))
-    (read _ 0 rfl (by decide)) (h.valid.delta r) hd rem
-  exact ⟨z,l.before (m.before n),hz.sub (Live.sub (by live))⟩
+private theorem vote_eq (o : Option Bool) :
+    AluOp.apply (.setp .ne 32 true) [Screen.code o,0] =
+      (decide (o ≠ some false)).toNat := by
+  cases o with
+  | none => rfl
+  | some b => cases b <;> rfl
 
-end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Offer
+theorem signal (u : Screen.At .gadget P t) (a : Draw p) (pos i : ℕ) :
+    Through P t blank blank M (a.compared pos i) M (a.voting pos i) := by
+  refine through (path:=.block 1 [] .stop) u ?_
+  exact path%[1,rfl,rfl,congrArg some (vote_eq (a.quick pos i)),kept% 62]
+
+theorem Valid.prepare (h : a.Valid) (u : Screen.At .gadget P t) (pos i : ℕ) :
+    Moves P t blank blank M N (a.words pos i (a.first pos i) (a.extra pos i))
+      (a.voting pos i) := by
+  intro s live
+  obtain ⟨v,q,hv⟩ := ((h.propose (M:=M) (N:=N) u pos i).after (h.difference u pos i)) s live
+  obtain ⟨z,r,hz⟩ := ((h.filtered (M:=M) (N:=N) u pos i).after (signal u a pos i)) v hv
+  exact ⟨z,q.pureEnd r,hz⟩
+
+theorem ready (h : Live s (a.voting pos i)) :
+    ballotSite.Ready (a.vote pos) (octet a.state.row) i s :=
+  ⟨h.safe,h.pc,h.reg _ _ rfl,h.reg _ _ rfl⟩
+end Draw
+
+end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget

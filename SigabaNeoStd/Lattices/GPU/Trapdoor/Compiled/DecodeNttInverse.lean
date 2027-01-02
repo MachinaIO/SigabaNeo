@@ -1,4 +1,4 @@
-import SigabaNeoStd.GPU.PTX.EntryText
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Source
 import SigabaNeoStd.GPU.PTX.DecodeGen
 
 /-!
@@ -15,8 +15,7 @@ set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
 def NttInverseText : String :=
-  ptx_entry "_ZN6sigaba4mp1222raw_ntt_blocked_kernelILb0ELj4EjNS0_18RawNttMatrixSourceEEEvNS0_11RawNttBatchEmjjmT2_" from
-    (include_str ".." / "cuda" / "generated" / "mp12.ptx")
+  ptx_entry "_ZN6sigaba4mp1222raw_ntt_blocked_kernelILb0ELj4EjNS0_18RawNttMatrixSourceEEEvNS0_11RawNttBatchEmjjmT2_" from mp12_source
 
 def ntt_inverseArt : Artifact := ⟨"_ZN6sigaba4mp1222raw_ntt_blocked_kernelILb0ELj4EjNS0_18RawNttMatrixSourceEEEvNS0_11RawNttBatchEmjjmT2_", NttInverseText.toUTF8⟩
 

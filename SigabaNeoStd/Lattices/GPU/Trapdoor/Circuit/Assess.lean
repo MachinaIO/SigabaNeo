@@ -12,6 +12,8 @@ A tie both selects the latter and requests three suffix words.
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Gates
 
+set_option exponentiation.threshold 512
+
 open SigabaNeo.Fixed.Unsigned (Context Word U64 Flag)
 open Geometric Double
 
@@ -30,14 +32,14 @@ def Shape.argument (e : Shape) (v : ℕ) : Argument :=
   | .white k => .white v (2^k)
   | .gadget _ a b k => .gadget v a b (2^k)
 
-def Shape.operands (e : Shape) (v : Word C 128) : Binary.Pair C :=
+def Shape.operands (e : Shape) (v : Word C 192) : Binary.Pair C :=
   match e with
   | .white k => Binary.white (v.slice 0 64) k
   | .gadget _ a b k => Binary.gadget v a b k
 
-variable {e : Shape} {v : Word C 128} {b : U64 C} {a : Word C 192}
+variable {e : Shape} {v : Word C 192} {b : U64 C} {a : Word C 192}
 
-theorem Shape.bound (hf : PTX.Fits (e.argument x)) : x < 2^128 := by
+theorem Shape.bound (hf : PTX.Fits (e.argument x)) : x < 2^192 := by
   cases e
   · exact hf.1.trans (by decide)
   · exact hf.1
@@ -55,19 +57,19 @@ theorem Shape.operands_eq (hv : (v.bits r).toNat = x) (hf : PTX.Fits (e.argument
     rcases hf with ⟨_,⟨hl,hu⟩,⟨hm,hw⟩,j,hj,he⟩
     have hk : k = j := Nat.pow_right_injective (by decide : 2 ≤ 2) he
     exact Binary.gadget_eq hv (show k ≤ 64 by omega)
-      ⟨hl,hu.trans (by decide)⟩ ⟨hm,hw.trans (by decide)⟩
+      ⟨hl,hu⟩ ⟨hm,hw⟩
 
-def Shape.exactCut (e : Shape) (v : Word C 128) (b : U64 C) : Word C 192 :=
+def Shape.exactCut (e : Shape) (v : Word C 192) (b : U64 C) : Word C 192 :=
   cutoff (ratio (e.argument 0).denominator (v.fullMul v (by decide))) b
 
 theorem Shape.exactCut_eq (hv : (v.bits r).toNat = x) (hb : (b.bits r).toNat = i)
-    (hi : i < 16) (hd : 0 < (e.argument x).denominator ∧ (e.argument x).denominator ≤ 2^194) :
+    (hi : i < 16) (hd : 0 < (e.argument x).denominator ∧ (e.argument x).denominator ≤ 2^326) :
     ((e.exactCut v b).bits r).toNat = resolve (e.argument x) i := by
   have h1 : (e.argument 0).denominator = (e.argument x).denominator := by cases e <;> rfl
   have h2 : (e.argument x).numerator = x*x := by cases e <;> rfl
-  have hn : ((v.fullMul v (by decide)).bits r).toNat = (e.argument x).numerator % 2^256 := by
-    have hl : x*x < 2^256 := by
-      have h : x < 2^128 := hv ▸ (v.bits r).isLt
+  have hn : ((v.fullMul v (by decide)).bits r).toNat = (e.argument x).numerator % 2^384 := by
+    have hl : x*x < 2^384 := by
+      have h : x < 2^192 := hv ▸ (v.bits r).isLt
       exact (Nat.mul_le_mul_right x h.le).trans_lt (Nat.mul_lt_mul_of_pos_left h (by positivity))
     rw [h2, Nat.mod_eq_of_lt hl, Word.bits_fullMul, hv]
   rw [Shape.exactCut, h1]
@@ -100,7 +102,7 @@ theorem reply_eq {fast : Word C 2} {coin cut : Word C 192} {q : Option Bool} {u 
   | none => rfl
   | some q => cases q <;> rfl
 
-def assess (e : Shape) (v : Word C 128) (b : U64 C) (a : Word C 192) : Word C 2 :=
+def assess (e : Shape) (v : Word C 192) (b : U64 C) (a : Word C 192) : Word C 2 :=
   v.shareThree b a fun y j u ↦
     reply (Binary.compare (e.operands y) j (u.slice 166 26)) u (e.exactCut y j)
 

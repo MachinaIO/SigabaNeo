@@ -1,9 +1,11 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.WordOrder
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecodeWhiteDefs
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecodeDecisionRefillDefs
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecodeDecisionFirst
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecodeGadgetDefs
 
 /-!
-# Local comparison loops in white and decision_refill
+# Local comparison loops in the sampler entry points
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Lex
@@ -13,39 +15,63 @@ open Lachesis Lachesis.Front Lachesis.Exec
 set_option maxRecDepth 62000
 set_option maxHeartbeats 20000000
 
-def whiteStart : Site := ⟨549,550,8,false,691,346,347⟩
+def whiteStart : Site := ⟨893,867,12,false,1078,519,520⟩
 
 theorem whiteStart_code : Gate whiteStart white_kernel.body :=
   ⟨⟨by decide,by decide,by decide,rfl,rfl,rfl,(fun h => by cases h),
     rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,rfl,rfl⟩
 
-def whiteDivide : Site := ⟨604,585,8,true,619,346,347⟩
+def whiteDivide : Site := ⟨967,913,12,true,982,519,520⟩
 
-theorem whiteDivide_code : Divide whiteDivide white_kernel.body 679 :=
+theorem whiteDivide_code : Divide whiteDivide white_kernel.body 1066 :=
   ⟨⟨⟨by decide,by decide,by decide,rfl,rfl,rfl,fun _ => rfl,
     rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,rfl,rfl,rfl,rfl⟩,rfl,rfl⟩
 
-def whiteCoin : Site := ⟨2190,2006,6,true,2205,350,349⟩
+def whiteCoin : Site := ⟨2577,2350,6,true,2592,358,522⟩
 
 theorem whiteCoin_code : Order whiteCoin white_kernel.body 1 0 :=
   ⟨⟨by decide,by decide,by decide,rfl,rfl,rfl,fun _ => rfl,
     rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,rfl,rfl,rfl,rfl⟩
 
-def refillStart : Site := ⟨933,785,8,false,963,4,5⟩
+def gadgetStart : Site := ⟨1516,1392,12,false,1701,1044,1045⟩
+
+theorem gadgetStart_code : Gate gadgetStart gadget_kernel.body :=
+  ⟨⟨by decide,by decide,by decide,rfl,rfl,rfl,(fun h => by cases h),
+    rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,rfl,rfl⟩
+
+def gadgetDivide : Site := ⟨1590,1438,12,true,1605,1044,1045⟩
+
+theorem gadgetDivide_code : Divide gadgetDivide gadget_kernel.body 1689 :=
+  ⟨⟨⟨by decide,by decide,by decide,rfl,rfl,rfl,fun _ => rfl,
+    rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,rfl,rfl,rfl,rfl⟩,rfl,rfl⟩
+
+def gadgetCoin : Site := ⟨3202,2875,6,true,3217,883,1047⟩
+
+theorem gadgetCoin_code : Order gadgetCoin gadget_kernel.body 1 0 :=
+  ⟨⟨by decide,by decide,by decide,rfl,rfl,rfl,fun _ => rfl,
+    rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,rfl,rfl,rfl,rfl⟩
+
+def firstStart : Site := ⟨1047,891,8,false,1072,7,8⟩
+
+theorem firstStart_code : Gate firstStart decision_first_kernel.body :=
+  ⟨⟨by decide,by decide,by decide,rfl,rfl,rfl,(fun h => by cases h),
+    rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,rfl,rfl⟩
+
+def refillStart : Site := ⟨1595,1310,8,false,1625,6,7⟩
 
 theorem refillStart_code : Gate refillStart decision_refill_kernel.body :=
   ⟨⟨by decide,by decide,by decide,rfl,rfl,rfl,(fun h => by cases h),
     rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,rfl,rfl⟩
 
-def refillLow : Site := ⟨2578,2282,6,false,2593,6,7⟩
+def refillUpper : Site := ⟨3229,2796,6,false,3244,8,9⟩
 
-theorem refillLow_code : Code refillLow decision_refill_kernel.body :=
+theorem refillUpper_code : Code refillUpper decision_refill_kernel.body :=
   ⟨by decide,by decide,by decide,rfl,rfl,rfl,(fun h => by cases h),
     rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
 
-def refillHigh : Site := ⟨4052,3643,6,false,4066,6,8⟩
+def refillLower : Site := ⟨4704,4158,6,false,4718,8,10⟩
 
-theorem refillHigh_code : Code refillHigh decision_refill_kernel.body :=
+theorem refillLower_code : Code refillLower decision_refill_kernel.body :=
   ⟨by decide,by decide,by decide,rfl,rfl,rfl,(fun h => by cases h),
     rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
 

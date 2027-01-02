@@ -1,76 +1,118 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.AdvanceBoot
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Carry
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.AdvanceState
 
-/-!
-# Fetching the remaining nine planes and the two zero extensions
--/
+/-! # Reading both CRT limbs into the carry chain -/
 
-namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Digits
-open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
-open Lachesis Lachesis.Front Lachesis.Exec
+namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Digits.Advance
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 1800000
+open PtxSym PtxSym.Block PtxSym.Block.Scalar PtxSym.Block.Scalar.IntOp
+open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
+open Shape Plane
 
-open Recovery WorkLayout
+set_option maxRecDepth 16384
+set_option maxHeartbeats 3000000
 
-namespace Advance
+open Planes Rows
+variable {s : Shape} {i j dst : ℕ} {R W : Loc → Prop} {heap : List Alloc}
+  {f : Source} {u : Cell.Threads s}
 
-variable {base w : ℕ} {work : Buffer} {heap : List Alloc} {f : Products} {j : ℕ} {s : Thread}
+theorem limit_le (h : s.Valid) : limit s ≤ 14 := by
+  have := h.gap_le.1
+  unfold limit skip
+  omega
 
-def carry (f : Products) (i j : ℕ) := word64 (Planes.acc (f.coeff i) (j+1) / 2^24)
+theorem gt {a b : ℕ} (ha : a < 2^32) (hb : b < 2^32) :
+    taken (bit (Cmp.gt.on 32 false a b)) = decide (b < a) := by
+  simp only [taken_bit,Cmp.on,Bool.false_eq_true,ite_false,Cmp.test,
+    Nat.mod_eq_of_lt ha,Nat.mod_eq_of_lt hb,Int.ofNat_lt]
 
-def atBranch (work : Buffer) (f : Products) (i j : ℕ) : SymRegs :=
-  [(4,u work.addr),(12,u (address i j)),(56,carry f i j),
-   (57,part (f.coeff i) (j+1)),(58,u (j+2)),(59,past (j+2))]
+section
+variable {T : Type} {P : Machine T} {t : T} (code : (P.env t).code = advance_kernel.body)
+    (a : Args s dst (P.env t) P.init) (par : ∀ l, Word.Param l → R l) (es : List Word.Edit)
 
-theorem fetch (h : Input base w work heap f) (t : Id w) (M : Mem) (hj : j < 11)
-    (hs : Abs s 56 (atLoop work f (index t) j)) :
-    let P := machine base w work heap
-    ∃ z, Lane P t (reads base w work) P.init M s z blank ∧
-      Abs z 81 (atStore work f (index t) j) := by
-  intro P
-  let i := index t
-  have hi : i < 61440 := index_limit h.width t
-  have hc : (P.env t).code = (kernel base w).body := rfl
-  have hw : (P.env t).window = 0 := window (args := [work.addr]) (heap := heap) (kernel base w) t
-  obtain ⟨a,first,ha⟩ := Advance.shift (P := P) (t := t) (R := reads base w work) (M := P.init)
-    (N := M) (src := 56) (dst := 56) hs hc rfl _ rfl (acc_lt f i (j+1))
-  obtain ⟨b,cmp,hb⟩ := straight (P := P) (t := t) (R := reads base w work) (M := P.init) (N := M)
-    ha hc hw 1 [] (atBranch work f i j) rfl ⟨rfl,rfl,rfl,rfl,rfl,congrArg some (bounds hj),trivial⟩
-  by_cases h' : j+2 < 11
-  · have no : past (j+2) = 0 := ite_eq_right (by omega)
-    obtain ⟨c,skip,ht⟩ := fall (P := P) (t := t) (R := reads base w work) (M := P.init)
-      (N := M) (p := 59) (dest := 81) hb hc rfl (congrArg some no)
-    let pos := ptr work (low32 (u (address i j) + 2048))
-    have hp : pos = ptr work (u (address i (j+2))) :=
-      congrArg (ptr work) (plus (j := j) (k := 2) hi (by omega))
-    have hm : address (index t) (j+2) < 675840 :=
-      lt_of_lt_of_le (address_pitch base (WorkLayout.index_lt t) h') (pitch_le base h.width)
-    obtain ⟨x,y⟩ := loads (a := off pos (4*(2*pitch base w)))
-      (b := off pos (4*(3*pitch base w))) h t h'
-      (by rw [hp,offset hm,off_eq]) (by rw [hp,offset hm,off_eq])
-    let total := signed (combine (u (f.main i (j+2)).val) (u (f.aux i (j+2)).val)) + carry f i j
-    obtain ⟨z,more,hz⟩ := straight (P := P) (t := t) (R := reads base w work) (M := P.init)
-      (N := M) ht hc hw 22 [u (f.main i (j+2)).val,u (f.aux i (j+2)).val]
-      [(4,u work.addr),(12,u (address i j)),(56,total),
-        (57,part (f.coeff i) (j+1)),(58,u (j+2))]
-      rfl ⟨x,y,rfl,rfl,rfl,rfl,rfl,trivial⟩
-    have eq : total = word64 (Planes.acc (f.coeff i) (j+2)) := by
-      unfold total carry
-      rw [signed_coeff f i (j+2),word_add,Planes.acc.eq_2 _ (j+1),Planes.input,ite_eq_left h']
-    rw [eq] at hz
-    exact ⟨z,first.before (cmp.before (skip.before more)),hz⟩
-  · have yes : past (j+2) ≠ 0 := by
-      rw [past,ite_eq_left (by omega)]
-      decide
-    obtain ⟨z,jump,hz⟩ := taken (P := P) (t := t) (R := reads base w work) (M := P.init)
-      (N := M) (p := 59) (dest := 81) hb hc rfl rfl yes
-    have eq : carry f i j = word64 (Planes.acc (f.coeff i) (j+2)) := by
-      rw [Planes.acc.eq_2 _ (j+1),Planes.input,ite_eq_right h',add_zero];rfl
-    refine ⟨z,first.before (cmp.before jump),hz.sub (Live.sub ?_)⟩
-    exact ⟨rfl,rfl,congrArg some eq,rfl,rfl,trivial⟩
+include code a par
 
-end Advance
+/-- The two branches share the same projection of a coefficient index.
+They use distinct live registers for the input and output planes. -/
+theorem project (h : s.Valid) (hi : i < s.cells) (r : ℕ → ℤ) (j : ℕ) (write : Bool) :
+    let M := Word.patch P.init es
+    Through P t R W M (if write then writeAt s dst i j r else selected s dst i j r)
+      M (if write then ready s dst i j r else readAt s dst i j r) := by
+  have lt : i < 2^64 := by have := h.cells_range; omega
+  have hn : s.n < 2^32 := by have := h.n_le; omega
+  have fit : s.n < 2^64 := by omega
+  by_cases short : i < 2^32
+  · have g := (highWord_test lt).trans (decide_eq_true short)
+    have e := Lift.split_narrow h short
+    have d : Exact (.div 32 false) 2 [narrow i,narrow s.n] := by
+      rw [narrow_eq hn]; exact exact_div 32 _ h.n_pos hn
+    rw [extend_eq hn] at e
+    cases write <;>
+      refine through (path:=.block 3 [.load s.n] (.branch true (.block 7 [] .stop))) code ?_
+    · exact path%[Word.load_param a.n par es,2,congrArg some g,2,d,4,rfl,rfl,rfl,
+        congrArg some e.1,congrArg some e.2,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
+        True.intro]
+    · exact path%[Word.load_param a.n par es,2,congrArg some g,2,d,4,rfl,rfl,rfl,
+        congrArg some e.1,congrArg some e.2,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
+        rfl,True.intro]
+  · have g := (highWord_test lt).trans (decide_eq_false short)
+    have e := Lift.split_wide h lt
+    rw [extend_eq hn] at e
+    cases write <;>
+      refine through (path:=.block 3 [.load s.n] (.branch false (.block 3 [] (.branch true .stop)))) code ?_
+    · exact path%[Word.load_param a.n par es,2,congrArg some g,exact_div 64 _ h.n_pos fit,2,rfl,
+        rfl,rfl,rfl,congrArg some e.1,congrArg some e.2,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
+        True.intro]
+    · exact path%[Word.load_param a.n par es,2,congrArg some g,exact_div 64 _ h.n_pos fit,2,rfl,
+        rfl,rfl,rfl,congrArg some e.1,congrArg some e.2,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
+        rfl,True.intro]
+end
 
-end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Digits
+def memory (s : Shape) (M : Mem) (f : Source) (i j : ℕ) :=
+  Word.patch M (edits s (value s f) i (target s j))
+
+theorem read (h : s.Valid) (placed : Placed heap) (src : Input s dst heap)
+    (adm : (call s dst heap).Admits advance_kernel) (hi : x u < s.cells) (hj : j < limit s)
+    (a : Args s dst ((prog s dst heap).env u) (prog s dst heap).init)
+    (allow : ∀ l, extra s l → R l) (old : before s (prog s dst heap).init f) :
+    let P := prog s dst heap
+    let i := x u
+    let M := memory s P.init f i j
+    Through P u R W M (beginAt s dst i j (term f i)) M (carriedAt s dst i j (term f i)) := by
+  let P := prog s dst heap
+  let i := x u
+  let r := term f i
+  let es := edits s (value s f) i (target s j)
+  let M := Word.patch P.init es
+  have par : ∀ l, Word.Param l → R l := fun _ hl => allow _ (.inl hl)
+  have guard := gt (show j < 2^32 by have := limit_le h; omega) (by decide : 10 < 2^32)
+  by_cases early : j < planes
+  · have g := guard.trans (decide_eq_false (by unfold planes at early; omega))
+    have a1 : Through P u R W M (beginAt s dst i j r) M (selected s dst i j r) := by
+      refine through (C:=advance_kernel.body) (path:=.block 1 [] (.branch false .stop)) rfl ?_
+      exact path%[1,congrArg some g,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
+      rfl,rfl,True.intro]
+    have a2 := project (P:=P) (t:=u) (W:=W) rfl a par es h hi r j false
+    have atWord := at_lt h hi early
+    have lo := untouched h hi early hj old false
+    have up := untouched h hi early hj old true
+    have l := lo.load (src.lo.generic placed adm ordinary rfl u.1 u.2 (show 0 < 4 by decide) atWord)
+      (fun l hl => allow l (sourceByte h hi early false l hl))
+    have b := up.load (src.hi.generic placed adm ordinary rfl u.1 u.2 (show 0 < 4 by decide) atWord)
+      (fun l hl => allow l (sourceByte h hi early true l hl))
+    rw [← right_lo (src.lo.lt placed (by decide) atWord),← codeIndex_eq h hi early] at l
+    rw [← right_hi (src.hi.lt placed (by decide) atWord),← codeIndex_eq h hi early] at b
+    have add : (crtCode (f i j false) (f i j true)+ofInt 64 (carry r j))%2^64 =
+        ofInt 64 (acc r j) := by
+      rw [crtCode_eq lo.1 up.1]
+      exact step_eq r early
+    refine (a1.chain a2).chain (through (C:=advance_kernel.body) (path:=.block 33
+      [.load s.stride,.load (f i j false),.load (f i j true)] .stop) rfl ?_)
+    exact path%[5,Word.load_param a.stride par es,8,l,2,b,15,rfl,rfl,congrArg some add,
+      rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,True.intro]
+  · have g := guard.trans (decide_eq_true (by unfold planes at early; omega))
+    have eq : acc r j = carry r j := by rw [acc_eq,input,ite_eq_right early,zero_add]
+    refine through (C:=advance_kernel.body) (path:=.block 1 [] (.branch true .stop)) rfl ?_
+    exact path%[1,congrArg some g,rfl,rfl,congrArg some (congrArg (ofInt 64) eq.symm),
+      rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,True.intro]
+
+end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Digits.Advance

@@ -1,43 +1,44 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.KeyLayout
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.WorkLayout
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Parameters
+
+/-! Compare all words of the runtime kernel arguments with the C++ objects. -/
 
 open SigabaNeo.Lattices.GPU.Trapdoor
 
-private def checkTower (line : String) : IO Unit := do
-  let some [b, n, count, d, p, k, power, hi, lo, g, h, gap, s, tiles, key, perturb, online] :=
-      ((line.splitOn " ").drop 1).mapM String.toNat?
-    | throw (IO.userError "invalid CRT tower row")
-  let w := count*d
-  let norm := Geometric.normAt b (k-1)
-  let bound := 1+4*n*n*136*w
-  let warpWords := 24 * Geometric.stepWords (s/2) * 32 + 72
-  unless k == Nat.clog b p && power == b^(k-1) && hi*2^64+lo == norm &&
-      h > 0 && (p*h)^2*4 ≥ g^2*norm && (p*h)^2 < g^2*norm &&
-      gap ≥ 36 && gap%2 == 0 && 2*bound < 2^gap && (gap == 36 || 2*bound ≥ 2^(gap-2)) &&
-      s == g*2^(gap/2) && tiles == (w*n+255)/256 &&
-      key == 136*n*(5*count+3*w) && perturb == ((136+w)*n+127)/128*warpWords+3 &&
-      online == n*count*((576+8*d)*Geometric.stepWords (g/2)+72) do
-    throw (IO.userError s!"CRT parameter mismatch in {line}")
-
 private def checkParameters (line : String) : IO Unit := do
-  let some (b :: w :: fields) := (line.splitOn " ").mapM String.toNat?
+  let some (b :: n :: d :: count :: r :: a :: m :: radius :: ta :: tt ::
+      attempts :: rounds :: white :: wt :: trials :: gt :: data) := (line.splitOn " ").mapM String.toNat?
     | throw (IO.userError "invalid MP12 parameter row")
-  let k := Nat.clog b 2013265921
-  let expected := [k, 136+w, Decision.shift b, 2^Geometric.gLog b, 2*Geometric.whiteHalf b,
-    Lifting.components b, Recovery.corrections b w, Geometric.stepWords (Geometric.whiteHalf b),
-    Geometric.digitHalf b, Geometric.normAt b (k-1), b^(k-1), Geometric.liftHalf b (k-1),
-    Geometric.columnWords b w, Compiled.WorkLayout.pitch b w / 1024, 4*w,
-    Layout.keyWords w, Layout.perturbWords b w - 3, Layout.perturbWords b w, Layout.onlineWords b w,
-    4*Compiled.KeyLayout.flagIndex w + 8 + 2*2050*8 + 4*(136+w)*1024,
-    4*Compiled.WorkLayout.drawStatus w + 16 + 4*1024,
-    8*Compiled.WorkLayout.coinIndex b w + 104, 8*(136+w)*1024+8]
-  unless fields == expected do
-    throw (IO.userError s!"parameter mismatch at {b}/{w}, got {fields}, expected {expected}")
+  unless 0 < count && count ≤ 64 && data.length == 35+12*count &&
+      b ≥ 2 && b < 2^32 && n > 0 && d > 0 && d ≤ 64 do
+    throw (IO.userError "invalid or truncated MP12 argument record")
+  let basis := (List.range count).map fun i ↦
+    Modulus.mk (data.getD (2*i) 0) (data.getD (2*i+1) 0)
+  let s : Shape := ⟨b,n,d,basis,r,a,⟨m,radius,ta,tt,attempts,rounds,white,wt,trials,gt⟩⟩
+  let mut rest := data.drop (2*count)
+  let check := fun (field : String) (expected actual : ℕ) ↦ do
+    unless actual == expected do
+      throw (IO.userError s!"{field} mismatch at radix {b}, N={n}, digits={d}, basis={repr basis}")
+  check "shape" s.packed (pack 64 (rest.take 20))
+  rest := rest.drop 20
+  for t in [s.lower, s.upper] do
+    check "scratch" (t.packed n) (pack 64 (rest.take 5))
+    rest := rest.drop 5
+  for (t,i) in basis.zipIdx do
+    check "tower" (s.tower i t) (pack 64 (rest.take 10))
+    rest := rest.drop 10
+    let h := s.liftHalf t
+    unless s.length t ≤ d && s.power t < t.p && t.p ≤ s.power t*b &&
+        h > 0 && (t.p*h)^2*4 ≥ s.g^2*s.norm t && (t.p*h)^2 < s.g^2*s.norm t do
+      throw (IO.userError s!"invalid lift parameters for {b}/{t.p}")
+  unless rest == [s.keyBytes,s.drawBytes,s.workBytes,s.outBytes,s.targetBytes] &&
+      s.gap ≥ 36 && s.gap%2 == 0 && s.gap ≤ 64 && s.scale ≤ 37 &&
+      (s.gap == s.gapCap || 2*s.gramBound < 2^s.gap) &&
+      (s.gap == 36 || 2*s.gramBound ≥ 2^(s.gap-2)) do
+    throw (IO.userError s!"allocation or precision mismatch at {b}/{n}/{d}")
 
 def main (args : List String) : IO Unit := do
   let [path] := args | throw (IO.userError "expected a parameter file")
   let rows ← IO.FS.lines path
   if rows.isEmpty then throw (IO.userError "empty MP12 parameter file")
-  for row in rows do
-    if row.startsWith "tower " then checkTower row else checkParameters row
-  IO.println s!"Matched {rows.size} runtime parameter records against Lean"
+  for row in rows do checkParameters row
+  IO.println s!"Matched {rows.size} runtime argument sets against Lean"

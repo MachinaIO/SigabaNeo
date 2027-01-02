@@ -9,8 +9,8 @@ maximum can appear in more than one write set. -/
 set_option maxHeartbeats 450000
 set_option maxRecDepth 8192
 
-variable {T : Type} {P : Machine T} {t : T} {w : Word} {g : T → Prop} {r cap : ℕ}
-  {R W S U : Loc → Prop} {M N : Mem} {x y : State T} {result : T → ℕ}
+variable {T : Type} {P : Machine T} {t : T} {α : Type} [SemilatticeSup α] {w : Target α} {g : T → Prop} {r : ℕ} {cap : α}
+  {R W S U : Loc → Prop} {M N : Mem} {x y : State T} {result : T → α}
 
 variable {I : Type} [Fintype I] {members : I → T → Prop} {reads writes : I → Loc → Prop}
 

@@ -1,34 +1,70 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.RefillTerm
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Product128
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.CutoffPack
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Accumulator
+import SigabaNeoStd.GPU.PTX.Block.Forward
+import SigabaNeoStd.GPU.PTX.Block.Stride
 
-/-!
-# The first decision adds each signed plane at its own bit position
--/
+/-! # Signed contributions to both decision kernels -/
 
-namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.DecisionFirst.Term
-open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
-open Lachesis Lachesis.Front Lachesis.Exec
+namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Decide
 
-set_option maxRecDepth 64000
-set_option maxHeartbeats 90000000
+open PtxSym PtxSym.Block PtxSym.Block.Scalar
+open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
+open PtxSym.Block.Warp PtxSym.Block.Straight
 
-open PtxSym.Block.Straight
-open Refill (sumReg)
+set_option maxRecDepth 24576
+set_option maxHeartbeats 3500000
 
-def input (x : ℕ) (y : ℤ) (j : ℕ) : File ℕ :=
-  [(166,lo y),(167,hi y),(40,j)] ++
-    (List.range 11).map (fun k => (sumReg k,Fixed.word x k))
 
-def output (x : ℕ) (y : ℤ) (s j : ℕ) : File ℕ :=
-  (List.range 11).map (fun k => (sumReg k,Refill.Term.result x y (208-s+j*s) k))
+namespace Term
 
-def writes (r : Reg) : Bool := r == 17 || (19 ≤ r && r ≤ 28) || 40 < r
+def Signed (y : ℤ) := -(2^127) ≤ y ∧ y < 2^127
 
-def checked (base width : ℕ) (x : ℕ) (y : ℤ) (s j : ℕ) :=
-  Forward (program s base width).body 235 555 writes (input x y j) (output x y s j)
+theorem Signed.small {y : ℤ} (h : Signed y) : |y| < 2^128 := by
+  unfold Signed at h
+  rw [abs_lt]
+  omega
 
-theorem all (base width : ℕ) (x : ℕ) (y : ℤ) (s j : ℕ) (hs : s ≤ 30) (hj : j < 3) :
-    checked base width x y s j := by
-  interval_cases s <;> interval_cases j <;>
-    exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩
+def mask (y : ℤ) := (AluOp.shr 64 true).apply [hi y,63]
+def wide (v : ℕ) := (AluOp.cvt 128 64 false).apply [v]
+def bottom (y : ℤ) := (AluOp.add 128).apply [wide (lo y),wide (mask y)]
+def carryOut (y : ℤ) := (AluOp.setp .ge 128 false).apply [bottom y,2^64]
+def top (y : ℤ) := (AluOp.add 128).apply
+  [wide (hi y),(AluOp.add 128).apply [wide (mask y),carryOut y]]
+def magnitude (y : ℤ) (v : ℕ) := (AluOp.xor 64).apply [(AluOp.cvt 64 128 false).apply [v],mask y]
+def narrow (v : ℕ) := (AluOp.cvt 32 64 false).apply [v]
+def right (v k : ℕ) := (AluOp.shr 64 false).apply [v,k]
+def left (v k : ℕ) := (AluOp.shl 64).apply [v,k]
 
-end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.DecisionFirst.Term
+def joined (a b k : ℕ) :=
+  if 64 ≤ k then right b (k-64)
+  else (AluOp.or 64).apply [right a k,left b (64-k)]
+
+def slice (a b s n : ℕ) : ℕ :=
+  if s+128 ≤ n ∨ n+32 ≤ s then 0
+  else if n < s then (AluOp.shl 32).apply [narrow a,s-n]
+  else narrow (joined a b (n-s))
+
+def fold (y : ℤ) (s i : ℕ) :=
+  (AluOp.xor 32).apply
+    [slice (magnitude y (bottom y)) (magnitude y (top y)) s (32*i),narrow (mask y)]
+
+def extend (v : ℕ) := (AluOp.cvt 64 32 false).apply [v]
+def plus (x y : ℕ) := (AluOp.add 64).apply [x,y]
+
+def step (x : ℕ) (y : ℤ) (s i c : ℕ) :=
+  plus (plus c (extend (Fixed.word x i))) (extend (fold y s i))
+
+def subtotal (x : ℕ) (y : ℤ) (s : ℕ) : ℕ → ℕ
+  | 0 => step x y s 0 (right (hi y) 63)
+  | i+1 => step x y s (i+1) (right (subtotal x y s i) 32)
+
+def result (x : ℕ) (y : ℤ) (s i : ℕ) :=
+  if i = 10 then (AluOp.add 32).apply [fold y s 10,
+    (AluOp.add 32).apply [Fixed.word x 10,narrow (right (subtotal x y s 9) 32)]]
+  else narrow (subtotal x y s i)
+
+end Term
+
+
+end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Decide

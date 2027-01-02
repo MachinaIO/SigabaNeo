@@ -112,7 +112,7 @@ def Pair (w : ℕ × ℕ) (s : ℝ × ℝ) :=
   Represents false w.1 s.1 ∧ Represents false w.2 s.2
 
 variable {lo hi : ℝ} {l u : ℕ} (inputs : Pair (l,u) (lo,hi))
-  (hl : Separated lo) (hh : Separated hi) (hle : lo ≤ hi) (hu : hi ≤ 64)
+  (hl : Separated lo) (hh : Separated hi) (hle : lo ≤ 64) (hu : hi ≤ 64)
 
 include inputs hl hh hle hu in
 theorem hornerWords_eq {k : ℕ} (h : 1 ≤ k) (h' : k ≤ 5)
@@ -276,7 +276,7 @@ def test (l u b : ℕ) (p : PrefixBits) : Option Bool :=
     else if gt ((alu .mul .rn).apply [s.1,t]) (cvt 32 ((AluOp.add 32).apply [p.val,1])) = 1 then some true
     else none
 
-include inputs hl hh hle in
+include inputs hl hh in
 theorem test_eq {b : ℕ} (hb : b ≤ 16) (p : PrefixBits) :
     test l u b p = (bounds lo hi).test b p := by
   have pc : (AluOp.add 32).apply [p.val,1] = p.val+1 := by
@@ -290,6 +290,7 @@ theorem test_eq {b : ℕ} (hb : b ≤ 16) (p : PrefixBits) :
   · simp only [ite_eq_left h]
   simp only [ite_eq_right h]
   have hu := (lt_of_not_ge h).le
+  have hle : lo ≤ 64 := le_of_not_gt (fun g => e (.inr g.le))
   have a := expWords_eq inputs hl hh hle hu
   have t := compare_range hl hh hle hu (show b < 16 by omega)
   have k : 26+b ≤ 41 := by omega
@@ -305,17 +306,15 @@ theorem source_eq {s c : ℝ} {h : ℕ} (f : Geometric.Source s c h) (z : ℤ)
     (a : Pair (l,u) ((f.data z).lo, (f.data z).hi))
     {b : ℕ} (hb : b ≤ 16) (p : PrefixBits) :
     test l u b p = (f.data z).test b p := by
-  have e := (f.arg z).enclosure (f.valid z)
   have t := source_separated f z
-  rw [test_eq a t.1 t.2 (e.lower.2.trans e.upper.1) hb]
+  rw [test_eq a t.1 t.2 hb]
   unfold Geometric.Source.data
   cases f.arg z <;> rfl
 
-theorem endpoints_eq (x : Decision.Bounds) (h : Decision.value x.lo ≤ Decision.value x.hi)
+theorem endpoints_eq (x : Decision.Bounds)
     (a : Pair (l,u) ((Decision.data x).lo, (Decision.data x).hi)) (p : PrefixBits) :
     test l u 0 p = (Decision.data x).test 0 p := by
   have t := endpoints_separated x
-  exact test_eq a t.1 t.2 ((Decision.lo_le x.lo).trans (h.trans (Decision.le_hi x.hi)))
-    (by decide) p
+  exact test_eq a t.1 t.2 (by decide) p
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Double.PTX

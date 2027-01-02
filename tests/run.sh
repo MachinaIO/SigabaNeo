@@ -7,22 +7,41 @@
 #   ./tests/run.sh --list               list test units without building
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if [[ " $* " == *" --list "* ]]; then
-  exec python3 -B python/tests/run_parallel.py "$@"
-fi
+for arg in "$@"; do
+  [[ "$arg" == -- ]] && break
+  if [[ "$arg" == --list ]]; then
+    exec python3 -B python/tests/run_parallel.py "$@"
+  fi
+done
 python3 -B python/check_layout.py
 python3 -B python/check_layout.py --project AssumptionLedger
-lake build > /dev/null
-python3 -B SigabaNeoStd/Lattices/GPU/cuda/check_gpu.py --lean
+# A removed proof module can leave an importable .olean behind. Require
+# the source before building, then audit the freshly built declaration.
+proof_module=PE.ExpLUT.GPU
+proof_source="AdvancedCryptography/${proof_module//.//}.lean"
+if [[ ! -f "$proof_source" ]]; then
+  echo "GPU audit failed for AdvancedCryptography.ExpLUT. Missing proof source $proof_source" >&2
+  exit 1
+fi
+# Suppress routine output without discarding the failing module and diagnostic.
+lake --quiet --log-level=error build
+lake env lean -s 131072 tests/GPURuntimeProofs.lean
+lake env lean -s 131072 tests/MP12Proofs.lean
 python3 -B SigabaNeoStd/Lattices/GPU/Trapdoor/cuda/check_mp12_gpu.py --lean
-lake -d AssumptionLedger build > /dev/null
+lake -d AssumptionLedger --quiet --log-level=error build
 (
   cd AdvancedCryptography
-  lake build > /dev/null
+  lake --quiet --log-level=error build AdvancedCryptography "$proof_module"
   lake env lean ../tests/VerifiedCircuits.lean
   lake env lean ../tests/DirectNAND.lean
   lake env lean ../tests/OracleModels.lean
+  lake env lean -s 131072 --run ../tests/GPURuntime.lean
 )
+LEAN_PATH="$PWD/AdvancedCryptography/.lake/build/lib/lean" \
+  python3 -B SigabaNeoStd/Lattices/GPU/cuda/check_gpu.py --lean \
+    --submission PE.ExpLUT AdvancedCryptography.ExpLUT "$proof_module" \
+    AdvancedCryptography.ExpLUT.GPU.backend AdvancedCryptography.ExpLUT.GPU.images \
+    AdvancedCryptography.ExpLUT.GPU.correct
 lake env lean tests/Standings.lean
 lake env lean tests/Asymptotic.lean
 lake env lean tests/Submission.lean

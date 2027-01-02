@@ -1,75 +1,58 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetVote
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetRelay
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetResolve
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetCorrection
 
-/-!
-# One scalar draw in the gadget kernel
+/-! # From the stage inputs to a sampled digit or failure -/
 
-The current stage determines the scalar parameters. The ballot,
-relay, tie comparison and retry logic are shared by all stages.
--/
+namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget
 
-namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Sampling
-open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
-open Lachesis Lachesis.Front Lachesis.Exec
+open PtxSym PtxSym.Block PtxSym.Block.Scalar PtxSym.Block.Scalar.IntOp
+open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
+open Shape Plan Octet
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 4000000
+set_option maxRecDepth 49152
+set_option maxHeartbeats 6300000
 
-open Entry (Params Id lane)
 
-structure Draw (p : Params) where
-  state : LoopState
-  param : Trial.Params
-  ready : state.Ready p.base p.width param
+namespace Stage
+variable {p : Plan} {u v : p.Id} {k i j n x y pos : ℕ} {a : Draw p} {b : Stage p}
+  {heap : List Alloc} {tape : WordTape} {M N : Mem} {l : Loc} {R W : WriteSet}
+  {s z : Thread}
 
-namespace Draw
 
-variable {p : Params}
+def digit (b : Stage p) (tape : WordTape) (pos : ℕ) :=
+  if b.outside then none else if b.divisor ≤ b.corrected.2 then none
+  else (b.draw tape).sample pos
 
-theorem valid (d : Draw p) : Trial.Valid d.param := d.ready.valid
+def outcome (b : Stage p) (tape : WordTape) (pos i : ℕ) :=
+  b.sampled i (b.digit tape pos)
 
-def Start (d : Draw p) (c : ℕ) (t : Id p) (s : Thread) : Prop :=
-  if c+d.param.step ≤ Read.stop p then Abs s 313 (Context.ballot t d.state d.param c)
-    else Abs s 2618 (Context.missing t d.state)
+theorem Valid.digit_bounds (h : b.Valid) {d : Digit} (ok : b.digit tape pos = some d) :
+    d.value < 2^64 ∧ d.pos < 2^38 := by
+  unfold digit at ok
+  split_ifs at ok <;> first | contradiction | exact (h.draw tape).result ok
 
-def End (d : Draw p) (o : Option (ℤ × ℕ)) (t : Id p) (s : Thread) : Prop :=
-  match o with
-  | none => Abs s 2618 (Context.missing t d.state)
-  | some (j,c) => Abs s 2618 (Context.done t d.state j c)
+theorem Valid.obtainDigit {g : Goal p b.row} (h : b.Valid) (access : Allows g)
+    (f : Source p g.heap tape M) (hp : pos < 2^38)
+    (tail : ∀ N, (∀ l, ¬p.workspace b.row l → M l = N l) →
+      Complete g N (Octet.At p (b.outcome tape pos))) :
+    Complete g M (Octet.At p (fun i => b.enter i pos)) := by
+  have hc (u : p.Id) : Screen.At .gadget (p.prog g.heap) u := rfl
+  have first (t : p.Id) (i : ℕ) := h.estimate (M:=M) (hc t) pos i
+  unfold outcome at tail
+  unfold digit at tail
+  by_cases bad : b.outside = true
+  · simp only [ite_eq_left bad] at first tail
+    exact (tail M (fun _ _ => rfl)).pure fun t => first t _
+  simp only [ite_eq_right bad] at first tail
+  have last (t : p.Id) (i : ℕ) :=
+    (first t i).chain (h.correct (hc t) tape pos i)
+  by_cases fail : b.divisor ≤ b.corrected.2
+  · simp only [ite_eq_left fail] at last tail
+    exact (tail M (fun _ _ => rfl)).pure fun t => last t _
+  simp only [ite_eq_right fail] at last tail
+  have ok : Complete g M (Octet.At p ((b.draw tape).initialized pos)) :=
+    (h.draw tape).sample (g:=g) (M:=M) access f hp (fun N ch => tail N ch)
+  exact ok.pure (v:=fun i => b.enter i pos) (fun t => last t (lane t))
+end Stage
 
-/-- Position immediately after consuming the prefix of the winner. -/
-abbrev next (d : Draw p) (c w : ℕ) := c+(w+1)*d.param.step
 
-noncomputable def codes (d : Draw p) (f : ℕ → Trial.Prefix) (l : ℕ) : ℕ :=
-  Sum.DecisionFirst.FP.code (Trial.verdict d.param (f l))
-
-theorem small (d : Draw p) (f : ℕ → Trial.Prefix) (l : ℕ) : d.codes f l ≤ 2 := by
-  unfold codes
-  rcases Trial.verdict d.param (f l) with _ | _ | _ <;> decide
-
-noncomputable def offered (d : Draw p) (f : ℕ → Trial.Prefix) (c : ℕ) (t : Id p) : SymRegs :=
-
-  Screen.offered t d.state d.param c (f (lane t))
-
-/-- State after the winning value and verdict have been broadcast. -/
-def Sent (d : Draw p) (f : ℕ → Trial.Prefix) (c w : ℕ) (t : Id p) (s : Thread) : Prop :=
-  Abs s 522
-    (Relay.site.payload (Vote.value d.param f) (d.codes f) (d.next c w) w (lane t) ++
-      d.offered f c t)
-
-def Received (d : Draw p) (j : ℤ) (n : ℕ) (b : Bool) (t : Id p) (s : Thread) : Prop :=
-  Abs s 2607 ((2342,u b.toNat)::(453,u (LiftFix.lo j))::Context.ballot t d.state d.param n)
-
-/-- Only the winning lane may replace its initial flag with an exact comparison. -/
-noncomputable def flags (d : Draw p) (f : ℕ → Trial.Prefix) (w : ℕ) (b : Bool) (l : ℕ) : ℕ :=
-  if l = w then b.toNat else if d.codes f l = 1 then 1 else 0
-
-def Ready (d : Draw p) (f : ℕ → Trial.Prefix) (k w n : ℕ) (b : Bool)
-    (t : Id p) (s : Thread) : Prop :=
-  Shuffle.accept.Ready (d.flags f w b) w (k%4) (lane t) s ∧
-    d.Received (Trial.value d.param (f w)) n b t (Shuffle.accept.cast (d.flags f w b) w s)
-
-end Draw
-
-end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Sampling
+end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget

@@ -2,6 +2,7 @@
 // repeatable test tapes only. The endpoint itself takes explicit tapes.
 #include "mp12.cu"
 #include "arguments.cuh"
+#include "test_vectors.cuh"
 #include "sampler.cuh"
 #include <algorithm>
 #include <cstdio>
@@ -26,7 +27,7 @@ static void check(cudaError_t err) {
 // One pinned staging buffer and one device buffer, refilled for every tape.
 // The modes replace a fresh tape by the inputs of the forced failure paths.
 struct Source {
-    enum Mode { fresh, deny, stale, zero, ones, reject, force_refine };
+    enum Mode { fresh, deny, stale, zero, ones, secret_ones, reject, force_refine };
     cudaStream_t s;
     uint64_t *host, *dev;
     std::mt19937_64 random{795271};
@@ -58,12 +59,17 @@ struct Source {
             check(cudaMemsetAsync(dev, m == zero ? 0 : 255, words*8, s));
             return dev;
         }
+        if (m == secret_ones) {
+            size_t prefix = size_t(cfg.sampling.public_trials)*cfg.sampling.columns*cfg.P*cfg.N;
+            check(cudaMemsetAsync(dev, 0, prefix*8, s));
+            check(cudaMemsetAsync(dev+prefix, 255, (words-prefix)*8, s));
+            return dev;
+        }
         if (m == force_refine) {
             // Bucket zero, left side, zero offset. The perturbation is zero.
-            unsigned N = cfg.N;
             std::fill_n(host, cfg.white_words, 0);
-            for (size_t warp = 0; warp < (cfg.D*N+white_per_warp-1)/white_per_warp; ++warp) {
-                auto *r = host + warp * (cfg.proposal_words*32*white_rounds + 3*tie_slots);
+            for (size_t warp = 0; warp < (cfg.coords()+white_per_warp-1)/white_per_warp; ++warp) {
+                auto *r = host + cfg.white_offset(warp);
                 for (unsigned j = 0; j < white_per_warp; ++j)
                     r[(j/32)*32*cfg.proposal_words + j%32] = 1;
             }
@@ -101,7 +107,7 @@ template<class F> static std::vector<uint64_t> transform(unsigned N, const Modul
     for (unsigned k = 1; k < N; ++k) powers[k] = u128(powers[k-1])*mod.psi%q;
     for (unsigned row = 0; row < count; ++row) {
         for (unsigned j = 0; j < N; ++j) {
-            int64_t v = int64_t(f(row*N+j))%int64_t(q);
+            i128 v = i128(f(row*N+j))%i128(q);
             uint64_t x = v < 0 ? q+v : v;
             a[reverse(j,N)] = u128(x)*powers[j]%q;
         }
@@ -110,8 +116,8 @@ template<class F> static std::vector<uint64_t> transform(unsigned N, const Modul
                 for (unsigned i = 0; i < step; ++i) {
                     uint64_t x = a[b+i];
                     uint64_t y = u128(a[b+step+i])*powers[i*(N/step)]%q;
-                    a[b+i] = (x+y)%q;
-                    a[b+i+step] = (x+q-y)%q;
+                    a[b+i] = (u128(x)+y)%q;
+                    a[b+i+step] = (u128(x)+q-y)%q;
                 }
         for (unsigned j = 0; j < N; ++j) out[row*N+reverse(j,N)] = a[j];
     }
@@ -122,6 +128,7 @@ struct Fixture {
     cudaStream_t s;
     Source source;
     Sampler sampler;
+    DeviceVectors vectors;
     Key *key;
     Output *out;
     uint64_t *target;
@@ -129,7 +136,7 @@ struct Fixture {
     static constexpr unsigned accepted_first = UINT32_MAX;
 
     const Parameters &cfg;
-    explicit Fixture(cudaStream_t stream, const Parameters &params) : s(stream), source(stream, params), sampler(params), cfg(params) {
+    explicit Fixture(cudaStream_t stream, const Parameters &params) : s(stream), source(stream, params), sampler(params), vectors(params), cfg(params) {
         check(sampler.create(s, Source::tape, &source));
         check(cudaMallocAsync(&key, cfg.key_bytes(), s));
         check(cudaMallocAsync(&out, cfg.output_bytes(), s));
@@ -158,6 +165,7 @@ struct Fixture {
         burned(std::max(cfg.perturb_words, cfg.online_words));
         auto x = download(cfg.x(out), cfg.coords(), s);
         require(download(cfg.out_status(out), 1, s)[0] == ok, "output status");
+        vectors.reply(u.data(),x.data());
         unsigned N = cfg.N;
         for (const auto &t : cfg.towers) {
             auto hx = transform(N,t.mod,cfg.D,[&](unsigned i) { return x[i]; });
@@ -210,12 +218,20 @@ static void run(const Parameters &cfg, unsigned repeats) {
         require(r.error == cudaSuccess && r.status == exhausted, "key tape exhaustion");
         f.rejected(f.sample(), exhausted, 1, "sampling with a failed key");
 
+        // Separate the secret tail from the public draws. For radius zero
+        // the only output is zero and no secret tape can be exhausted.
+        src.set(Source::secret_ones, cfg.key_words);
+        r = f.sampler.trap_gen(f.key);
+        require(r.error == cudaSuccess && r.status == (cfg.sampling.radius ? exhausted : ok),
+                "all-one secret tape");
+
         // TrapGen. A second use of its tape must fail.
         src.set(Source::fresh);
         r = f.sampler.trap_gen(f.key);
         require(bool(r) && src.calls == 1, "trap_gen");
         f.burned(cfg.key_words);
         f.a = download(cfg.a(f.key), cfg.P*cfg.coords(), s);
+        f.vectors.key(f.a.data());
         Key *other;
         check(cudaMallocAsync(&other, cfg.key_bytes(), s));
         src.set(Source::stale);
@@ -225,7 +241,7 @@ static void run(const Parameters &cfg, unsigned repeats) {
 
         // SamplePre with the proposal loop inside the endpoint.
         src.set(Source::fresh);
-        unsigned proposals = 0, refinements = 0;
+        unsigned long long proposals = 0, refinements = 0;
         for (unsigned i = 0; i < repeats; ++i) {
             f.set_target(i ? src.random()%q : q-1);
             src.calls = 0;
@@ -235,7 +251,7 @@ static void run(const Parameters &cfg, unsigned repeats) {
             proposals += r.proposals;
             refinements += r.refinements;
         }
-        printf("passes=%u proposals=%u refinements=%u\n", repeats, proposals, refinements);
+        printf("passes=%u proposals=%llu refinements=%llu\n", repeats, proposals, refinements);
 
         // A zero draw puts the acceptance probability just above the
         // largest representable coin. Its all-one prefix forces a tie.
@@ -243,7 +259,7 @@ static void run(const Parameters &cfg, unsigned repeats) {
         r = f.sample();
         f.accepted(r);
         require(r.proposals == 1 && r.refinements == 1 && src.calls == 2, "forced refinement");
-        printf("forced refinements=%u\n", r.refinements);
+        printf("forced refinements=%lu\n", r.refinements);
 
         // Reusing consumed tapes: first for the proposal, then for the digits.
         src.set(Source::stale);
@@ -266,8 +282,8 @@ static void run(const Parameters &cfg, unsigned repeats) {
 
         // Every proposal rejected: stop at the cap with one tape per attempt.
         src.set(Source::reject, cfg.perturb_words);
-        f.rejected(f.sample(), retry, max_proposals, "proposal cap");
-        require(src.calls == max_proposals, "tapes at the proposal cap");
+        f.rejected(f.sample(), retry, cfg.sampling.proposals, "proposal cap");
+        require(src.calls == cfg.sampling.proposals, "tapes at the proposal cap");
 
         // An invalid target is found by the device after an accepted proposal.
         src.set(Source::fresh);
@@ -282,6 +298,7 @@ static void run(const Parameters &cfg, unsigned repeats) {
         src.set(Source::fresh);
         require(bool(f.sampler.trap_gen(f.key)), "regenerated key");
         f.a = download(cfg.a(f.key), cfg.P*cfg.coords(), s);
+        f.vectors.key(f.a.data());
 
         // The endpoint remains usable after every failure above.
         f.set_target(1);

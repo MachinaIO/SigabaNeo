@@ -51,25 +51,25 @@ theorem slice_eq (x lo n : ℕ) : slice x lo n = x / 2 ^ (32 * lo) % 2 ^ (32 * n
 def divide (b : ℕ) : ℕ → ℕ → ℕ → ℕ
   | 0, _, a => a
   | i + 1, n, a =>
-    if b ≤ shl 8 n then divide b i (sub 8 (shl 8 n) b) (a ||| 2 ^ i) else divide b i (shl 8 n) a
+    if b ≤ shl 12 n then divide b i (sub 12 (shl 12 n) b) (a ||| 2 ^ i) else divide b i (shl 12 n) a
 
 /-- `quotient(n, d)`: six shifts of the denominator, the saturating comparison that sets
 `a.x[7] = 64`, then 230 loop iterations. -/
 def quotient (n d : ℕ) : ℕ :=
-  if (shl 8)^[6] d ≤ n then 64 * 2 ^ 224 else divide ((shl 8)^[6] d) 230 n 0
+  if (shl 12)^[6] d ≤ n then 64 * 2 ^ 224 else divide ((shl 12)^[6] d) 230 n 0
 
-theorem divide_eq {b : ℕ} (hb : b ≤ 2 ^ 255) (k n q : ℕ) (hn : n < b) :
+theorem divide_eq {b : ℕ} (hb : b ≤ 2 ^ 383) (k n q : ℕ) (hn : n < b) :
     divide b k n (2 ^ k * q) = 2 ^ k * q + 2 ^ k * n / b := by
   induction k generalizing n q with
   | zero => simp [divide, Nat.div_eq_of_lt hn]
   | succ k ih =>
-    have hm : shl 8 n = 2 * n := Nat.mod_eq_of_lt (by norm_num; omega)
+    have hm : shl 12 n = 2 * n := Nat.mod_eq_of_lt (by norm_num; omega)
     have e : 2 ^ (k + 1) = 2 ^ k * 2 := pow_succ 2 k
     rw [divide, hm]
     split
     next h =>
-      have hs : sub 8 (2 * n) b = 2 * n - b := by
-        rw [sub, show 2 * n + 2 ^ (32 * 8) - b = 2 * n - b + 2 ^ (32 * 8) by omega,
+      have hs : sub 12 (2 * n) b = 2 * n - b := by
+        rw [sub, show 2 * n + 2 ^ (32 * 12) - b = 2 * n - b + 2 ^ (32 * 12) by omega,
           Nat.add_mod_right]
         exact Nat.mod_eq_of_lt (by norm_num; omega)
       rw [hs, ← Nat.two_pow_add_eq_or_of_lt (Nat.pow_lt_pow_right (by norm_num) k.lt_succ_self) q,
@@ -83,10 +83,10 @@ theorem divide_eq {b : ℕ} (hb : b ≤ 2 ^ 255) (k n q : ℕ) (hn : n < b) :
         Nat.mul_assoc]
 
 /-- The division loop returns the saturated Q32.224 quotient. The bound on `d` keeps every
-shift inside 256 bits. -/
-theorem quotient_eq {n d : ℕ} (hd : 0 < d) (hd' : d < 2 ^ 249) :
+shift inside 384 bits. -/
+theorem quotient_eq {n d : ℕ} (hd : 0 < d) (hd' : d < 2 ^ 377) :
     quotient n d = min (64 * 2 ^ 224) (2 ^ 224 * n / d) := by
-  have hb : (shl 8)^[6] d = 64 * d := by
+  have hb : (shl 12)^[6] d = 64 * d := by
     simp only [Function.iterate_succ, Function.iterate_zero, Function.comp, shl, id]
     norm_num
     omega
@@ -107,7 +107,7 @@ theorem quotient_eq {n d : ℕ} (hd : 0 < d) (hd' : d < 2 ^ 249) :
 
 /-- The exact tie-break quotient of a sampler argument. -/
 theorem quotient_argument (x : Argument) (hd : 0 < x.denominator)
-    (hd' : x.denominator < 2 ^ 249) : quotient x.numerator x.denominator = x.quotient :=
+    (hd' : x.denominator < 2 ^ 377) : quotient x.numerator x.denominator = x.quotient :=
   quotient_eq hd hd'
 
 /-! ## `cutoff` -/

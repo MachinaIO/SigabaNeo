@@ -4,7 +4,7 @@ Definitions and proofs shared by claims and solutions, in the namespace `SigabaN
 `import SigabaNeoStd.Lattices` brings in the mathematical library. Import
 [`SigabaNeoStd.Lattices.GPU`](GPU.md) separately for reusable CUDA kernels and their
 subcircuit certificates. The [MP12 sampler](../SigabaNeoStd/Lattices/GPU/Trapdoor/README.md)
-uses an arbitrary integer radix and a separate width for the public left block.
+takes the degree, ordered primes, radix, digit count and public left-block width at runtime.
 A definitions file should import only the modules it needs.
 The library is part of the core and is pinned with it. Its definitions are part of the meaning of
 any claim that imports them, as cslib-frontier's are, so a submitter reads them as they read their
@@ -65,9 +65,11 @@ relates any enumeration of the coefficients to the independent perturbation law.
 Under the stated precision and width bounds, `MP12.Dyadic.finiteLaw_spec` gives
 the preimage equation and coefficient bound on the support, and bounds the
 statistical distance to the ideal law. [ExpLUT](../AdvancedCryptography/PE/ExpLUT/MP12/Finite.lean)
-instantiates these results for its real and simulated trapdoors. The fixed
-dimensions and moduli for the [GPU profiles](../SigabaNeoStd/Lattices/GPU/Trapdoor/Profile/)
-belong to the GPU implementation.
+instantiates these results for its real and simulated trapdoors. The
+[GPU implementation](../SigabaNeoStd/Lattices/GPU/Trapdoor/README.md)
+has separate runtime parameters and a finite-tape execution law. Its
+[controller theorems](../SigabaNeoStd/Lattices/GPU/Trapdoor/Circuit/Law.lean)
+retain the status and attempt counts.
 
 **The ideal distribution.** `Trapdoor.preimage B P τ` draws each column `K_j` of `K` from the
 discrete Gaussian of width `τ` on the coset `{x ∈ Z^m : B·x = P_j (mod q)}`, or is `none` if a coset

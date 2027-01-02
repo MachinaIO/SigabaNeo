@@ -106,15 +106,6 @@ theorem winner_unique (hj : j ≤ 8) (low : ∀ l < j, f l = false) (hit : j < 8
   Winner.winner_unique hj (fun l hl => (word_lane f g (by omega)).trans (low l hl))
     (fun h => (word_lane f g h).trans (hit h))
 
-/-- When every lane of the group votes exactly on an active probe, the
-compiled winner is the winner of the lane model. -/
-theorem winner_slot (c : Lanes.Cursor) {ε : ENNReal} {m : ℕ} {trial : PMF (Option ℤ)}
-    (slot : SigabaNeo.Lattices.Trapdoor.MP12.Stream.Slot ε m trial) (g : ℕ)
-    (h : ∀ l < 8, f l = Lanes.active (Lanes.probe c slot l)) :
-    Winner.winner (word f g) g = Lanes.winner c slot := by
-  rw [word_congr g h,winner_word]
-  rfl
-
 theorem vote_offers (G : Fin 4) (pc : ℕ) (f : ℕ → Bool) (j : ℕ) :
     Lanes.vote (offers G pc f) j = (decide (j/8 = G.val) && f (j%8)) := by
   rw [Lanes.vote]
@@ -165,7 +156,7 @@ structure Ready (v : Site) (f : ℕ → Bool) (G : Fin 4) (l : ℕ) (s : Thread)
 def cast (v : Site) (f : ℕ → Bool) (G : Fin 4) (s : Thread) : Thread :=
   Block.resume (s.set v.dst (word f (G.val*8)))
 
-variable {v : Site} {l : ℕ} {s : Thread} {e : Env Reg Loc} {ρ : SymRegs}
+variable {v : Site} {l : ℕ} {s : Thread} {e : Env Reg Loc}
 
 theorem cast_fault (v : Site) (f : ℕ → Bool) (G : Fin 4) (s : Thread) :
     (v.cast f G s).fault = s.fault := rfl
@@ -188,24 +179,6 @@ theorem Ready.cast (h : v.Ready f G l s) :
       (v.cast f G s).regs v.dst = some (word f (G.val*8)) ∧
       ∀ r, r ≠ v.dst → (v.cast f G s).regs r = s.regs r :=
   ⟨h.safe,congrArg (·+1) h.line,cast_dst v f G s,fun _ => cast_keep f G s⟩
-
-/-- The raw register facts from a symbolic state that lists the predicate
-and the mask. -/
-theorem Ready.ofAbs (h : Abs s v.pc ρ) {b : UInt64} (flag : look ρ v.flag = some b)
-    (vote : b.toNat = (f l).toNat) (full : look ρ v.full = some (u (255*2^(G.val*8)))) :
-    v.Ready f G l s := by
-  have pow : 2^(G.val*8) ≤ 2^24 := Nat.pow_le_pow_right (by decide) (by omega)
-  refine ⟨h.1,h.2.1,?_,?_⟩
-  · rw [h.2.2 _ _ flag,vote]
-  · rw [h.2.2 _ _ full,toNat_ofNat_lt (by omega)]
-
-/-- The symbolic state after the ballot lists the word in the destination
-and keeps every listed register. -/
-theorem cast_abs (h : Abs s v.pc ρ) (f : ℕ → Bool) (G : Fin 4) :
-    Abs (v.cast f G s) (v.pc+1) ((v.dst,u (word f (G.val*8)))::ρ) := by
-  have a := h.set v.dst (u (word f (G.val*8)))
-  rw [toNat_ofNat_lt ((word_lt f (by omega)).trans (by decide))] at a
-  exact ⟨a.1,a.2.1,a.2.2⟩
 
 /-- The exchange of one lane, from its raw registers. The lane sits at
 position `l` of octet `G` of its physical warp. -/

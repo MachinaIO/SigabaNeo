@@ -1,3 +1,4 @@
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Parameters
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Inputs
 import SigabaNeoStd.Lattices.Trapdoor.MP12.ReadScript
 
@@ -24,7 +25,7 @@ def triple : Words64 3 ≃ Word64 × Word64 × Word64 :=
 
 namespace Geometric
 
-def stepWords (h : ℕ) := if 2^21 < h then 2 else 1
+open Shape (stepWords)
 
 variable {h : ℕ} {s c : ℝ} (f : Source s c h) [NeZero h]
 

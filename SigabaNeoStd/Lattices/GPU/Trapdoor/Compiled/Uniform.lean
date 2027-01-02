@@ -1,175 +1,163 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.UniformOutput
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Circuit.Key
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.UniformStart
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.UniformWrite
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.UniformConvert
+import SigabaNeoStd.GPU.PTX.Block.Preserve
 
-/-!
-# The decoded key and the bytes produced by uniform_kernel
+/-! # Grid execution of the bounded public and secret sampler -/
 
-The public left block and both small-secret limbs are still in coefficient
-order. On exhaustion the status alone is observable to the caller.
--/
+namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Uniform.Args
 
-namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Uniform
-open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
-open Lachesis Lachesis.Front Lachesis.Exec
+open SigabaNeo.Lattices.GPU.Trapdoor.Uniform
+open PtxSym PtxSym.Block PtxSym.Block.Scalar PtxSym.Block.Scalar.IntOp
+open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 1800000
+set_option maxRecDepth 32768
+set_option maxHeartbeats 4500000
 
-open KeyLayout
-open Maximum SigabaNeo.Lattices.Trapdoor.MP12.Stream
+variable {q : Args} {heap : List Alloc} {R W : Loc → Prop}
+  {tape : WordTape} {seed : ℕ} {i : ℕ}
 
+def result (q : Args) (heap : List Alloc) (tape : WordTape) (seed : ℕ) :=
+  Word.reported (q.prog heap).init q.count (q.edits tape) 6 q.s.keyStatus seed (q.report tape)
 
-open Cslib Gates SigabaNeo.Lattices.Trapdoor.MP12 Profile
-open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
+def Prior (q : Args) (M : Mem) (tape : WordTape) :=
+  q.tower ≠ 0 → ArrayAt M 6 (q.s.secret 0) 4 q.count
+    (fun i => residueOf Shape.main (centered q.s tape i))
 
-noncomputable section
-variable {b w : ℕ} {key coins : Buffer} {heap : List Alloc} {v : ByteArray} {m : Mem}
+theorem first_subset {l : Loc} (a : Word.touches (q.first tape i) l) :
+    Word.touches (q.edits tape i) l := by
+  obtain ⟨e,he,h⟩ := a
+  exact ⟨e,List.mem_append_left _ (List.mem_append_left _ he),h⟩
 
-def leftDraw (w : ℕ) (v : ByteArray) (i : LeftIndex) :=
-  Layout.uniform 2013265921 5 ((rawKey w v).1 i)
+theorem active (h : q.Valid) (placed : Placed heap) (r : q.Regions heap)
+    (adm : (q.call heap).Admits uniform_kernel) (u : Linear.Threads q.count)
+    (allow : ∀ l, q.extra l → R l) (hi : Linear.index u < q.count)
+    (can : ∀ l, Word.touches (q.edits tape (Linear.index u)) l → W l)
+    (words : ArrayAt (q.prog heap).init 4 0 8 q.s.keyWords (fun j => (tape j).val))
+    (prior : q.Prior (q.prog heap).init tape) :
+    let P := q.prog heap
+    let x := Linear.index u
+    Maximum.Local P u q.status R W (Word.patch P.init (q.edits tape x))
+      (Maximum.halt P u) P.init (P.env u).start (q.report tape x) := by
+  let P := q.prog heap
+  let x := Linear.index u
+  let es := q.first tape x
+  let M := Word.patch P.init es
+  have a := arguments h placed r u
+  have par : ∀ l, Word.Param l → R l := fun _ p => allow _ (.inl p)
+  have front := publicRun (W:=W) h placed r adm u a allow (fun l hl => can l (first_subset hl)) words
+  have step := enter (P:=P) (t:=u) (W:=W) rfl a par es h hi
+  have write : ∀ l, bytes 3 (0+8*x) 8 l → W l :=
+    fun l hl => can l ⟨q.tmp tape x,mem.mpr (.inr (.inr rfl)),hl⟩
+  have separate : ∀ l, q.extra l → ¬Word.touches es l :=
+    fun l hl he => (h.disjoint hi l (first_subset he)).1 hl
+  dsimp only
+  by_cases zero : q.tower = 0
+  · simp only [ite_eq_left zero] at step
+    have more : ArrayAt M 4 0 8 q.s.keyWords (fun j => (tape j).val) := by
+      intro j hj
+      apply (words j hj).patch_of
+      rintro _ ⟨b,hb,rfl⟩
+      exact separate _ (.inr (.inl ⟨8*j+b,by omega,by simp⟩))
+    have ok : ∀ j < 2, ∀ l, bytes 6 (q.s.secret j+4*x) 4 l → W l := by
+      intro j hj l hl
+      refine can l ⟨q.limb tape x j,mem.mpr (.inr (.inl ⟨zero,?_⟩)),hl⟩
+      exact (show j = 0 ∨ j = 1 by omega).imp (congrArg (q.limb tape x)) (congrArg (q.limb tape x))
+    have draw := drawSecret (W:=W) h placed r adm u a allow hi es more
+    have out := storeSecret (tape:=tape) h placed r adm a par hi es ok
+    have pre := ((front.step step).chain draw).step out
+    simp only [report,secretFlag,edits,scratch,ite_eq_left zero,Word.patch,List.foldl_append,
+      List.foldl_cons,List.foldl_nil]
+    exact convert_run h placed r adm hi write pre
+  · simp only [ite_eq_right zero] at step
+    have same : Word.At M 6 (q.s.secret 0+4*x) 4 (residueOf Shape.main (centered q.s tape x)) := by
+      apply (prior zero x hi).patch_of
+      rintro _ ⟨b,hb,rfl⟩
+      exact separate _ (.inr (.inr ⟨zero,4*x+b,by dsimp only [x]; omega,by rw [Nat.add_assoc]⟩))
+    have out := reload (W:=W) h placed r adm a allow hi zero es same
+    have pre := (front.step step).step out
+    simp only [report,secretFlag,edits,scratch,ite_eq_right zero,Nat.max_zero,Word.patch,
+      List.foldl_append,List.foldl_cons,List.foldl_nil]
+    exact convert_run h placed r adm hi write pre
 
-def shortDraw (w : ℕ) (v : ByteArray) (i : SecretIndex w) :=
-  Layout.uniform 5 3 ((rawKey w v).2 i)
+theorem inactive (h : q.Valid) (placed : Placed heap) (r : q.Regions heap)
+    (u : Linear.Threads q.count) (par : ∀ l, Word.Param l → R l)
+    (out : q.count ≤ Linear.index u) :
+    let P := q.prog heap
+    Retired P u R W P.init (P.env u).start P.init := by
+  have a := arguments h placed r u
+  have lt := Linear.bounded h.shape.temp_range u
+  have start := header_run (W:=W) h u par a
+  have step := start.chain (bypass rfl h lt (h.public_le.trans out))
+  have lim : q.count < 2^64 := lt_of_le_of_lt out lt
+  have g := (congrArg (fun v => taken (bit (Cmp.ge.on 64 false (Linear.index u) v))) h.visits_eq).trans
+    ((ge lt lim).trans (decide_eq_true out))
+  refine step.retire (C:=uniform_kernel.body)
+    (path:=.block 5 [.load q.s.width,.load q.s.n] (.branch true .exit)) (Live.refl rfl) rfl ?_
+  exact path%[Word.load_param a.width par [],Word.load_param a.n par [],3,congrArg some g,
+    rfl,rfl,rfl]
 
-theorem leftDraw_eq (w : ℕ) (v : ByteArray) (i : LeftIndex) :
-    leftDraw w v i = left (inputWords v) (finProdFinEquiv i).val := by
-  unfold leftDraw left
-  congr 1
-  funext j
-  unfold Tape.window
-  rw [Nat.add_comm]
-  rfl
+theorem run (h : q.Valid) (placed : Placed heap) (r : q.Regions heap)
+    (adm : (q.call heap).Admits uniform_kernel)
+    (words : ArrayAt (q.prog heap).init 4 0 8 q.s.keyWords (fun j => (tape j).val))
+    (prior : q.Prior (q.prog heap).init tape)
+    (start : Word.At (q.prog heap).init 6 q.s.keyStatus 4 seed) :
+    let P := q.prog heap
+    Total P 1 (fun z => Ended P z ∧ z.mem = q.result heap tape seed) (initial P) := by
+  refine Word.reported_grid (idx:=Linear.index) (extra:=fun _ => q.extra)
+    (C:=uniform_kernel.body) (fun _ => rfl) (by decide) h.shape.temp_range.1 (by decide)
+    start (fun i _ => lt_of_le_of_lt (q.report_le tape i) (by decide))
+    (fun i _ _ he => allowed i he) (fun _ hi => Linear.cover h.shape.temp_range hi)
+    Linear.unique (fun _ hi _ hj => h.exclusive hi hj)
+    (fun _ hi _ l hl => (h.disjoint hi l hl).1) (fun _ => q.status_free)
+    (fun _ hi l hl => (h.disjoint hi l hl).2) ?_ ?_
+  · intro u hi
+    exact active h placed r adm u (fun _ he => .inl he) hi (fun _ hl => ⟨hi,hl⟩) words prior
+  · exact fun u out => inactive h placed r u (fun _ ha => .inl (.inl ha)) out
 
-theorem shortDraw_eq (w : ℕ) (v : ByteArray) (i : SecretIndex w) :
-    shortDraw w v i = secret (inputWords v) (secretIndex w i).val := by
-  unfold shortDraw secret
-  congr 1
-  funext j
-  unfold Tape.window
-  rw [Nat.add_assoc,Nat.add_comm _ j.val]
-  rfl
+theorem after {e : Word.Edit} (h : q.Valid) (hi : i < q.count) (he : e ∈ q.edits tape i) :
+    Word.At (q.result heap tape seed) e.slot e.start e.width e.val := by
+  refine Word.reported_at hi he ?_ ?_ (fun l hl => (h.disjoint hi l ⟨e,he,hl⟩).2)
+  · have hp : 0 < q.m.p := by have := h.modulus.1; omega
+    rcases mem.mp he with ⟨_,rfl⟩|⟨_,rfl|rfl⟩|rfl
+    · exact (value_lt hp hp).trans h.modulus.2.1
+    · exact (residue_lt (p:=Shape.main) (by decide) _).trans (by decide : Shape.main < 2^32)
+    · exact (residue_lt (p:=Shape.aux) (by decide) _).trans (by decide : Shape.aux < 2^32)
+    · exact (residue_lt hp _).trans h.modulus.2.1
+  intro j hj u hu l a b
+  obtain rfl := h.exclusive hi hj l ⟨_,he,a⟩ ⟨_,hu,b⟩
+  refine ⟨rfl,?_⟩
+  obtain ⟨k,hk,rfl⟩ := a
+  obtain ⟨v,hv,eq⟩ := b
+  have := q.public_end
+  have := q.lower_end
+  rcases mem.mp he with ⟨x,rfl⟩|⟨_,rfl|rfl⟩|rfl <;>
+    rcases mem.mp hu with ⟨y,rfl⟩|⟨_,rfl|rfl⟩|rfl <;> try rfl
+  all_goals try have := h.index_lt x
+  all_goals try have := h.index_lt y
+  all_goals simp only [pub,limb,tmp,Loc.heap.injEq] at hk hv eq <;> omega
 
-theorem success (v : ByteArray) :
-    limit w (inputWords v) = 0 ↔ (∀ i, (leftDraw w v i).isSome) ∧
-      (∀ i, (shortDraw w v i).isSome) := by
-  rw [exhausted]
-  simp only [leftDraw_eq,shortDraw_eq]
-  constructor
-  · rintro ⟨l,s⟩
-    refine ⟨fun i => l _ (finProdFinEquiv i).isLt,fun i => s _ ?_⟩
-    have := offsets w
-    have := (secretIndex w i).isLt
-    omega
-  · rintro ⟨l,s⟩
-    constructor
-    · intro j hj
-      obtain ⟨i,e⟩ := (finProdFinEquiv (m := 136) (n := 1024)).surjective ⟨j,hj⟩
-      simpa only [e] using l i
-    · intro j hj
-      have := offsets w
-      obtain ⟨i,e⟩ := (secretIndex w).surjective ⟨j,by omega⟩
-      simpa only [e] using s i
+theorem after_tmp (h : q.Valid) :
+    ArrayAt (q.result heap tape seed) 3 0 8 q.count
+      (fun i => residueOf q.m.p (centered q.s tape i)) :=
+  fun i hi => after (e:=q.tmp tape i) h hi (mem.mpr (.inr (.inr rfl)))
 
-/-- The coefficient words of a key, without the status word. -/
-def Payload (key : Buffer) (m : Mem) (a : Public w) (t : Secret w) : Prop :=
-  (∀ i : LeftIndex, key.initialized m 4 (16400+(finProdFinEquiv i).val)
-    ((a (.inl i.1)).coeffs i.2).val) ∧
-  ∀ i : SecretIndex w,
-    let v := (t i.1 i.2.1).coeffs i.2.2
-    key.initialized m 4 (secretLo w+(secretIndex w i).val) (Recovery.residue v 2013265921) ∧
-    key.initialized m 4 (secretHi w+(secretIndex w i).val) (Recovery.residue v 1811939329)
+theorem after_public (h : q.Valid) (hi : i < q.publicCount) :
+    Word.At (q.result heap tape seed) 6 (q.s.row+8*q.publicIndex i) 8
+      ((publicDraw q.s tape q.m q.tower i).getD 0) :=
+  after (e:=q.pub tape i) h (hi.trans_le h.public_le) (mem.mpr (.inl ⟨hi,rfl⟩))
 
-def Matches (key : Buffer) (m : Mem) : Option (Public w × Secret w) → Prop
-  | none => key.initialized m 4 (flagIndex w) 1
-  | some (a,t) => key.initialized m 4 (flagIndex w) 0 ∧ Payload key m a t
+theorem after_secret (h : q.Valid) (firstTower : q.tower = 0) {j : ℕ} (hj : j < 2) :
+    ArrayAt (q.result heap tape seed) 6 (q.s.secret j) 4 q.count
+      (fun i => residueOf (if j = 0 then Shape.main else Shape.aux) (centered q.s tape i)) := by
+  intro i hi
+  refine after (e:=q.limb tape i j) h hi (mem.mpr (.inr (.inl ⟨firstTower,?_⟩)))
+  exact (show j = 0 ∨ j = 1 by omega).imp (congrArg (q.limb tape i)) (congrArg (q.limb tape i))
 
-/-- The key whose coefficients the kernel stores on every tape. A failed
-window contributes the zero candidate, which is the secret coefficient -2. -/
-def drawn (b w : ℕ) (v : ByteArray) : Public w × Secret w :=
-  Transform.readKey b (leftEquiv 1024 136 2013265921 fun i => result (leftDraw w v i))
-    (SigabaNeo.Lattices.Trapdoor.MP12.decode 2
-      (codeEquiv 1024 136 w 5 fun i => result (shortDraw w v i)))
+theorem after_status (h : q.Valid) (hs : seed < 2^32) :
+    Word.At (q.result heap tape seed) 6 q.s.keyStatus 4
+      (Word.worst seed q.count (q.report tape)) :=
+  Word.reported_status h.shape.temp_range.1 hs
+    (fun i _ => lt_of_le_of_lt (q.report_le tape i) (by decide))
 
-theorem collect_result {ι : Type} [Fintype ι] {q : ℕ} [NeZero q] (f : ι → Option (Fin q)) :
-    collect f = if ∀ i, (f i).isSome then some fun i => result (f i) else none := by
-  unfold collect
-  split
-  · rename_i h
-    exact congrArg some (funext fun i => Option.get_eq_getD (h := h i) (fallback := 0))
-  · rfl
-
-theorem limit_cases (f : Tape) : limit w f = 0 ∨ limit w f = 1 := by
-  obtain ⟨t,ht⟩ := attained (w := w) f
-  have := damage_le f (first t)
-  omega
-
-theorem trapGen_some (h : limit w (inputWords v) = 0) :
-    Layout.trapGen b w v = some (drawn b w v) := by
-  obtain ⟨l,s⟩ := (success (w := w) v).mp h
-  change (do
-    let a ← (collect (leftDraw w v)).map (leftEquiv 1024 136 2013265921)
-    let x ← (collect (shortDraw w v)).map (codeEquiv 1024 136 w 5)
-    pure (Transform.readKey b a (SigabaNeo.Lattices.Trapdoor.MP12.decode 2 x))) = _
-  rw [collect_result,collect_result,ite_eq_left l,ite_eq_left s]
-  rfl
-
-theorem trapGen_none (h : limit w (inputWords v) ≠ 0) :
-    Layout.trapGen b w v = none := by
-  change (do
-    let a ← (collect (leftDraw w v)).map (leftEquiv 1024 136 2013265921)
-    let x ← (collect (shortDraw w v)).map (codeEquiv 1024 136 w 5)
-    pure (Transform.readKey b a (SigabaNeo.Lattices.Trapdoor.MP12.decode 2 x))) = _
-  rw [collect_result,collect_result]
-  by_cases l : ∀ i, (leftDraw w v i).isSome
-  · by_cases s : ∀ i, (shortDraw w v i).isSome
-    · exact absurd ((success (w := w) v).mpr ⟨l,s⟩) h
-    · rw [ite_eq_left l,ite_eq_right s]
-      rfl
-  · rw [ite_eq_right l]
-    rfl
-
-/-- Every coefficient word is stored on every tape, including a failed one. -/
-theorem drawnPayload (hw : w ≤ 60) (h : fills w key (inputWords v) m) :
-    Payload key m (drawn b w v).1 (drawn b w v).2 := by
-  rw [drawn,Transform.readKey_eq b (by omega)]
-  constructor
-  · intro i
-    have out := h.2.1 (finProdFinEquiv i).val (finProdFinEquiv i).isLt
-    rw [← leftDraw_eq w] at out
-    exact out
-  · intro i
-    have out := h.2.2 (secretIndex w i).val (by have := offsets w; have := (secretIndex w i).isLt; omega)
-    rw [← shortDraw_eq w] at out
-    exact out
-
-theorem matchKey (hw : w ≤ 60) (h : fills w key (inputWords v) m) :
-    Matches key m (Layout.trapGen b w v) := by
-  rcases limit_cases (w := w) (inputWords v) with e|e
-  · rw [trapGen_some e]
-    exact ⟨e ▸ h.1,drawnPayload hw h⟩
-  · rw [trapGen_none (w := w) (b := b) (by omega)]
-    change key.initialized m 4 (flagIndex w) 1
-    exact e ▸ h.1
-
-/-- Unlike the subtraction stage, this result also applies to a failed key
-tape. It uses the complete PTX body and the original 64-thread blocks. -/
-theorem trapdoor (hb : 2 ≤ b) (hc : 2013265921 ≤ b^w) (hw : w ≤ 60)
-    {art : Artifact} (decoded : decodeEntry art = some (kernel w))
-    (x : SigabaNeo.Fixed.Env []) (r : BitVec (trapdoorSample b w).circuit.coins)
-    (h : Input w key coins heap (inputWords (tapeBytes
-      (r.cast (trapdoorSample_correct b hw).coins).toFin))) :
-    ∃ d, decodeEntry art = some d ∧
-      Maximum.Executes ((launch w key coins heap).prog d)
-        (touches (writes (w := w) key) (status w key))
-        (fun y => Matches key y.mem (readKeyOutput ((trapdoorSample b w).circuit.run x r))) := by
-  refine ⟨_,decoded,?_⟩
-  rw [trapdoorSample_read hb hc hw]
-  exact (execute h).map fun _ hy => matchKey hw (filled hy.1 hy.2)
-
-/-- The committed artifact decodes to the base-two member of the family. -/
-theorem decoded : decodeEntry uniformArt = some (kernel 31) :=
-  binary.symm ▸ uniform_ptx_decoded
-
-end
-
-end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Uniform
+end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Uniform.Args

@@ -1,6 +1,6 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Argument
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Prefix
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Widths
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Mass
 import Mathlib.Algebra.Order.Floor.Semifield
 
 /-!
@@ -13,6 +13,8 @@ from at most two proposal words.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor
+
+set_option exponentiation.threshold 512
 
 open Cslib Cslib.Probability SigabaNeo.Lattices.Trapdoor.MP12
 open scoped ENNReal
@@ -50,13 +52,13 @@ namespace Geometric
 
 structure Source (s c : ℝ) (h : ℕ) where
   arg : ℤ → Argument
-  denom : ∀ z, 0 < (arg z).denominator ∧ (arg z).denominator ≤ 2^194
+  denom : ∀ z, 0 < (arg z).denominator ∧ (arg z).denominator ≤ 2^326
   exact : ∀ z, (arg z).value = exponent s c z
   power : ∃ k ≤ 64, h = 2^k
 
 namespace Source
 
-variable {s c : ℝ} {h b n : ℕ}
+variable {s c : ℝ} {h : ℕ}
 
 def data (f : Source s c h) (z : ℤ) := (f.arg z).data
 
@@ -70,7 +72,7 @@ theorem valid (f : Source s c h) (z : ℤ) : (f.arg z).valid := by
       ⟨Nat.pos_of_mul_pos_right h, Nat.pos_of_mul_pos_left h⟩
 
 theorem numerator_lt (f : Source s c h) (p : Scale s h) (z : ℤ)
-    (hb : offset ⌊c⌋ z / h < 16) : (f.arg z).numerator < 2^256 := by
+    (hb : offset ⌊c⌋ z / h < 16) : (f.arg z).numerator < 2^384 := by
   have hs : 0 < s := by linarith [p.width]
   have := p.ne
   rw [Nat.div_lt_iff_lt_mul (NeZero.pos h)] at hb
@@ -100,85 +102,6 @@ theorem checked (f : Source s c h) (p : Scale s h) (z : ℤ) (hb : offset ⌊c�
 theorem cutoff (f : Source s c h) (z : ℤ) :
     Trapdoor.cutoff piUp (f.arg z).quotient (offset ⌊c⌋ z / h) = threshold s c h z := by
   rw [Argument.cutoff_eq, f.exact, threshold]
-
-private theorem product_bound {a d b : ℕ} (ha : 0 < a) (hd : 0 < d)
-    (ha' : a ≤ 2^63) (hd' : d ≤ 2^63) :
-    0 < (a*d) * (2^gLog b * 2^gLog b) ∧ (a*d) * (2^gLog b * 2^gLog b) ≤ 2^194 := by
-  have hg : 2^gLog b ≤ 2^34 := Nat.pow_le_pow_right (by decide) (gLog_le b)
-  have h₁ := Nat.mul_le_mul (Nat.mul_le_mul ha' hd') (Nat.mul_le_mul hg hg)
-  exact ⟨by positivity, h₁⟩
-
-private theorem castG (b : ℕ) : ((2^gLog b : ℕ) : ℝ) = Profile.G b := by
-  simp [gLog, Profile.G]
-
-def white (b : ℕ) : Source (Profile.S b) 0 (whiteHalf b) where
-  arg z := .white z.natAbs (2^gLog b * 2^18)
-  denom z := by
-    have hg : 2^gLog b * 2^18 ≤ 2^52 :=
-      Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by decide : 0 < 2) (gLog_le b))
-    simp only [Argument.denominator]
-    exact ⟨by positivity, (Nat.mul_le_mul hg hg).trans (by decide)⟩
-  exact z := by
-    rw [Argument.value, Nat.cast_mul, castG, Nat.cast_natAbs, Int.cast_abs,
-      div_pow, sq_abs, exponent, sub_zero, Profile.S]
-    norm_num
-  power := by
-    refine ⟨Nat.clog 2 (min b 2013265921) + 2 + 18, by have := log_le b; omega, ?_⟩
-    rw [whiteHalf_eq, gadgetHalf_eq, ← pow_add]
-
-def extra (b : ℕ) : Source (Profile.G b) 0 (gadgetHalf b) where
-  arg z := .gadget z.natAbs 1 1 (2^gLog b)
-  denom _ := product_bound (b := b) (a := 1) (d := 1) (by decide) (by decide) (by decide) (by decide)
-  exact z := by
-    rw [Argument.value, castG, Nat.cast_natAbs, Int.cast_abs, div_pow, sq_abs, exponent, sub_zero]
-    norm_num
-  power := ⟨_, by have := log_le b; omega, gadgetHalf_eq b⟩
-
-def lift (pr : Radix 2013265921 b n (Profile.G b) 0) (v : ZMod 2013265921) :
-    Source (Radix.liftWidth 2013265921 b n (Profile.G b)) (Radix.liftCenter v) (liftHalf b n) where
-  arg z := .gadget (Radix.liftTarget v z).natAbs (normAt b n) 1 (2^gLog b)
-  denom _ := product_bound (b := b) (d := 1) (normAt_pos b n) (by decide)
-    (normAt_lt pr.base pr.minimal).le (by decide)
-  exact z := by
-    rw [Argument.value, castG, normAt_eq, Nat.cast_natAbs, Int.cast_abs, div_pow, sq_abs,
-      exponent, Radix.liftWidth, div_pow, mul_pow, Real.sq_sqrt (Digits.norm_pos b n).le,
-      Radix.liftCenter, Radix.liftTarget]
-    push_cast
-    have hn := Digits.norm_pos b n
-    have hg := pr.g_pos
-    field_simp
-    ring
-  power := by
-    obtain ⟨m, hm⟩ := liftHalf_pow pr
-    obtain ⟨k, e, -⟩ := liftGo_spec (normAt b n) 32 0 (2 ^ gLog b)
-      (lt_of_lt_of_le (by norm_num : 2013265921 * 2013265921 < 1 * 4^(0+32))
-        (Nat.mul_le_mul_right _ (normAt_pos b n)))
-    have hl : 2^m ≤ 2^gLog b := by rw [← hm, liftHalf, e]; exact Nat.div_le_self _ _
-    have hlog := (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp hl
-    unfold gLog at hlog
-    exact ⟨m, by have := log_le b; omega, hm⟩
-
-def digit (b i : ℕ) (x : ℤ) (hb : 2 ≤ b) (hi : b^(i+1) < 2013265921) :
-    Source (Digits.width b (Profile.G b) i) (Digits.center b i x) (digitHalf b) where
-  arg z := .gadget (z * normAt b (i+1) - x * (b:ℤ)^(i+1)).natAbs
-    (normAt b (i+1)) (normAt b i) (2^gLog b)
-  denom _ := product_bound (b := b) (normAt_pos b (i+1)) (normAt_pos b i)
-    (normAt_lt hb hi).le (normAt_lt hb ((Nat.pow_le_pow_right (by omega : 0 < b)
-      (Nat.le_succ i)).trans_lt hi)).le
-  exact z := by
-    rw [Argument.value, castG, normAt_eq, normAt_eq, Nat.cast_natAbs, Int.cast_abs,
-      div_pow, sq_abs, exponent, Digits.width_sq, Digits.center]
-    push_cast
-    rw [normAt_eq]
-    have hn := Digits.norm_pos b (i+1)
-    have hp := Digits.norm_pos b i
-    have hg : 0 < Profile.G b := by unfold Profile.G; positivity
-    field_simp
-  power := by
-    unfold digitHalf
-    split
-    · exact ⟨2, by decide, rfl⟩
-    · exact ⟨3, by decide, rfl⟩
 
 end Source
 end Geometric

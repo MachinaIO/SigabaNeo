@@ -1,16 +1,19 @@
-"""CUDA test driver for the same PTX images as the Lean certificates."""
+"""CUDA driver for exported runtime plans and for guarded certificate tests."""
 
 import ctypes as ct
+import hashlib
+import json
+import secrets
 import struct
 import subprocess
 import tempfile
 from contextlib import ExitStack
-from itertools import islice
 from pathlib import Path
 
-from check_gpu import ROOT, extract_entry, lean_module, read_catalog
+from gpu_runtime import BLOCK, KERNELS, U64 as U64_MODULUS, Ring, export_manifest, extract_entry, plan
 
-MASK = (1 << 64) - 1
+ROOT = Path(__file__).resolve().parent
+
 CANARY = b"\xa7" * 64
 U64 = ct.c_uint64
 PTR = ct.c_void_p
@@ -21,17 +24,12 @@ def words(xs):
     return struct.pack(f"<{len(xs)}Q", *xs)
 
 
-class KernelNode(ct.Structure):
-    """CUDA_KERNEL_NODE_PARAMS_v1 for the unversioned cuGraphAddKernelNode."""
+class KernelStatus(RuntimeError):
+    """An operation failed. Callers must discard every output of the plan."""
 
-    _fields_ = [
-        ("func", PTR),
-        ("grid", ct.c_uint * 3),
-        ("block", ct.c_uint * 3),
-        ("shared", ct.c_uint),
-        ("params", ct.POINTER(PTR)),
-        ("extra", ct.POINTER(PTR)),
-    ]
+    def __init__(self, name, status):
+        super().__init__(f"{name} returned device status {status}")
+        self.status = status
 
 
 class Buffers:
@@ -42,7 +40,6 @@ class Buffers:
         self.fixups = []
         self.mutable = []
         self.statuses = []
-        self.results = []
 
     def put(self, data, writable=False):
         self.data.extend(bytes(-len(self.data) % 8))
@@ -54,30 +51,18 @@ class Buffers:
             self.mutable.append((offset, len(data)))
         return offset
 
-    def views(self, items, writable=False):
-        offsets = []
-        for item in items:
-            data = item if isinstance(item, bytes) else words(item)
-            offsets.append((self.put(data, writable), len(data)))
-        return offsets
-
     def table(self, views):
         at = self.put(bytes(16 * len(views)))
         self.fixups.append((at, views))
         return at
 
-    def append(self, inputs, sizes, coins, *, params=(), clear=False, scratch=0,
-               initial_status=0, status=0, native=None, shared=()):
-        src = self.views(inputs)
-        src.extend(shared)
-        dst = self.views(((b"\0" if clear else b"\x5b") * n for n in sizes), True)
-        self.results.append(dst)
-        if native:
-            return tuple(i for i, _ in src), tuple(i for i, _ in dst)
-        err = self.put(struct.pack("<I", initial_status))
-        self.statuses.append((err, status))
-        return (self.put(words(params)), self.table(src), self.table(dst),
-                self.put(b"\x5b" * scratch, True), self.put(coins), err)
+    def append(self, launch, src, coins):
+        dst = self.put(b"\x5b" * launch.output_bytes, True), launch.output_bytes
+        err = self.put(bytes(4))
+        self.statuses.append(err)
+        row = (self.put(words(launch.params)), self.table(src), self.table([dst]),
+               self.put(b"\x5b" * launch.scratch_bytes, True), self.put(coins), err)
+        return row, dst
 
     def encode(self, base):
         for start, views in self.fixups:
@@ -85,16 +70,22 @@ class Buffers:
                 struct.pack_into("<QQ", self.data, start + 16*i, base + offset, size)
         return self.data
 
-    def verify(self, name, raw):
-        for at, status in self.statuses:
+    def verify(self, name, raw, output):
+        failure = 0
+        for at in self.statuses:
+            status, = struct.unpack_from("<I", raw, at)
+            failure = failure or status
             struct.pack_into("<I", self.data, at, status)
         for at, size in self.mutable:
             self.data[at:at+size] = raw[at:at+size]
         if self.data != raw:
             i = next(i for i, (x, y) in enumerate(zip(raw, self.data, strict=True)) if x != y)
             raise AssertionError(f"{name}, byte {i} of guarded batch, got {raw[i]}, expected {self.data[i]}")
-        # Results outlive this submission and must not alias the pinned slab.
-        return [tuple(bytes(raw[at:at+size]) for at, size in outputs) for outputs in self.results]
+        if failure:
+            raise KernelStatus(name, failure)
+        # Keep only the final result. It must outlive this pinned slab.
+        at, size = output
+        return bytes(raw[at:at+size])
 
 
 def argv(args):
@@ -102,11 +93,11 @@ def argv(args):
 
 
 class Driver:
-    def __init__(self, root=ROOT):
+    def __init__(self, root=ROOT, *, device_id=0):
         self.lib = ct.CDLL("libcuda.so.1")
         self.call("cuInit", 0)
         device = ct.c_int()
-        self.call("cuDeviceGet", ct.byref(device), 0)
+        self.call("cuDeviceGet", ct.byref(device), device_id)
         name = ct.create_string_buffer(256)
         version = ct.c_int()
         self.call("cuDeviceGetName", name, len(name), device)
@@ -114,21 +105,26 @@ class Driver:
         major, minor = ct.c_int(), ct.c_int()
         self.call("cuDeviceGetAttribute", ct.byref(major), 75, device)
         self.call("cuDeviceGetAttribute", ct.byref(minor), 76, device)
-        self.sms = ct.c_int()
-        self.call("cuDeviceGetAttribute", ct.byref(self.sms), 16, device)
         self.arch = f"sm_{major.value}{minor.value}"
         print(f"{name.value.decode()}, {self.arch}, CUDA driver API {version.value}")
         self.modules = {}
         self.functions = {}
         self.symbols = {}
         self.count = self.submissions = self.readbacks = 0
-        for mod in read_catalog(root)["modules"]:
-            ptx = lean_module(mod, root)
-            for item in mod["entries"]:
-                self.symbols[item["symbol"]] = (mod["artifact"], ptx)
+        if (root / "catalog.json").exists():
+            from check_gpu import read_catalog, runtime_module
+            runtime = read_catalog(root)["runtime"]
+            data = runtime_module(root, runtime)
+            for symbol in runtime["bindings"].values():
+                self.symbols[symbol] = ("Runtime", data)
+        else:
+            exported = json.loads((root / "kernels.json").read_text())
+            data = (root / "ptx/runtime.ptx").read_bytes()
+            if exported != export_manifest(hashlib.sha256(data).hexdigest()):
+                raise ValueError("runtime manifest, PTX and planner disagree")
+            for entry in exported["opcodes"]:
+                self.symbols[entry["symbol"]] = ("Runtime", data)
 
-        self.graph_key = None
-        self.graph = PTR()
         self.capacity = 0
         self.host, self.base = PTR(), None
         self.stream, self.ready = PTR(), PTR()
@@ -153,15 +149,11 @@ class Driver:
             raise RuntimeError(f"{name} failed with {err} {desc.value!r}")
 
     def close(self):
-        try:
-            self._discard_graph()
-        finally:
-            self.resources.close()
+        self.resources.close()
 
     def reserve(self, size):
         if size <= self.capacity:
             return
-        self._discard_graph()
         self.buffers.close()
         self.capacity = 0
         capacity = 1 << (size - 1).bit_length()
@@ -199,120 +191,162 @@ class Driver:
         self.functions[key] = result
         return result
 
-    def _discard_graph(self):
-        if self.graph_key is not None:
-            self.call("cuGraphExecDestroy", self.graph)
-            self.graph_key = None
-
-    def _batch_graph(self, calls, shape, block, shared, n):
-        # Stream capture owns the whole device lifetime. All nodes depend
-        # on the upload. The download in turn depends on every writer.
-        key = (tuple((func.value, row) for func, row in calls), shape, block, shared, n)
-        if self.graph_key == key:
-            return self.graph_base
-        self._discard_graph()
-        graph, base = PTR(), U64()
-        self.call("cuStreamBeginCapture_v2", self.stream, 1)  # Thread-local capture
-        try:
-            self.call("cuMemAllocAsync", ct.byref(base), SIZE(n), self.stream)
-            self.call("cuMemcpyHtoDAsync_v2", base, self.host, SIZE(n), self.stream)
-            deps, count, status = PTR(), SIZE(), ct.c_int()
-            self.call("cuStreamGetCaptureInfo_v2", self.stream, ct.byref(status), None,
-                      ct.byref(graph), ct.byref(deps), ct.byref(count))
-            if status.value != 1 or count.value == 0:
-                raise RuntimeError("no captured upload")
-            leaves = (PTR * len(calls))()
-            for i, (func, row) in enumerate(calls):
-                args = [U64(base.value + at) for at in row]
-                node = KernelNode(func, shape, (block, 1, 1), shared, argv(args), None)
-                self.call("cuGraphAddKernelNode", ct.byref(leaves, i*ct.sizeof(PTR)),
-                          graph, deps, count, ct.byref(node))
-            self.call("cuStreamUpdateCaptureDependencies", self.stream, leaves, SIZE(len(leaves)), 1)
-            self.call("cuMemcpyDtoHAsync_v2", self.host, base, SIZE(n), self.stream)
-            self.call("cuMemFreeAsync", base, self.stream)
-        except BaseException:
-            partial = PTR()
-            if self.lib.cuStreamEndCapture(self.stream, ct.byref(partial)) == 0 and partial:
-                self.call("cuGraphDestroy", partial)
-            raise
-        self.call("cuStreamEndCapture", self.stream, ct.byref(graph))
-        try:
-            self.call("cuGraphInstantiateWithFlags", ct.byref(self.graph), graph, U64(0))
-            self.graph_base = base.value
-            self.graph_key = key
-        finally:
-            self.call("cuGraphDestroy", graph)
-        return self.graph_base
-
     def _readback(self):
         self.call("cuEventRecord", self.ready, self.stream)
         self.call("cuEventSynchronize", self.ready)
         self.readbacks += 1
 
-    def submit(self, name, buffers, calls, *, block, grid=1, shared=0,
-               cooperative=False, native=None, ordered=False):
-        """Submit one guarded transfer round trip. Keep dependencies on the stream."""
-        if cooperative:
-            for func, _ in calls:
-                blocks = ct.c_int()
-                self.call("cuOccupancyMaxActiveBlocksPerMultiprocessor", ct.byref(blocks), func,
-                          block, SIZE(shared))
-                if grid > self.sms.value * blocks.value:
-                    raise RuntimeError(f"{name} requires {grid} concurrently resident CTAs")
+    def _submit(self, name, buffers, calls, output):
+        """Run the dependent phases in order on the transfer stream."""
         n = len(buffers.data)
         self.reserve(n)
-        shape = (grid, 1, 1) if isinstance(grid, int) else grid
-        # Graph nodes are independent ABI calls. Cooperative grids need
-        # concurrent residency, and dependent phases need stream ordering.
-        if len(calls) > 1 and not (ordered or cooperative or native):
-            base = self._batch_graph(calls, shape, block, shared, n)
-            self.staging[:n] = buffers.encode(base)
-            self.call("cuGraphLaunch", self.graph, self.stream)
-            self.submissions += 1
-        else:
-            if self.base is None:
-                ptr = U64()
-                self.call("cuMemAllocAsync", ct.byref(ptr), SIZE(self.capacity), self.stream)
-                self.buffers.callback(self.call, "cuMemFreeAsync", ptr, self.stream)
-                self.base = ptr
-            base = self.base.value
-            self.staging[:n] = buffers.encode(base)
-            self.call("cuMemcpyHtoDAsync_v2", self.base, self.host, SIZE(n), self.stream)
-            try:
-                for func, row in calls:
-                    if native:
-                        args = native(*([base + at for at in group] for group in row))
-                    else:
-                        args = [U64(base + at) for at in row]
-                    launch = (func, *shape, block, 1, 1, shared, self.stream, argv(args))
-                    if cooperative:
-                        self.call("cuLaunchCooperativeKernel", *launch)
-                    else:
-                        self.call("cuLaunchKernel", *launch, None)
-                self.call("cuMemcpyDtoHAsync_v2", self.host, self.base, SIZE(n), self.stream)
-            except BaseException:
-                self._readback()
-                raise
-            self.submissions += len(calls)
-        self._readback()
+        if self.base is None:
+            ptr = U64()
+            self.call("cuMemAllocAsync", ct.byref(ptr), SIZE(self.capacity), self.stream)
+            self.buffers.callback(self.call, "cuMemFreeAsync", ptr, self.stream)
+            self.base = ptr
+        base = self.base.value
+        self.staging[:n] = buffers.encode(base)
+        self.call("cuMemcpyHtoDAsync_v2", self.base, self.host, SIZE(n), self.stream)
+        try:
+            for func, grid, row in calls:
+                args = [U64(base + offset) for offset in row]
+                self.call("cuLaunchKernel", func, grid, 1, 1, BLOCK, 1, 1, 0,
+                          self.stream, argv(args), None)
+            self.call("cuMemcpyDtoHAsync_v2", self.host, self.base, SIZE(n), self.stream)
+        finally:
+            self._readback()
+        self.submissions += len(calls)
         self.count += len(calls)
-        return buffers.verify(name, self.staging[:n])
+        return buffers.verify(name, self.staging[:n], output)
 
-    def launch(self, name, params, inputs, sizes, *, coins=b"", status=0, block=1, grid=1,
-               initial_status=0, shared=0, scratch=0, cooperative=False, native=None, clear=False):
+    def enqueue(self, binding, *, stream=None):
+        """Launch on resident device buffers. The caller uploads immutable
+        metadata before the first call and checks status after completion.
+        No allocation, host transfer or wait occurs here.
+        """
+        stream = self.stream if stream is None else PTR(stream)
+        functions = [self.function(symbol) for symbol, _, _ in binding.launches]
+        self.call("cuMemsetD32Async", U64(binding.status_address), 0, SIZE(1), stream)
+        for func, (_, grid, row) in zip(functions, binding.launches):
+            args = [U64(addr) for addr in row]
+            self.call("cuLaunchKernel", func, grid, 1, 1, BLOCK, 1, 1, 0, stream, argv(args), None)
+            self.count += 1
+            self.submissions += 1
+
+    def sample(self, op, ring, *, random_bytes=secrets.token_bytes, **options):
+        """Grow each lane's tape on exhaustion, keeping every sampled prefix.
+
+        Use independent uniform bytes. Replacing a short tape with fresh bytes
+        would condition the output on completing within the shorter budget.
+        """
+        name = op.removeprefix("lattice.")
+        if name == "gaussian_sample":
+            options.setdefault("words", 16)
+            options.setdefault("trials", 16)
+        elif name in ("uniform_residue_sample", "rns_uniform_sample", "uniform_interval_sample"):
+            options.setdefault("trials", 8)
+        tape = b""
+        stride = 0
+        while True:
+            draw = plan(name, ring, **options)
+            if not draw.coin_bytes or draw.input_bytes:
+                raise ValueError("expected a sampling operation")
+            extra = random_bytes(draw.coin_bytes - len(tape))
+            if not isinstance(extra, bytes) or len(extra) != draw.coin_bytes - len(tape):
+                raise ValueError("random source returned the wrong byte count")
+            if tape:
+                tape = b"".join(tape[i:i+stride] + extra[i:i+stride]
+                                for i in range(0, len(tape), stride))
+            else:
+                tape = extra
+            try:
+                return self.execute(draw, coins=tape)
+            except KernelStatus as err:
+                if err.status != 1 or "trials" not in options:
+                    raise
+                stride = 8 * options.get("words", options["trials"])
+                if "words" in options:
+                    options["words"] *= 2
+                options["trials"] *= 2
+
+    def execute(self, plan, inputs=(), *, coins=b"", standalone=False):
+        """One upload and readback. Intermediates stay on the same CUDA stream."""
+        if tuple(map(len, inputs)) != plan.input_bytes or len(coins) != plan.coin_bytes:
+            raise ValueError(f"{plan.op} needs input bytes {plan.input_bytes}, "
+                             f"coin bytes {plan.coin_bytes}")
+        if not all(isinstance(v, bytes) for v in (*inputs, coins)):
+            raise TypeError("runtime inputs and coins must be byte strings")
         buffers = Buffers()
-        args = buffers.append(inputs, sizes, coins, params=params, status=status, clear=clear,
-                              initial_status=initial_status, scratch=scratch, native=native)
-        return self.submit(name, buffers, [(self.function(name), args)], block=block, grid=grid,
-                           shared=shared, cooperative=cooperative, native=native)[0]
+        external = [(buffers.put(v), len(v)) for v in inputs]
+        calls, results = [], []
+        for i, launch in enumerate(plan.launches):
+            src = [external[-j-1] if j < 0 else results[j] for j in launch.inputs]
+            row, dst = buffers.append(launch, src, coins if i == 0 else b"")
+            calls.append((self.function(launch.symbol, standalone=standalone), launch.grid, row))
+            results.append(dst)
+        return self._submit(plan.op, buffers, calls, results[-1])
 
-    def batch(self, name, requests, sizes, *, block=1, grid=1, shared_inputs=()):
-        """Share read-only trailing views across independent calls."""
-        requests = iter(requests)
-        func = self.function(name)
-        while chunk := tuple(islice(requests, 128)):
-            buffers = Buffers()
-            shared = buffers.views(shared_inputs)
-            calls = [(func, buffers.append(inputs, sizes, coins, params=params, shared=shared))
-                     for params, inputs, coins in chunk]
-            yield from self.submit(name, buffers, calls, block=block, grid=grid)
+
+def _read(stream, size):
+    data = stream.read(size)
+    if len(data) != size:
+        raise EOFError("truncated GPU request")
+    return data
+
+
+def serve(gpu, source, sink):
+    """Execute the exact isolated entries of a Lean runtime service.
+
+    Register images once per process. Reconstruct and cross-check a plan
+    before accepting the operand bytes. The stream never supplies code to
+    the driver, a device pointer or an unchecked launch dimension.
+    """
+    ops = {KERNELS[op]: op for op in
+           ("widen_add", "bit_count", "wide_lt", "window_dot", "select")}
+    registered = set()
+    for line in source:
+        if line == b"end\n":
+            return
+        kind, symbol, *fields = line.decode("ascii").split()
+        op = ops[symbol]
+        if kind == "image":
+            size, = map(int, fields)
+            expected = extract_entry(gpu.symbols[symbol][1], symbol)
+            if symbol in registered or size != len(expected) or _read(source, size) != expected:
+                raise ValueError(f"unexpected PTX for {symbol}")
+            registered.add(symbol)
+            sink.write(b"ok\n")
+        elif kind == "run" and symbol in registered:
+            grid, block, out, arity, *args = map(int, fields)
+            sizes, params = tuple(args[:arity]), tuple(args[arity:])
+            rows, cols, terms = params[:3]
+            opts = {"flags": rows*cols} if op == "select" else {}
+            request = plan(op, Ring(terms, (U64_MODULUS,)), rows=rows, cols=cols, **opts)
+            call, = request.launches
+            if (sizes, params, grid, block, out) != (
+                    request.input_bytes, call.params, call.grid, BLOCK, call.output_bytes):
+                raise ValueError(f"inconsistent ABI for {symbol}")
+            inputs = [_read(source, size) for size in sizes]
+            reply = gpu.execute(request, inputs, standalone=True)
+            if len(reply) != out:
+                raise ValueError("incorrect GPU reply length")
+            sink.write(reply)
+        else:
+            raise ValueError("unknown request or unregistered GPU image")
+        sink.flush()
+    raise EOFError("GPU session closed without an end marker")
+
+
+if __name__ == "__main__":
+    import sys
+    from contextlib import redirect_stdout
+
+    if len(sys.argv) != 3 or sys.argv[1] != "--serve":
+        raise SystemExit("usage: gpu_driver.py --serve DEVICE")
+    with redirect_stdout(sys.stderr):
+        driver = Driver(device_id=int(sys.argv[2]))
+    try:
+        serve(driver, sys.stdin.buffer, sys.stdout.buffer)
+    finally:
+        driver.close()

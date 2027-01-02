@@ -1,103 +1,195 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.RefillSaveResult
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionAdd
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionInterval
 
-/-!
-# Saving the first undecided comparison
--/
+/-! # Memory image of a completed or suspended decision -/
 
-namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.DecisionFirst.Save
-open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
-open Lachesis Lachesis.Front Lachesis.Exec
+namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Decide
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 4800000
+open PtxSym PtxSym.Block PtxSym.Block.Scalar PtxSym.Block.Scalar.IntOp
+open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
+open Shape Digits
 
-open Refill.Save (coinWrites wordWrites coinWrites_iff wordWrites_iff putCoin putWord
-  request_heap request saveWrites final saved_sum saved_bound)
+set_option maxRecDepth 40960
+set_option maxHeartbeats 5600000
 
-variable {base w : ℕ} {key draw work coins : Buffer} {heap : List Alloc} {f : Data} {a : Request}
-  {x y i acc : ℕ} {s : Thread} {l : Loc}
 
-/-- The external inputs read by this path. -/
-def inputs (coins : Buffer) : WriteSet := fun l => argsOnly l ∨ ∃ i < 3, coins.field 8 i l
+deriving instance DecidableEq for Mode
 
-/-- The first decision always saves the coin along with the sum and the bound. -/
-def stores (base w : ℕ) (work : Buffer) : List WriteSet :=
-  coinWrites base w work ++ wordWrites base w work
+namespace Plan
 
-theorem stores_eq (base w : ℕ) (work : Buffer) :
-    written (stores base w work) = saveWrites base w work 0 := by
-  funext l
-  apply propext
-  simp only [stores,saveWrites,true_and,← coinWrites_iff,← wordWrites_iff,written_iff,
-    List.mem_append]
-  constructor
-  · rintro ⟨a,h|h,r⟩
-    · exact .inl ⟨a,h,r⟩
-    · exact .inr ⟨a,h,r⟩
-  · rintro (⟨a,h,r⟩|⟨a,h,r⟩)
-    · exact ⟨a,.inl h,r⟩
-    · exact ⟨a,.inr h,r⟩
+variable {p : Plan} {d : Data} {heap : List Alloc} {t : Id} {M N : Mem}
+  {R W : WriteSet} {i j k x : ℕ} {l : Loc}
 
-theorem writes_free (hd : coins.slot ≠ work.slot) (hl : written (stores base w work) l) :
-    ¬inputs coins l := by
-  rw [stores_eq] at hl
-  obtain ⟨_,rfl⟩ := Refill.Save.saveWrites_heap hl
-  rintro (k|⟨_,_,_,_,k⟩)
-  · exact k
-  · exact hd (Loc.heap.inj k).1.symm
 
-theorem getCoin (h : Prepared base w key draw work coins heap f a) (hi : i < 3) :
-    Load ((machine base w key draw work coins heap).env threadZero) (inputs coins)
-      (start base w key draw work coins heap f) (.sp .global) 8
-      (addPtr coins.addr (8*i)).toNat (u (a.word i)).toNat :=
-  DecisionFirst.readCoin h hi (fun _ k => .inr ⟨i,hi,k⟩)
+variable {y n w a : ℕ}
 
-/-- A tied leader runs instructions 974 to 1002 and reaches the exit at 1003 having
-written the coin, the sum and the bound. -/
-theorem saveRun (h : Prepared base w key draw work coins heap f a)
-    (hcoins : Load ((machine base w key draw work coins heap).env threadZero) argsOnly
-      (start base w key draw work coins heap f) (.sp .param) 8 1048576 (u coins.addr).toNat)
-    (hwork : Load ((machine base w key draw work coins heap).env threadZero) argsOnly
-      (start base w key draw work coins heap f) (.sp .param) 8 786432 (u work.addr).toNat)
-    (hs : Abs s 974 (added x y acc 1572864 1572896)) :
-    ∃ z, Lane (machine base w key draw work coins heap) threadZero (inputs coins)
-        (start base w key draw work coins heap f) (final base w work a (acc/2^64) y (u (Fixed.word acc 0))
-          (u (Fixed.word acc 1)) (u (Fixed.word acc 10))) s z (saveWrites base w work 0) ∧
-      Abs z 1003 [] := by
-  have hc : ((machine base w key draw work coins heap).env threadZero).code =
-      (kernel base w).body := rfl
-  have hw : ((machine base w key draw work coins heap).env threadZero).window = 0 :=
-    window (args := [key.addr,draw.addr,work.addr,coins.addr,0]) (heap := heap)
-      (kernel base w) threadZero
-  have wide : ∀ l, argsOnly l → inputs coins l := fun _ k => .inl k
-  have first : Load ((machine base w key draw work coins heap).env threadZero) (inputs coins)
-      (start base w key draw work coins heap f) (.sp .global) 8 (u coins.addr).toNat
-      (u (a.word 0)).toNat := by
-    have r := getCoin h (i := 0) (by decide)
-    rw [addPtr,show u (8*0) = (0:UInt64) from rfl,UInt64.add_zero] at r
-    exact r
-  have sum (i : ℕ) (hi : i < 11) :=
-    putWord h.target h.admit rfl threadZero (i := i) (a := a) (by omega)
-      ((word_small acc i).trans (saved_sum acc y hi).symm)
-  have bound (i : ℕ) (hi : i < 8) :=
-    putWord h.target h.admit rfl threadZero (i := 11+i) (a := a) (by omega)
-      ((word_small y i).trans (saved_bound acc y hi).symm)
-  rw [← stores_eq]
-  exact Block.block (P := machine base w key draw work coins heap) (t := threadZero)
-    (R := inputs coins) (M := start base w key draw work coins heap f)
-    (N := final base w work a (acc/2^64) y (u (Fixed.word acc 0))
-          (u (Fixed.word acc 1)) (u (Fixed.word acc 10))) hs hc hw 29
-    [u coins.addr,u work.addr,u (a.word 0),u (a.word 1),u (a.word 2)] (stores base w work) [] rfl
-    (fun _ k => writes_free h.distinct k)
-    ⟨hcoins.transport wide (fun _ _ => rfl),hwork.transport wide (fun _ _ => rfl),
-      first,putCoin h.target h.admit rfl threadZero (i := 0) (by decide),
-      getCoin h (i := 1) (by decide),putCoin h.target h.admit rfl threadZero (i := 1) (by decide),
-      getCoin h (i := 2) (by decide),putCoin h.target h.admit rfl threadZero (i := 2) (by decide),
-      sum 0 (by decide),sum 1 (by decide),sum 2 (by decide),sum 3 (by decide),
-      sum 4 (by decide),sum 5 (by decide),sum 6 (by decide),sum 7 (by decide),
-      sum 8 (by decide),sum 9 (by decide),sum 10 (by decide),
-      bound 0 (by decide),bound 1 (by decide),bound 2 (by decide),bound 3 (by decide),
-      bound 4 (by decide),bound 5 (by decide),bound 6 (by decide),bound 7 (by decide),trivial⟩
+def verdict : Option Bool → ℕ
+  | some true => 0
+  | some false => 4
+  | none => 5
 
-end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.DecisionFirst.Save
+def baseCoin (p : Plan) := p.s.drawBytes+p.s.comparison
+def baseSum (p : Plan) := p.s.drawBytes+p.s.sum
+def baseTail (p : Plan) := p.s.drawBytes+p.s.tailBound
+
+def remember (p : Plan) (d : Data) (M : Mem) :=
+  if p.mode = .first then Word.paint M 3 p.baseCoin 8 (fun i => decide (i < 3)) d.comparison
+  else M
+
+def save (p : Plan) (d : Data) (x y : ℕ) (M : Mem) :=
+  p.flag (Word.paint (Word.paint (p.remember d M) 3 p.baseSum 4
+    (fun i => decide (i < 11)) (Fixed.word x)) 3 p.baseTail 4
+    (fun i => decide (i < 8)) (Fixed.word y)) 5
+
+def endImage (p : Plan) (d : Data) (x y : ℕ) (M : Mem) (o : Option Bool) :=
+  match o with
+  | none => p.save d x y M
+  | some b => p.flag M (verdict (some b))
+
+def chain (a w : ℕ) (rest : WriteSet) (i : ℕ) : ℕ → WriteSet
+  | 0 => rest
+  | n+1 => fun l => bytes 3 (a+w*i) w l ∨ chain a w rest (i+1) n l
+
+def suspended (p : Plan) : WriteSet :=
+  let common := chain p.baseSum 4 (chain p.baseTail 4 blank 0 8) 0 11
+  fun l => p.status l ∨ p.mode.atSite (chain p.baseCoin 8 common 0 3) common l
+
+def laterReads (p : Plan) (l : Loc) :=
+  (Word.Param l ∨ ∃ i, l = .heap 4 i) ∨ Depot.region p.mode.frameSpace lead 16 11 l
+
+theorem readLater (p : Plan) (l : Loc) (h : p.laterReads l) : p.readSet l := by
+  rcases h with (h|⟨i,rfl⟩)|h
+  · exact p.param _ h
+  · exact .inl (.inr ⟨_,_,rfl⟩)
+  · exact .inr (h.whole (by have := p.room;omega))
+
+theorem distinctRead (p : Plan) (a w l) (h : bytes 3 a w l) : ¬p.laterReads l := by
+  obtain ⟨_,_,rfl⟩ := h
+  rintro ((⟨_,_,e⟩|⟨_,e⟩)|g)
+  · cases e
+  · cases e
+  · exact g.private.alloc _ _ rfl
+
+theorem chain_iff :
+    chain a w W i n l ↔ (∃ j < n, bytes 3 (a+w*(i+j)) w l) ∨ W l := by
+  induction n generalizing i with
+  | zero => simp [chain]
+  | succ n ih =>
+    simp only [chain,ih]
+    constructor
+    · rintro (h|⟨j,hj,h⟩|h)
+      · exact .inl ⟨0,by omega,h⟩
+      · exact .inl ⟨j+1,by omega,by rwa [show i+(j+1) = i+1+j by omega]⟩
+      · exact .inr h
+    · rintro (⟨_|j,hj,h⟩|h)
+      · exact .inl h
+      · exact .inr (.inl ⟨j,by omega,by rwa [show i+1+j = i+(j+1) by omega]⟩)
+      · exact .inr (.inr h)
+
+theorem suspended_iff :
+    p.suspended l ↔ p.status l ∨
+    (p.mode = .first ∧ ∃ i < 3, bytes 3 (p.baseCoin+8*i) 8 l) ∨
+    (∃ i < 11, bytes 3 (p.baseSum+4*i) 4 l) ∨
+    (∃ i < 8, bytes 3 (p.baseTail+4*i) 4 l) := by
+  unfold suspended
+  cases p.mode <;> simp [Mode.atSite,chain_iff,blank]
+
+theorem suspended_own (l : Loc) (h : p.suspended l) : p.own l := by
+  rcases suspended_iff.mp h with h|⟨_,_,_,_,_,rfl⟩|⟨_,_,_,_,rfl⟩|⟨_,_,_,_,rfl⟩
+  · exact status_own l h
+  all_goals exact .inl ⟨_,rfl⟩
+
+theorem save_out (p : Plan) (d : Data) (x y : ℕ) (M : Mem) (l : Loc)
+    (h : ¬p.suspended l) : p.save d x y M l = M l := by
+  rw [suspended_iff,not_or,not_or,not_or] at h
+  rw [save,flag,← Word.frame l h.1]
+  rw [Word.paint_miss l (fun i hi a => h.2.2.2 ⟨i,of_decide_eq_true hi,a⟩) (by decide)]
+  rw [Word.paint_miss l (fun i hi a => h.2.2.1 ⟨i,of_decide_eq_true hi,a⟩) (by decide)]
+  unfold remember
+  split
+  · rename_i e
+    exact Word.paint_miss l (fun i hi a => h.2.1 ⟨e,i,of_decide_eq_true hi,a⟩) (by decide)
+  · rfl
+
+theorem put_same (a w z : ℕ) (e : M l = N l) :
+    Word.put M 3 a w z l = Word.put N 3 a w z l :=
+  Word.patch_congr (es:=[⟨3,a,w,z⟩]) e
+
+theorem paint_same {f : ℕ → ℕ} {s : ℕ → Bool} (e : M l = N l) :
+    Word.paint M 3 a w s f l = Word.paint N 3 a w s f l := by
+  cases l <;> try exact e
+  simp only [Word.paint,e]
+
+theorem save_same (p : Plan) (d : Data) (x y : ℕ) (e : M l = N l) :
+    p.save d x y M l = p.save d x y N l := by
+  exact put_same _ _ _ (paint_same (paint_same (show p.remember d M l = p.remember d N l by
+    unfold remember;split;exact paint_same e;exact e)))
+
+theorem save_flag (p : Plan) (d : Data) (x y : ℕ) (M : Mem) :
+    Word.At (p.save d x y M) 3 p.s.drawStatus 4 5 :=
+  p.atFlag _ (by decide)
+
+theorem beforeStatus (p : Plan) (i : ℕ) : p.s.drawStatus+4 ≤ p.s.drawBytes+i := by
+  unfold Shape.drawBytes
+  omega
+
+theorem save_tail (p : Plan) (d : Data) (x y : ℕ) (M : Mem) :
+    ArrayAt (p.save d x y M) 3 p.baseTail 4 8 (Fixed.word y) := by
+  intro i hi
+  have a := p.beforeStatus p.s.tailBound
+  change p.s.drawStatus+4 ≤ p.baseTail at a
+  refine ⟨Fixed.word_lt _ _,fun j hj => ?_⟩
+  unfold save flag
+  rw [← Word.frame _ (by rintro ⟨k,hk,e⟩; have := (Loc.heap.inj e).2;omega)]
+  exact (Word.atPaint (f:=Fixed.word y) (i:=i) (select:=fun i => decide (i < 8))
+    (decide_eq_true hi) (Fixed.word_lt _ _)).2 j hj
+
+theorem save_sum (p : Plan) (d : Data) (x y : ℕ) (M : Mem) :
+    ArrayAt (p.save d x y M) 3 p.baseSum 4 11 (Fixed.word x) := by
+  intro i hi
+  have a := p.beforeStatus p.s.sum
+  change p.s.drawStatus+4 ≤ p.baseSum at a
+  have b : p.baseTail = p.baseSum+44 := by unfold baseTail baseSum Shape.tailBound Shape.sum;omega
+  refine ⟨Fixed.word_lt _ _,fun j hj => ?_⟩
+  unfold save flag
+  rw [← Word.frame _ (by rintro ⟨k,hk,e⟩; have := (Loc.heap.inj e).2;omega)]
+  rw [Word.paint_miss _ (by
+    intro k _
+    rintro ⟨r,hr,e⟩
+    have := (Loc.heap.inj e).2;omega) (by decide)]
+  exact (Word.atPaint (f:=Fixed.word x) (i:=i) (select:=fun i => decide (i < 11))
+    (decide_eq_true hi) (Fixed.word_lt _ _)).2 j hj
+
+theorem Link.save_coin (b : p.Link heap d) (x y : ℕ) (h : p.Same heap M) :
+    ArrayAt (p.save d x y M) 3 p.baseCoin 8 3 d.comparison := by
+  intro i hi
+  have a := p.beforeStatus p.s.comparison
+  change p.s.drawStatus+4 ≤ p.baseCoin at a
+  have t : p.baseTail = p.baseCoin+68 := by unfold baseTail baseCoin Shape.tailBound;omega
+  have s : p.baseSum = p.baseCoin+24 := by unfold baseSum baseCoin Shape.sum;omega
+  refine ⟨b.coin_lt i hi,fun j hj => ?_⟩
+  unfold save flag
+  rw [← Word.frame _ (by rintro ⟨k,hk,e⟩; have := (Loc.heap.inj e).2;omega)]
+  rw [Word.paint_miss _ (by
+    intro k _
+    rintro ⟨r,hr,e⟩
+    have := (Loc.heap.inj e).2;omega) (by decide)]
+  rw [Word.paint_miss _ (by
+    intro k _
+    rintro ⟨r,hr,e⟩
+    have := (Loc.heap.inj e).2;omega) (by decide)]
+  unfold remember
+  split
+  · exact (Word.atPaint (f:=d.comparison) (i:=i) (select:=fun i => decide (i < 3))
+      (decide_eq_true hi) (b.coin_lt i hi)).2 j hj
+  · rename_i e
+    have r : p.mode = .refill := by cases u : p.mode with
+      | first => exact (e u).elim
+      | refill => rfl
+    have old := b.input.coins i hi
+    rw [coinSlot,coinStart,r] at old
+    rw [h _ (.inr ⟨_,_,rfl⟩)]
+    exact old.2 j hj
+end Plan
+
+
+end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Decide

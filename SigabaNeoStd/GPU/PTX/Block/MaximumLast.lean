@@ -33,7 +33,7 @@ theorem Path.last (path : Path P t w R x.mem N H (x.thread t) blank (result t))
     by_cases hs : H s
     · obtain ⟨z,⟨j,hj⟩,stop⟩ := tail s hs
       refine ⟨j,fun _ u eq start => ?_⟩
-      refine (Maximum.plain (K := reach) (cap := cap) (hj u eq) (fun _ => id) sep start ?_ ?_).map ?_
+      refine (Maximum.plain (w:=w.target) (K := reach) (cap := cap) (hj u eq) (fun _ => id) sep start ?_ ?_).map ?_
       · rintro _ _ agree ⟨a,ha,lo,hi⟩
         obtain ⟨b,hb,up,hi'⟩ := agree.2 a ha hi
         exact ⟨b,hb,lo.trans up,hi'⟩
@@ -56,9 +56,9 @@ theorem Path.last (path : Path P t w R x.mem N H (x.thread t) blank (result t))
     (fun _ _ _ a => ⟨a.1.mono (fun _ => id) (fun _ => id)
       (fun _ c => c.imp (fun e => e.elim) id),a.2⟩)
     (fun _ _ _ => id) (fun _ _ _ _ => id)
-  refine first.chain ?_ (fun _ => ⟨Agreement.refl _,Word.Grows.same (fun _ _ => rfl)⟩)
+  refine first.chain ?_ (fun _ => ⟨Agreement.refl _,Target.Grows.same (fun _ _ => rfl)⟩)
   rintro y ⟨mid,-⟩
-  have value : reach y := by simpa only [Nat.zero_max] using mid.value
+  have value : reach y := by simpa only [Nat.zero_max] using! mid.value
   exact (later _ mid.lane y ⟨by rintro _ rfl; rfl,mid.input⟩ value).grow
     (Finset.le_sup (f := budget) (fin.mem_toFinset.mpr mid.lane))
 

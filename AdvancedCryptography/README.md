@@ -147,6 +147,9 @@ perturbation on all coordinates and corrects the syndrome with the gadget trapdo
 to both the real and simulated trapdoor. The simulator samples a ciphertext
 independently of its input using the circuit's ring sampler.
 The [umbrella module](AdvancedCryptography.lean) imports [`PE.ExpLUT`](PE/ExpLUT.lean).
+The separately built [GPU certificate](PE/ExpLUT/GPU.lean) proves the same
+interaction for all five algorithms and every index. See the [runtime and
+execution model](../docs/GPU.md#explut-on-runtime-ptx) for its scope and resource requirements.
 
 - [Correctness](PE/ExpLUT/Correct.lean) has no hardness premise. Every key in the
   support satisfies the key equation and coefficient bound, including when a scalar

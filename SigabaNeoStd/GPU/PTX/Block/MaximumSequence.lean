@@ -29,23 +29,23 @@ theorem Run.afterChoice [Fintype T] (pre : Choice.Run P g r R W x M H)
     Run P g r w cap result R (fun l => W l ∨ U l) x N := by
   obtain ⟨k,head⟩ := pre
   obtain ⟨m,hm⟩ := Choice.uniform (R := R) (M := M) x.thread finite
-    (fun j u => InRange w cap u → (group P g r w R U cap).Bounded
-      (Outcome P g w cap result U N) j u) tail
-  let E := group P g r w R (fun l => W l ∨ U l) cap
+    (fun j u => InRange w.target cap u → (group P g r w.target R U cap).Bounded
+      (Outcome P g w.target cap result U N) j u) tail
+  let E := group P g r w.target R (fun l => W l ∨ U l) cap
   refine ⟨m+k,fun u eq bound => ?_⟩
-  let input (v : State T) := InRange w cap v ∧ ∀ l, R l → ¬W l → v.mem l = M l
+  let input (v : State T) := InRange w.target cap v ∧ ∀ l, R l → ¬W l → v.mem l = M l
   have first := (head u eq).protect (E := E) (K := input)
     ⟨bound,fun l hl hw => (eq.bytes l hl).symm.trans (start l hl hw)⟩ rfl (fun _ => id)
     (fun _ _ _ _ a _ => a)
     (fun _ _ a => a.1.restrict (fun _ => id) (fun _ hl => hl.imp id .inl))
     (fun _ _ _ a => ⟨a.mono (fun _ => id) (fun _ _ => trivial) (fun _ hl => .inl (.inl hl)),
-      Word.Grows.same fun l hl => a.1.bytes l (fun hw => sep l hw hl)⟩)
+      Target.Grows.same fun l hl => a.1.bytes l (fun hw => sep l hw hl)⟩)
     (fun _ _ a kept => ⟨kept.1.grows a.2,
       fun l hl hw => (a.1.bytes l (.inl hl)).symm.trans (kept.2 l hl hw)⟩)
     (fun _ _ _ a kept =>
-      ⟨kept.1.grows (Word.Grows.same fun l hl => a.1.bytes l (fun hw => sep l hw hl)),
+      ⟨kept.1.grows (Target.Grows.same fun l hl => a.1.bytes l (fun hw => sep l hw hl)),
         fun l hl hw => (a.1.bytes l hw).symm.trans (kept.2 l hl hw)⟩)
-  refine first.chain ?_ (fun _ => ⟨Agreement.refl _,Word.Grows.same (fun _ _ => rfl)⟩)
+  refine first.chain ?_ (fun _ => ⟨Agreement.refl _,Target.Grows.same (fun _ _ => rfl)⟩)
   rintro y ⟨⟨threads,bytes⟩,range,kept⟩
   obtain ⟨j,hj,proof⟩ := hm y threads (by
     intro l hl

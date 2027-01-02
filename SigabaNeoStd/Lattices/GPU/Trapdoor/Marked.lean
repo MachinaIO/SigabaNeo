@@ -11,6 +11,8 @@ correlation when several adaptive draws share a tape.
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor
 
+set_option exponentiation.threshold 512
+
 open Cslib Cslib.Probability SigabaNeo.Lattices.Trapdoor.MP12
 open scoped ENNReal
 noncomputable section
@@ -56,7 +58,7 @@ theorem rare {d : FilterData} {b : ℕ} {u : ℝ} (h : ScalarFilter b u d) :
 variable {h : ℕ} {s c : ℝ} (f : Source s c h) (p : Scale s h)
 
 def resolve (a : Argument) (i : ℕ) :=
-  Fixed.cutoff (Fixed.quotient (a.numerator % 2^256) a.denominator) i
+  Fixed.cutoff (Fixed.quotient (a.numerator % 2^384) a.denominator) i
 
 theorem resolve_eq (p : Scale s h) (z : ℤ) (hb : offset ⌊c⌋ z / h < 16) :
     resolve (f.arg z) (offset ⌊c⌋ z / h) = threshold s c h z := by

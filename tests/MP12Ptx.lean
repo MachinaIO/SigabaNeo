@@ -1,6 +1,6 @@
 import Front.Prog
 
-/-! Decode the runtime CUDA module independently of the reference execution proofs. -/
+/-! Decode the runtime CUDA module and check the parameter layout. -/
 
 open Lachesis.Front in
 private def checkPtx (path : String) : IO Unit := do
@@ -19,12 +19,12 @@ private def checkPtx (path : String) : IO Unit := do
       if name.contains "5Shape" then
         let some param := kernel.params.head?
           | throw (IO.userError s!"no runtime argument in {name}")
-        unless param.name == name ++ "_param_0" && param.size == 112 && param.align == 8 do
+        unless param.name == name ++ "_param_0" && param.size == 160 && param.align == 8 do
           throw (IO.userError s!"incorrect parameter layout in {name}")
       if name.contains "5Tower" then
         let some tower := kernel.params[1]?
           | throw (IO.userError s!"no CRT argument in {name}")
-        unless tower.size == 64 && tower.align == 16 do
+        unless tower.size == 80 && tower.align == 16 do
           throw (IO.userError s!"incorrect CRT argument layout in {name}")
     | .error e => throw (IO.userError s!"cannot decode {name} in {path}, {e}")
   IO.println s!"Decoded all {names.length} kernels in {path}"

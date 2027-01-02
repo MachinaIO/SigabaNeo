@@ -1,114 +1,105 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetPublish
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetData
 
-/-!
-# A common output image for all coefficients and residue planes
--/
+/-! # Exact updates to the proposal column and correction planes -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget
-open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
-open Lachesis Lachesis.Front Lachesis.Exec
 
-set_option maxRecDepth 100000
-set_option maxHeartbeats 4000000
+open PtxSym PtxSym.Block PtxSym.Block.Scalar PtxSym.Block.Scalar.IntOp
+open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
+open Shape Octet
 
-open SigabaNeo.Lattices.Trapdoor.MP12 (ZV)
-open Entry (Params Id coeff lane)
-open WorkLayout (pitch)
+set_option maxRecDepth 53000
+set_option maxHeartbeats 7200000
 
-variable {p : Params} {a : Values} {w : ℕ}
 
-/-- The word at index `j` of an array whose rows start at word `base`. Row `i`
-of coefficient `k` is word `base+k+1024*i`. Words outside the requested rows are zero. -/
-private def cell (base : ℕ) (g : ℕ → Fin w → ℕ) (j : ℕ) : ℕ :=
-  if h : base ≤ j ∧ (j-base)/1024 < w then g ((j-base)%1024) ⟨(j-base)/1024,h.2⟩ else 0
+namespace Plan
+variable {p : Plan} {u v : p.Id} {k i j n x y pos : ℕ} {a : Draw p} {b : Stage p}
+  {heap : List Alloc} {tape : WordTape} {M N : Mem} {l : Loc} {R W : WriteSet}
+  {s z : Thread}
 
-private theorem cell_row (base : ℕ) (g : ℕ → Fin w → ℕ) {k : ℕ} (hk : k < 1024)
-    (i : Fin w) : cell base g (base+k+1024*i.val) = g k i := by
-  have hi := i.isLt
-  have row : (base+k+1024*i.val-base)/1024 = i.val := by omega
-  have col : (base+k+1024*i.val-base)%1024 = k := by omega
-  unfold cell
-  rw [dite_eq_left ⟨by omega,by omega⟩]
-  congr 1
-  exact Fin.ext row
+variable {d : Data} {e u' : Word.Edit}
 
-/-- The base of each plane comes from the same pitch as the kernel. -/
-private def plane (p : Params) (z : ℕ → ZV p.width) (j : ℕ) : ℕ → ℕ :=
-  cell ((2+j)*pitch p.base p.width)
-    (fun k i => (z k i % Roots.modulus (decide (j = 1))).toNat)
+def valueEdit (p : Plan) (d : Data) (k j : ℕ) : Word.Edit :=
+  ⟨6,8*p.index k j,8,p.value d k j⟩
+def planeEdit (p : Plan) (d : Data) (k j b : ℕ) : Word.Edit :=
+  ⟨3,p.right b+4*p.cell k j,4,Signed.residue (primeAt b) (p.digitsOf d k j)⟩
+def updates (p : Plan) (d : Data) (k j : ℕ) :=
+  p.valueEdit d k j :: (List.range p.s.corrections).map (p.planeEdit d k j)
+def edits (p : Plan) (d : Data) (i : ℕ) := p.updates d (i%p.s.n) (i/p.s.n)
+def image (p : Plan) (d : Data) (M : Mem) :=
+  Word.put (Word.scatter M (p.digits*p.s.n) (p.edits d)) 6 p.s.outStatus 4 (p.flag d)
 
-private def residues (p : Params) (z : ℕ → ZV p.width) (n : ℕ) : ℕ :=
-  if n < 3*pitch p.base p.width then plane p z 0 n else plane p z 1 n
+theorem statusAt (a : Input p heap d) (M : Mem) :
+    Word.At (p.image d M) 6 p.s.outStatus 4 (p.flag d) :=
+  ⟨flag_lt a,fun _ => Word.hit _ _ _ _ _⟩
 
-private theorem residue_at (z : ℕ → ZV p.width) {k j : ℕ} (hk : k < 1024)
-    (i : Fin p.width) (hj : j < Recovery.corrections p.base p.width) :
-    residues p z (Post.index p k i.val j) = (z k i % Roots.modulus (decide (j = 1))).toNat := by
-  have e : residues p z (Post.index p k i.val j) = plane p z j (Post.index p k i.val j) := by
-    have := Post.count p.base p.width
-    have := WorkLayout.planes_le p.base p.width
-    have := i.isLt
-    have lt : j < 2 := by omega
-    interval_cases j
-    · exact ite_eq_left (by unfold Post.index; omega)
-    · exact ite_eq_right (by unfold Post.index; omega)
-  rw [e]
-  exact cell_row _ (fun k i => (z k i % Roots.modulus (decide (j = 1))).toNat) hk i
+theorem edit_cases (m : e ∈ p.updates d k j) :
+    e = p.valueEdit d k j ∨ ∃ b < p.s.corrections, p.planeEdit d k j b = e := by
+  simpa only [updates,List.mem_cons,List.mem_map,List.mem_range] using m
 
-/-- The sums of the digits of all coefficients with the perturbation. -/
-private def sums (a : Values) (z : ℕ → ZV w) : ℕ → Fin w → ℕ :=
-  fun k i => (ofInt 64 (z k i)+a.noise (Entry.rows+k+1024*i.val)) % 2^64
+theorem edit_covers (m : e ∈ p.updates d k j) (a : e.covers l) : p.writes k j l := by
+  rcases edit_cases m with rfl|⟨b,hb,rfl⟩
+  · exact .inl a
+  exact .inr ⟨b,hb,a⟩
 
-/-- The memory that holds the published rows of all coefficients: the image of
-the residues on the allocation of the work buffer and the image of the sums on
-every other allocation. -/
-private def memory (p : Params) (a : Values) (z : ℕ → ZV p.width) : Mem
-  | .heap s b =>
-    if s = p.work.slot then p.work.image 4 (residues p z) (.heap s b)
-    else p.out.image 8 (cell Entry.rows (sums a z)) (.heap s b)
-  | _ => .leftover
+theorem edit_lt (m : e ∈ p.updates d k j) : e.val < 2^(8*e.width) := by
+  rcases edit_cases m with rfl|⟨b,hb,rfl⟩
+  · exact Nat.mod_lt _ (by decide : 0 < 2^64)
+  have small : 0 < primeAt b ∧ primeAt b < 2^32 := by
+    unfold primeAt Plane.prime
+    split <;> decide
+  change Signed.residue (primeAt b) (p.digitsOf d k j) < 2^32
+  have := Nat.mod_lt (Signed.magnitude (p.digitsOf d k j)) small.1
+  simp only [Signed.residue]
+  split <;> omega
 
-/-- One memory holds the published rows of every coefficient. -/
-theorem image (sep : Space.Separate p) (a : Values) (z : ℕ → ZV p.width) :
-    ∃ N : Mem, ∀ k < Entry.degree, Published p a k (z k) N := by
-  refine ⟨memory p a z,fun k hk i => ⟨?_,?_⟩⟩
-  · intro j hj
-    have value := residue_at z hk i hj
-    have h := Buffer.readImage (p := p.work) (M := memory p a z) (w := 4)
-      (f := residues p z) (i := Post.index p k i.val j)
-      (by
-        rw [value]
-        unfold Roots.modulus
-        split <;> omega)
-      (by
-        rintro l ⟨b,_,rfl⟩
-        exact ite_eq_left rfl)
-    rw [value] at h
-    exact h
-  · have value := cell_row Entry.rows (sums a z) hk i
-    have h := Buffer.readImage (p := p.out) (M := memory p a z) (w := 8)
-      (f := cell Entry.rows (sums a z)) (i := Entry.rows+k+1024*i.val)
-      (by
-        rw [value]
-        exact Nat.mod_lt _ (Nat.two_pow_pos _))
-      (by
-        rintro l ⟨j,_,rfl⟩
-        exact ite_eq_right (Ne.symm sep.work_out))
-    rw [value] at h
-    exact h
+theorem edit_unique (h : p.Valid) (hk : k < p.s.n) (hj : j < p.digits)
+    (m : e ∈ p.updates d k j) (n : u' ∈ p.updates d k j)
+    (a : e.covers l) (b : u'.covers l) : e = u' := by
+  rcases edit_cases m with rfl|⟨v,_,rfl⟩ <;> rcases edit_cases n with rfl|⟨w,_,rfl⟩
+  · rfl
+  · exact False.elim (different (p:=p) (k:=k) (r:=k) (i:=j) (j:=j) (d:=w) a b)
+  · exact False.elim (different (p:=p) (k:=k) (r:=k) (i:=j) (j:=j) (d:=v) b a)
+  have eq := pairwise (b':=v) (d:=w) h hk hk hj hj a b
+  rw [eq.2.2]
 
-/-- The published rows of a coefficient depend only on the bytes that its
-leader owns. -/
-theorem Published.read {k : ℕ} {z : ZV p.width} {N M : Mem} (e : Published p a k z N)
-    (hk : k < 8*p.blocks) (same : ∀ (t : Entry.Id p) l, Space.published t l → M l = N l) :
-    Published p a k z M := by
-  obtain ⟨t,ht,lead⟩ := Broadcast.exists_lane (p := p) hk (by decide : 0 < 8)
-  obtain rfl : coeff t = k := ht
-  intro i
-  obtain ⟨work,out⟩ := e i
-  refine ⟨?_,⟨out.1,fun c hc => ?_⟩⟩
-  · intro j hj
-    refine ⟨(work j hj).1,fun c hc => ?_⟩
-    exact (same t _ ⟨lead,i.val,i.isLt,.inl ⟨j,hj,c,hc,rfl⟩⟩).trans ((work j hj).2 c hc)
-  · exact (same t _ ⟨lead,i.val,i.isLt,.inr ⟨c,hc,rfl⟩⟩).trans (out.2 c hc)
+theorem edit_at (h : p.Valid) (hk : k < p.s.n) (hj : j < p.digits)
+    (m : e ∈ p.updates d k j) (M : Mem) :
+    Word.At (p.image d M) e.slot e.start e.width e.val := by
+  have lt : p.s.n*j+k < p.digits*p.s.n := by
+    have := Nat.mul_le_mul_left p.s.n hj
+    rw [Nat.mul_succ,Nat.mul_comm p.s.n p.digits] at this
+    omega
+  have mem : e ∈ p.edits d (p.s.n*j+k) := by
+    rw [edits,Nat.mul_add_mod_self_left,Nat.mod_eq_of_lt hk,Nat.mul_add_div h.shape.n_pos,
+      Nat.div_eq_of_lt hk,Nat.add_zero]
+    exact m
+  refine Word.At.put_of (Word.scatter_at lt mem (edit_lt m) ?_) ?_
+  · intro i hi u' n l a b
+    have r := Nat.mod_lt i h.shape.n_pos
+    have t := (Nat.div_lt_iff_lt_mul h.shape.n_pos).mpr hi
+    obtain ⟨rfl,rfl⟩ := exclusive h hk r hj t (edit_covers m a) (edit_covers n b)
+    exact ⟨Nat.div_add_mod _ _,edit_unique h r t m n a b⟩
+  · exact fun _ a b => clearOfStatus h hk ⟨j,hj,edit_covers m a⟩ ((Word.target_owns _).mpr b)
+
+theorem output (h : p.Valid) (hk : k < p.s.n) (d : Data) (M : Mem) :
+    p.published (p.image d M) k (p.digitsOf d k) d.proposal := by
+  intro j hj
+  refine ⟨edit_at h hk hj (d:=d) (e:=p.valueEdit d k j) (List.mem_cons_self ..) M,?_⟩
+  intro b hb
+  have m : p.planeEdit d k j b ∈ p.updates d k j :=
+    List.mem_cons_of_mem _ (List.mem_map.mpr ⟨b,List.mem_range.mpr hb,rfl⟩)
+  exact edit_at h hk hj m M
+
+theorem preserved (h : p.Valid) (l : Loc) (no : ∀ k < p.s.n, ¬p.regionOf k l)
+    (sep : ¬p.status.owns l) : p.image d M l = M l := by
+  unfold image
+  rw [← Word.frame _ (fun e => sep ((Word.target_owns _).mpr e))]
+  apply Word.scatter_miss
+  rintro i hi ⟨u,m,c⟩
+  exact no _ (Nat.mod_lt i h.shape.n_pos)
+    ⟨_,(Nat.div_lt_iff_lt_mul h.shape.n_pos).mpr hi,edit_covers m c⟩
+
+end Plan
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget

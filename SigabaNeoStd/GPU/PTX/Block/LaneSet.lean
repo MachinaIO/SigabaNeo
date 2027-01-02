@@ -1,6 +1,6 @@
 import SigabaNeoStd.GPU.PTX.Block.MaximumParallel
 import SigabaNeoStd.GPU.PTX.Block.MaximumLift
-import SigabaNeoStd.GPU.PTX.Block.ChoiceFinite
+import SigabaNeoStd.GPU.PTX.Block.Finite
 
 /-!
 # Per-lane writes between collectives
@@ -16,7 +16,7 @@ open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.
 variable {T : Type} {P : Machine T} {g : T → Prop} {t : T} {k cap : ℕ}
   {x : State T} {w : Maximum.Word} {result : T → ℕ}
   {R W U : Loc → Prop} {wr ur : T → Loc → Prop} {M N : Mem}
-  {H : T → Thread → Prop} {F : Thread → Prop} {s : Thread}
+  {H : T → Thread → Prop}
 
 /-- Each written location is assigned to exactly one participating lane. -/
 structure Owners (g : T → Prop) (W : Loc → Prop) (wr : T → Loc → Prop) : Prop where
@@ -60,11 +60,6 @@ theorem Owners.combine (d : Owners g W wr) (M : Mem) (image : T → Mem) :
   simp only [dite_eq_left h]
   obtain ⟨ha,hw⟩ := Classical.choose_spec ((d.cover l).mp h)
   exact congrArg (fun i => image i l) (d.unique _ _ ht ha l hl hw)
-
-theorem Choice.FiniteLane.change (p : Choice.FiniteLane P t R M N s F W)
-    {L : Mem} (same : ∀ l, W l → N l = L l) : Choice.FiniteLane P t R M L s F W := by
-  obtain ⟨G,fin,sub,h⟩ := p
-  exact ⟨G,fin,sub,h.change ⟨fun _ _ => rfl,fun _ _ => rfl⟩ same⟩
 
 theorem Maximum.Run.change {y : State T}
     (h : Maximum.Run P g k w cap result R W x M)

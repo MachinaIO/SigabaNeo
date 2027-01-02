@@ -48,6 +48,8 @@ def op (p : Shape) (ρ : File) : AluOp → List (Src Reg) → Option Tag
   | .mulLo 64, [.reg a,.reg b] =>
     match p.constant,find ρ a,find ρ b with
     | none,some (.digit i),some (.digit j) => some (term i j)
+    | _,some (.lhs i),some (.digit j) => some (term i j)
+    | _,some (.digit j),some (.lhs i) => some (term i j)
     | _,_,_ => none
   | .mulWide 32 false, [.reg a,.imm c] =>
     match find ρ a,factor p c with
@@ -56,6 +58,7 @@ def op (p : Shape) (ρ : File) : AluOp → List (Src Reg) → Option Tag
   | .cvt 32 64 false, [.reg a] =>
     match find ρ a with
     | some (.cell i j) => some (.out i j)
+    | some (.old i j) => some (.old i j)
     | _ => none
   | _,_ => none
 
@@ -106,6 +109,16 @@ theorem Tracks.sound (h : Tracks d s ρ) (e : Env Reg Loc) {o : AluOp} {args : L
       change (Fixed.word d.y i * Fixed.word d.y j) % 2^64 = _
       rw [term_eq,Nat.mod_eq_of_lt (term_lt _ _ _ _),Data.x,hc]
       rfl
+    next i j hx hy =>
+      cases ok
+      refine ⟨_,rfl,h.two hx hy,rfl,?_⟩
+      change (Fixed.word d.x i * Fixed.word d.y j) % 2^64 = _
+      rw [term_eq,Nat.mod_eq_of_lt (term_lt _ _ _ _)]
+    next j i hx hy =>
+      cases ok
+      refine ⟨_,rfl,h.two hx hy,rfl,?_⟩
+      change (Fixed.word d.y j * Fixed.word d.x i) % 2^64 = _
+      rw [term_eq,Nat.mod_eq_of_lt (term_lt _ _ _ _),Nat.mul_comm]
     · contradiction
   · split at ok
     next j i hx hf =>
@@ -118,6 +131,9 @@ theorem Tracks.sound (h : Tracks d s ρ) (e : Env Reg Loc) {o : AluOp} {args : L
     next i j hq =>
       cases ok
       exact ⟨_,rfl,h.reg hq,rfl,Cutoff.cvt_apply _⟩
+    next i j hq =>
+      cases ok
+      exact ⟨_,rfl,h.reg hq,rfl,(Cutoff.cvt_apply _).trans (Nat.mod_mod _ _)⟩
     · contradiction
   · contradiction
 

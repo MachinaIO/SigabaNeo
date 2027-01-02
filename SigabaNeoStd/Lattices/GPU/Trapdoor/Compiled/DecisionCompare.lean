@@ -1,99 +1,115 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionExecute
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionSquares
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Circuit.Accept
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionExact
+import SigabaNeoStd.GPU.PTX.Block.Conditions
 
-/-!
-# Agreement with the first interval comparison of the acceptance circuit
--/
+/-! # Comparing the same 192-bit ticket to both cutoffs -/
 
-namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.DecisionFirst
-open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
-open Lachesis Lachesis.Front Lachesis.Exec
+namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Decide
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 1800000
+open PtxSym PtxSym.Block PtxSym.Block.Scalar PtxSym.Block.Scalar.IntOp
+open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
+open Shape Digits SigabaNeo.Lattices.GPU.Trapdoor.Double.PTX
 
-open Cslib SigabaNeo.Lattices.Trapdoor.MP12 Profile
-open SigabaNeo.Fixed.Unsigned (Context Word U64)
-open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile _root_.Matrix
+set_option maxRecDepth 65536
+set_option maxHeartbeats 9500000
 
-set_option exponentiation.threshold 1024
 
-noncomputable section
+namespace Plan
 
-variable {C : Context} {r : C.Input} {b w : ℕ} {pub : Public w} {t : Secret w}
-    {p : Generated.Coordinates w} {f : Data} {a : Request}
+variable {p : Plan} {d : Data} {heap : List Alloc} {t : Id} {M N : Mem}
+  {R W : WriteSet} {i j k x : ℕ} {l : Loc}
 
-/-- The threshold test in `acceptTest`, the first tail register and
-the two-bit decision in `decideRound`. The two-bit output is observed
-only when the threshold test passes. -/
-def Compared (b : ℕ) (f : Data) (a : Request) (r : C.Input) (v : Word C 352) (d : U64 C)
-    (coin : Word C 192) : Prop :=
-  let cost := Gates.costWord b v
-  let warm := Gates.shrink cost (d.add d)
-  let proceed := cost.lt (.constant 256 (64 * 2^224))
-  (cost.bits r).toNat = initialWord b (f.total b) ∧
-  (warm.bits r).toNat = f.tail b a ∧
-  proceed.test r = decide (initialWord b (f.total b) < 2^230) ∧
-  (if proceed.test r then
-      (Gates.compareInterval 0 false (Gates.lower cost) (Gates.upperBound cost warm) coin).bits r
-    else 0) = Gates.Binary.code (f.answer b a)
 
-theorem quick_eq (b : Decision.Bounds) (c : ComparisonCoin) :
-    Gates.decisionAt 0 false b c = Double.PTX.quick b (highBits c) := by
-  unfold Gates.decisionAt
-  cases Double.PTX.quick b (highBits c) <;> rfl
+variable {y : ℕ} {a : Side} {u v : ℕ}
 
-theorem compared {v : Word C 352} {d : U64 C} {coin : Word C 192}
-    (hrow : a.row ≤ 2^35) (hc : ((Gates.costWord b v).bits r).toNat = initialWord b (f.total b))
-    (hd : (d.bits r).toNat = a.row) (ha : (coin.bits r).toNat = a.coin.val) :
-    Compared b f a r v d coin := by
-  have h2 : ((d.add d).bits r).toNat = 2*a.row := by
-    rw [Word.bits_add,BitVec.toNat_add,hd,two_mul,Nat.mod_eq_of_lt (by omega)]
-  have ht : ((Gates.shrink (Gates.costWord b v) (d.add d)).bits r).toNat = f.tail b a :=
-    Gates.shrink_eq hc h2 (by omega)
-  have cond : ((Gates.costWord b v).lt (.constant 256 (64*2^224))).test r =
-      decide (initialWord b (f.total b) < 2^230) := by
-    rw [Word.test_lt,hc,Word.bits_constant,BitVec.toNat_ofNat,Nat.mod_eq_of_lt (by decide)]
-    rfl
-  refine ⟨hc,ht,cond,?_⟩
-  rw [cond,Data.answer]
-  by_cases hx : initialWord b (f.total b) < 2^230
-  · rw [decide_eq_true hx,ite_eq_left rfl,ite_eq_left hx]
-    have hy : f.tail b a < 2^230 := tailFits hrow hx (aligned b _)
-    have hi := Gates.upperBound_eq hc ht (by omega)
-    have ord : Decision.value (initialWord b (f.total b)-256) ≤
-        Decision.value (initialWord b (f.total b)+f.tail b a+256) := by
-      unfold Decision.value
-      have h : initialWord b (f.total b)-256 ≤ initialWord b (f.total b)+f.tail b a+256 := by omega
-      exact div_le_div_of_nonneg_right (by exact_mod_cast h) (by positivity)
-    rw [Gates.compareInterval_eq (d := filterBounds (initialWord b (f.total b)) (f.tail b a))
-      (c := a.coin) 0 false (Gates.lower_eq hc) hi ha (convertPrefix_lt (by
-        change initialWord b (f.total b) + f.tail b a + 256 < 2^232
-        omega)) ord]
-    rw [quick_eq,Data.quick]
-  · rw [decide_eq_false hx,ite_eq_right hx,ite_eq_right (by decide : ¬ false = true)]
-    rfl
+def limitPoint (p : Plan) (x y : ℕ) := point 3244 (p.limitRegs x y)
 
-theorem continue_eq (gen : Generated b pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S b)
-    (ht : (f.total b) = ∑ i, (((flatFin (rowX t))ᵀ *ᵥ p) i) ^ 2)
-    (hr : a.row = rowBound (flatFin (rowX t))) :
-    Decision.accept (flatFin (rowX t)) (Decision.shift b) p a.coin =
-      (f.answer b a).getD (Decision.rounds
-        (Decision.interval (flatFin (rowX t)) (Decision.shift b) p) a.coin 1 223) := by
-  have hf : Decision.word (Gates.leading b t p) = initialWord b (f.total b) :=
-    (squares_word gen hp ht).symm
-  have hi : Decision.interval (flatFin (rowX t)) (Decision.shift b) p 0 =
-      filterBounds (initialWord b (f.total b)) (f.tail b a) :=
-    (squares_interval gen hp ht hr).symm
-  change Decision.choose (Decision.word (Gates.leading b t p)) _ _ = _
-  rw [Decision.choose,hf,Data.answer,show (64:ℕ)*2^224 = 2^230 by decide]
-  by_cases hx : initialWord b (f.total b) < 2^230
-  · rw [ite_eq_right (not_le.mpr hx),ite_eq_left hx,Decision.rounds,hi]
-    rfl
-  · rw [ite_eq_left (le_of_not_gt hx),ite_eq_right hx]
-    rfl
+def compared (p : Plan) (x y : ℕ) (a : Side) (ok : Bool) :=
+  match a,ok with
+  | .upper, true => p.endPoint y (some true)
+  | .upper, false => p.limitPoint x y
+  | .lower, true => p.endPoint y none
+  | .lower, false => p.endPoint y (some false)
 
-end
+def unequal (p : Plan) (x y : ℕ) (a : Side) (u v : ℕ) :=
+  point (a.lex.stop+9) ((a.lex.temp+4,u)::(a.lex.temp+3,v)::p.across x y a)
 
-end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.DecisionFirst
+theorem ordering (e : p.mode = .refill) (heap : List Alloc) (M : Mem) (x y : ℕ)
+    (a : Side) (hu : u < 2^32) (hv : v < 2^32) :
+    Through (p.prog heap) lead blank blank M (p.unequal x y a u v) M
+      (p.compared x y a (decide (u < v))) := by
+  have hc := (p.device heap).code lead
+  rw [e] at hc
+  have test := ltU_eq hu hv
+  have br := lt_branch hu hv
+  unfold unequal across limitRegs lateRegs contractWords lowDigits
+  rw [e]
+  cases a with
+  | upper =>
+    by_cases k : u < v
+    · rw [decide_eq_true k] at br ⊢
+      simp only [compared,endPoint,contractWords,e]
+      refine through (path:=.block 2 [] (.branch true .stop)) hc ?_
+      exact path%[2,congrArg some br,rfl,rfl,kept% 13]
+    · rw [decide_eq_false k] at br ⊢
+      simp only [compared,limitPoint,limitRegs,lateRegs,contractWords,lowDigits,e]
+      refine through (path:=.block 2 [] (.branch false .stop)) hc ?_
+      exact path%[2,congrArg some br,rfl,rfl,kept% 23]
+  | lower =>
+    have h : choose 2 0 (ltU 32 u v) = Screen.code
+        (if decide (u < v) then none else some false) := by
+      rw [test];cases decide (u < v) <;> rfl
+    cases k : decide (u < v) <;>
+      simp only [compared,endPoint,contractWords,e,k] at h ⊢ <;>
+      refine through (path:=.block 2 [] .stop) hc ?_ <;>
+      exact path%[2,rfl,rfl,congrArg some h,kept% 12]
+
+theorem Link.checkTicket (b : p.Link heap d) (e : p.mode = .refill)
+    (a : Side) (fb : p.Fallback heap d x M)
+    (stored : p.Holds M a.slot 6 (p.value x y a)) :
+    Moves (p.prog heap) lead p.readSet blank M M (p.lexIn x y a)
+      (p.compared x y a (decide (d.ticket < p.value x y a))) := by
+  have hc := (p.device heap).code lead
+  rw [e] at hc
+  have room : 43+a.lex.size ≤ p.mode.frameSpace.words := by rw [a.size,p.space e];decide
+  have fit : a.slot+a.lex.size ≤ p.mode.frameSpace.words := by rw [a.size];exact side_room e a
+  have arr := Depot.arrays a.lex (p.localMemory heap lead)
+    (p:=d.ticket) (q:=p.value x y a) (M:=M) (a:=43) (b:=a.slot)
+    (by rw [a.size];exact fb.2.2 e) (by rwa [a.size]) room fit
+    (R:=p.readSet) (fun _ h => .inr (h.elim (fun u => u.whole room) (fun v => v.whole fit)))
+  intro s hs
+  obtain ⟨z,path,safe,fr,res⟩ := Lex.run (N:=M) a.listed hc arr hs.safe hs.pc
+    (hs.reg _ _ (by unfold lexIn across limitRegs lowDigits;cases a <;> rfl))
+    (hs.reg _ _ (by unfold lexIn across limitRegs lowDigits;cases a <;> rfl))
+  have kept : Kept a.lex.base s z := fun r hr w hw => (fr.frame r hr).trans hw
+  have rest : Scalar.holds z (p.across x y a) := by
+    apply hs.save kept
+    · unfold across limitRegs lateRegs contractWords lowDigits
+      rw [e]
+      cases a <;> rfl
+    · unfold lexIn across limitRegs lateRegs contractWords lowDigits
+      rw [e]
+      cases a
+      · exact kept% 23
+      · exact kept% 24
+  cases Lex.compareWords (by rw [a.size];exact b.ticket_lt)
+      (by rw [a.size];exact Cutoff.cutoff_lt _ _) res with
+  | same eq pc _ =>
+    rw [decide_eq_false (not_lt.mpr eq.ge)]
+    cases a with
+    | upper => exact ⟨_,path,(Live.refl safe).cut pc rest⟩
+    | lower =>
+      have out : Live z (point Side.lower.lex.equal (p.across x y .lower)) :=
+        (Live.refl safe).cut pc rest
+      unfold across limitRegs lateRegs contractWords lowDigits at out
+      unfold compared endPoint contractWords
+      rw [e] at out ⊢
+      exact ⟨_,path,(Live.refl safe).cut pc (out.holds (kept% 13))⟩
+  | @diff m n pc hu hv lu rv _ lt =>
+    rw [← show decide (m < n) = decide (d.ticket < p.value x y a) from Bool.eq_iff_iff.mpr (by simp [lt])]
+    obtain ⟨w,q,hw⟩ := (ordering e heap M x y a hu hv).receive
+      ((Live.refl safe).cut pc ⟨lu,rv,rest⟩) M
+    exact ⟨_,path.pureEnd q,hw⟩
+end Plan
+
+
+end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Decide

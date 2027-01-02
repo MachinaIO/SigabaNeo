@@ -1,133 +1,89 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Bits
+import SigabaNeoStd.GPU.PTX.Block.Cuts
+import SigabaNeoStd.Lattices.GPU.Reciprocal
 
-/-!
-# Square and multiply over the exact PTX register values
--/
+/-! # Binary exponentiation shared by the two key generation grids -/
 
-namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Subtract
-open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
-open Lachesis Lachesis.Front Lachesis.Exec
+namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Power
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 1800000
+open Lachesis PtxSym PtxSym.Block PtxSym.Block.Scalar
+open PtxSym.Block.Scalar.DoubleWord
 
-open Transform
-variable {seed : ℕ} {T : Type} {P : Machine T} {t : T} {R : WriteSet} {M N : Mem}
-  {s : Thread} {pc : ℕ} {ρ : SymRegs}
+def evenTest (x : ℕ) :=
+  let a := AluOp.apply (.and 64) [x,1]
+  let b := AluOp.apply (.setp .eq 64 false) [a,1]
+  let c := AluOp.apply (.xor 1) [b,0]
+  IntOp.taken (AluOp.apply (.not 1) [c])
 
-theorem bitval {k : ℕ} (hk : k < 2^32) :
-    low32 (u k &&& 1) = u (k%2) := by
-  apply UInt64.toNat_inj.mp
-  rw [low32_toNat, UInt64.toNat_and, toNat_ofNat_lt (by omega : k < 2^64),
-    show (1:UInt64).toNat = 1 by rfl, Nat.and_one_is_mod,
-    toNat_ofNat_lt (by omega : k%2 < 2^64)]
-  omega
+def half (k : ℕ) := AluOp.apply (.shr 64 false) [k,1]
 
-theorem shift {k : ℕ} (hk : k < 2^32) :
-    shrw 32 (u k) 1 = u (k/2) := by
-  rw [shrw,toNat_ofNat_lt (by omega),Nat.mod_eq_of_lt hk,Nat.shiftRight_eq_div_pow]
-  rfl
+def stop (x : ℕ) := IntOp.taken (AluOp.apply (.setp .eq 64 true) [x,0])
 
-theorem mulRem {x y : ℕ} (hx : x < 2^32) (hy : y < 2^32) :
-    modQ (u x * u y) = u (x*y % 2^64 % 2013265921) := by
-  apply UInt64.toNat_inj.mp
-  rw [modQ_eq, UInt64.toNat_mul,toNat_ofNat_lt (by omega : x < 2^64),
-    toNat_ofNat_lt (by omega : y < 2^64),
-    toNat_ofNat_lt (by omega : x*y % 2^64 % 2013265921 < 2^64)]
+def more (x : ℕ) := IntOp.taken (AluOp.apply (.setp .ne 64 true) [x,0])
 
-def loopRegs (ptr pos : UInt64) (x y k : ℕ) : SymRegs :=
-  [(8,u k),(10,u x),(11,u y),(3,ptr),(7,pos)]
+theorem evenTest_eq (x : ℕ) : evenTest x = decide (x%2 = 0) := by
+  have h : AluOp.apply (.and 64) [x,1] = x%2 := by
+    change (x &&& (2^1-1))%2^64 = _
+    rw [Nat.and_two_pow_sub_one_eq_mod,Nat.mod_eq_of_lt (by omega)]
+  dsimp only [evenTest]
+  rw [h]
+  have : x%2 = 0 ∨ x%2 = 1 := by omega
+  rcases this with e|e <;> rw [e] <;> rfl
 
-def exitRegs (ptr pos : UInt64) (x : ℕ) : SymRegs :=
-  [(10,u x),(3,ptr),(7,pos)]
+theorem half_eq {x : ℕ} (hx : x < base) : half x = x/2 := by
+  change (x%base) >>> 1 = _
+  rw [Nat.mod_eq_of_lt hx,Nat.shiftRight_eq_div_pow]
 
-variable {ptr pos : UInt64} {k x y : ℕ}
+theorem stop_eq {x : ℕ} (hx : x < base) : stop x = decide (x = 0) := by
+  change IntOp.taken (IntOp.bit (Cmp.eq.on 64 true x 0)) = _
+  rw [IntOp.taken_bit,Bool.eq_iff_iff,IntOp.signed64 hx (by decide),decide_eq_true_eq]
 
-private theorem first (h : Abs s 11 (loopRegs ptr pos x y k))
-    (hc : (P.env t).code = (regular seed).body) (hw : (P.env t).window = 0)
-    (hk : k < 2^32) :
-    ∃ z, Lane P t R M N s z blank ∧
-      Abs z 16 ((16,if k%2 = 1 then 0 else 1)::loopRegs ptr pos x y k) := by
-  obtain ⟨a,r₁,h₁⟩ := straight (R := R) (M := M) (N := N) h hc hw 1 []
-    ((12,u (k%2))::loopRegs ptr pos x y k) rfl ⟨congrArg some (bitval hk),by live⟩
-  have hv : u (k%2) = 0 ∨ u (k%2) = 1 := by
-    rcases Nat.mod_two_eq_zero_or_one k with he|he <;> rw [he] <;> decide
-  obtain ⟨b,r₂,h₂⟩ := set_bit (R := R) (M := M) (N := N) h₁ hc rfl hv
-  obtain ⟨c,r₃,h₃⟩ := straight (R := R) (M := M) (N := N) h₂ hc hw 1 []
-    ((14,0)::(13,u (k%2))::loopRegs ptr pos x y k) rfl (by live)
-  obtain ⟨d,r₄,h₄⟩ := xor_bit (R := R) (M := M) (N := N) h₃ hc rfl rfl hv
-  have hn : u (1-(u (k%2)).toNat % 2) = if k%2 = 1 then 0 else 1 := by
-    rcases Nat.mod_two_eq_zero_or_one k with he|he <;> rw [he] <;> decide
-  obtain ⟨z,r₅,h₅⟩ := straight (R := R) (M := M) (N := N) h₄ hc hw 1 []
-    ((16,if k%2 = 1 then 0 else 1)::loopRegs ptr pos x y k) rfl
-    ⟨congrArg some hn,by live⟩
-  exact ⟨z,r₁.before (r₂.before (r₃.before (r₄.before r₅))),h₅⟩
+theorem more_eq {x : ℕ} (hx : x < base) : more x = decide (x ≠ 0) := by
+  have h : Cmp.ne.on 64 true x 0 = !(Cmp.eq.on 64 true x 0) := rfl
+  change IntOp.taken (IntOp.bit (Cmp.ne.on 64 true x 0)) = _
+  rw [IntOp.taken_bit,h,← IntOp.taken_bit (Cmp.eq.on 64 true x 0)]
+  change (!stop x) = _
+  rw [stop_eq hx,decide_not]
 
-private def update (x y k : ℕ) := if k%2 = 1 then x*y % 2^64 % 2013265921 else x
+def value (p k a r : ℕ) := r*a^k%p
 
-private theorem times (h : Abs s 11 (loopRegs ptr pos x y k))
-    (hc : (P.env t).code = (regular seed).body) (hw : (P.env t).window = 0)
-    (hk : k < 2^32) (hx : x < 2^32) (hy : y < 2^32) :
-    ∃ z, Lane P t R M N s z blank ∧
-      Abs z 25 (loopRegs ptr pos (update x y k) y k) := by
-  obtain ⟨a,r,h₁⟩ := first (R := R) (M := M) (N := N) h hc hw hk
-  unfold update
-  split
-  · rename_i he
-    rw [ite_eq_left he] at h₁
-    obtain ⟨b,r₂,h₂⟩ := fall (R := R) (M := M) (N := N) h₁ hc
-      (dest := 25) (p := 16) rfl rfl
-    obtain ⟨z,r₃,h₃⟩ := straight (R := R) (M := M) (N := N) h₂ hc hw 8 []
-      (loopRegs ptr pos (x*y%2^64%2013265921) y k) rfl
-      ⟨rfl,congrArg some (mulRem hx hy),by live⟩
-    exact ⟨z,r.before (r₂.before r₃),h₃⟩
-  · rename_i he
-    rw [ite_eq_right he] at h₁
-    obtain ⟨z,r₂,h₂⟩ := taken (R := R) (M := M) (N := N) h₁ hc
-      (dest := 25) (p := 16) (v := 1) rfl rfl (by decide)
-    exact ⟨z,r.before r₂,h₂.sub (Live.sub (by live))⟩
+def next (p k a r : ℕ) := if k%2 = 0 then r else r*a%p
 
-private theorem square (h : Abs s 25 (loopRegs ptr pos x y k))
-    (hc : (P.env t).code = (regular seed).body) (hw : (P.env t).window = 0)
-    (hk : k < 2^32) (hy : y < 2^32) :
-    ∃ z, Lane P t R M N s z blank ∧
-      Abs z 35 ((31,if k/2 = 0 then 0 else 1)::
-        loopRegs ptr pos x (y*y%2^64%2013265921) (k/2)) := by
-  have cmp :
-      (if (shrw 32 (u k) 1).toNat % 2^32 = 0 then (0:UInt64) else 1) =
-        if k/2 = 0 then 0 else 1 := by
-    rw [shift hk, toNat_ofNat_lt (by omega), Nat.mod_eq_of_lt (by omega : k/2 < 2^32)]
-  exact straight h hc hw 10 [] ((31,if k/2 = 0 then 0 else 1)::
-      loopRegs ptr pos x (y*y%2^64%2013265921) (k/2)) rfl
-    ⟨congrArg some cmp,congrArg some (shift hk),rfl,congrArg some (mulRem hy hy),by live⟩
+theorem value_step (p k a r : ℕ) :
+    value p (k/2) (a*a%p) (next p k a r) = value p k a r := by
+  unfold value next
+  rw [Nat.mul_mod,← Nat.pow_mod,← Nat.mul_mod]
+  have e : k%2 = 0 ∨ k%2 = 1 := by omega
+  rcases e with h|h
+  · rw [ite_eq_left h,← sq,← pow_mul,show 2*(k/2) = k by omega]
+  · rw [ite_eq_right (by omega),Nat.mod_mul_mod,← sq,← pow_mul,Nat.mul_assoc,← pow_succ',
+      show 2*(k/2)+1 = k by omega]
 
-theorem loop {n : ℕ} (h : Abs s 11 (loopRegs ptr pos x y k))
-    (hc : (P.env t).code = (regular seed).body) (hw : (P.env t).window = 0)
-    (hk : k < 2^32) (hx : x < 2^32) (hy : y < 2^32) (hk0 : k ≠ 0) (hn : k < 2^n) :
-    ∃ z, Lane P t R M N s z blank ∧
-      Abs z 36 (exitRegs ptr pos (powerLoop 2013265921 n x y k)) := by
-  induction n generalizing s x y k with
-  | zero => simp only [pow_zero] at hn; omega
-  | succ n ih =>
-    obtain ⟨a,r₁,ha⟩ := times (R := R) (M := M) (N := N) h hc hw hk hx hy
-    obtain ⟨b,r₂,hb⟩ := square (R := R) (M := M) (N := N) ha hc hw hk hy
-    rw [powerLoop,ite_eq_right hk0]
-    change ∃ z, _ ∧ Abs z 36 (exitRegs ptr pos (powerLoop 2013265921 n
-      (update x y k) (y*y%2^64%2013265921) (k/2)))
-    by_cases he : k/2 = 0
-    · rw [ite_eq_left he] at hb
-      obtain ⟨z,r,hz⟩ := fall (R := R) (M := M) (N := N) hb hc
-        (p := 31) (dest := 11) rfl rfl
-      refine ⟨_,r₁.before (r₂.before r),?_⟩
-      rw [he]
-      cases n <;> exact hz.sub (Live.sub (by live))
-    · rw [ite_eq_right he] at hb
-      obtain ⟨c,r₃,hc'⟩ := taken (R := R) (M := M) (N := N) hb hc
-        (p := 31) (dest := 11) (v := 1) rfl rfl (by decide)
-      rw [pow_succ] at hn
-      obtain ⟨z,r,hz⟩ := ih (s := c) (x := update x y k) (y := y*y%2^64%2013265921) (k := k/2)
-        (hc'.sub (Live.sub (by live))) (by omega) (by unfold update;split <;> omega)
-        (by omega) he (by omega)
-      exact ⟨_,r₁.before (r₂.before (r₃.before r)),hz⟩
+variable {T : Type} {P : Machine T} {t : T} {R W : Lachesis.Front.Loc → Prop} {M : Mem}
+  {p k a r : ℕ}
 
-end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Subtract
+/-- The loop restores its invariant with a halved exponent. A final
+squaring is still checked when the updated exponent is zero. -/
+theorem loop (hp : 1 < p) (lim : p < base)
+    (entry middle : ℕ → ℕ → ℕ → Thread) (out : ℕ → Thread)
+    (mulStep : ∀ d b v, b < p → v < p →
+      Through P t R W M (entry d b v) M (middle d b (next p d b v)))
+    (squareStep : ∀ d b v, d < base → b < p →
+      Through P t R W M (middle d b v) M
+        (if d/2 = 0 then out v else entry (d/2) (b*b%p) v))
+    (pos : 0 < k) (hk : k < base) (ha : a < p) (hr : r < p) :
+    Through P t R W M (entry k a r) M (out (value p k a r)) := by
+  induction k using Nat.strong_induction_on generalizing a r with
+  | ind k ih =>
+    have bridge := (mulStep k a r ha hr).chain (squareStep k a _ hk ha)
+    have hv : next p k a r < p := by unfold next; split; exact hr; exact Nat.mod_lt _ (by omega)
+    rw [← value_step]
+    by_cases last : k/2 = 0
+    · rw [ite_eq_left last] at bridge
+      rw [last,value,pow_zero,Nat.mul_one,Nat.mod_eq_of_lt hv]
+      exact bridge
+    rw [ite_eq_right last] at bridge
+    exact bridge.chain (ih (k/2) (by omega) (by omega) (by omega) (Nat.mod_lt _ (by omega)) hv)
+
+theorem start (p k a : ℕ) : value p k a 1 = a^k%p := by rw [value,Nat.one_mul]
+
+end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Power

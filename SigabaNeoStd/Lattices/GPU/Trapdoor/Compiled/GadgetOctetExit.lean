@@ -15,24 +15,23 @@ open Lachesis Lachesis.Front Lachesis.Exec
 set_option maxRecDepth 100000
 set_option maxHeartbeats 4000000
 
-open Entry (Params Id machine coeff)
-open Broadcast (group)
+open Plan
 
-variable {p : Params} {k : ℕ} {g : Goal p k} {M N : Mem}
-    {A B : Id p → WriteSet} {x : State (Id p)} {H : Id p → Thread → Prop}
+variable {p : Plan} {k : ℕ} {g : Goal p k} {M N : Mem}
+    {A B : p.Id → WriteSet} {x : State (p.Id)} {H : p.Id → Thread → Prop}
 
-def Exit (g : Goal p k) (M N : Mem) (B : Id p → WriteSet)
-    (H : Id p → Thread → Prop) :=
+def Exit (g : Goal p k) (M N : Mem) (B : p.Id → WriteSet)
+    (H : p.Id → Thread → Prop) :=
   ∀ t s, coeff t = k → H t s →
-    Maximum.Run (machine p) (· = t) 0 (Status.status p) g.cap g.result
+    Maximum.Run (p.prog g.heap) (· = t) 0 p.status g.cap g.result
       (g.read t) (B t) ⟨fun _ => s,M⟩ N
 
 private theorem finalLane (h : Pending g x M A H) (e : Change g M N B)
-    (exit : Exit g M N B H) (t : Id p) (ht : coeff t = k) :
-    Maximum.Run (machine p) (· = t) 0 (Status.status p) g.cap g.result
+    (exit : Exit g M N B H) (t : p.Id) (ht : coeff t = k) :
+    Maximum.Run (p.prog g.heap) (· = t) 0 p.status g.cap g.result
       (g.read t) (fun l => A t l ∨ B t l) x N := by
   obtain ⟨s,path,a⟩ := h.paths t ht
-  have pre : Block.Spec (machine p) (· = t) 0 (g.read t) (A t) x ⟨fun _ => s,M⟩ :=
+  have pre : Block.Spec (p.prog g.heap) (· = t) 0 (g.read t) (A t) x ⟨fun _ => s,M⟩ :=
     path.toSpec rfl rfl (fun _ _ => rfl) (fun _ _ => rfl)
   have first := Choice.Run.ofSpec (H := fun _ y => y = s) (N := M) pre
     (fun _ _ => rfl) (fun _ _ => rfl)
@@ -43,13 +42,13 @@ private theorem finalLane (h : Pending g x M A H) (e : Change g M N B)
   exact (exit t s ht a).change
     ⟨fun u hu => (hv u hu).symm,fun _ _ => rfl⟩ (fun _ _ => rfl)
 
-private theorem combine (e : Change g M N A) {y : State (Id p)}
-    (paths : ∀ t, coeff t = k → Maximum.Run (machine p) (· = t) 0 (Status.status p)
+private theorem combine (e : Change g M N A) {y : State (p.Id)}
+    (paths : ∀ t, coeff t = k → Maximum.Run (p.prog g.heap) (· = t) 0 p.status
       g.cap g.result (g.read t) (A t) y N) :
-    Maximum.Run (machine p) (group k) 1 (Status.status p) g.cap g.result
+    Maximum.Run (p.prog g.heap) (members k) 1 p.status g.cap g.result
       (region k g.read) (region k A) y N := by
-  let I := {t : Id p // coeff t = k}
-  have parts : Partition (group k) (region k g.read) (region k A)
+  let I := {t : p.Id // coeff t = k}
+  have parts : Partition (members k) (region k g.read) (region k A)
       (fun (i : I) t => t = i.val) (fun i => g.read i.val) (fun i => A i.val) := by
     refine ⟨fun t => ⟨fun a => ⟨⟨t,a⟩,rfl⟩,by rintro ⟨i,rfl⟩; exact i.property⟩,
       fun _ _ _ a b => Subtype.ext (a.symm.trans b),

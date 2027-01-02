@@ -1,6 +1,6 @@
 import SigabaNeoStd.GPU.PTX.Block.ChoiceFinite
 import SigabaNeoStd.GPU.PTX.Block.Octet
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Ballots
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Ballot
 
 /-!
 # Index shuffles of one octet of gadget_kernel
@@ -144,48 +144,6 @@ theorem Ready.exchange (h : v.Ready f w q l s) (code : v.Code e.code) (hq : q < 
     simp [guard,pick,offers,at_q]
     rw [at_w]
     rfl
-
-/-! ### Symbolic register banks -/
-
-/-- The registers that the shuffle reads, as a symbolic bank. -/
-def operands (v : Site) (a : UInt64) (w q : ℕ) : SymRegs :=
-  [(v.src,a),(v.idx,UInt64.ofNat w),(v.ctl,6175),(v.mask,UInt64.ofNat (member q))]
-
-/-- A lane that holds the operands is ready. -/
-theorem Ready.ofAbs {ρ : SymRegs} {a : UInt64} (h : Abs s v.pc ρ)
-    (live : Live ρ (v.operands a w q)) (ha : a.toNat = f l) (hw : w < 8) (hq : q < 4) :
-    v.Ready f w q l s := by
-  obtain ⟨src,idx,ctl,mask,-⟩ := live
-  have small : member q < 2^64 := (member_lt hq).trans (by decide)
-  refine ⟨h.1,h.2.1,?_,?_,?_,?_⟩
-  · rw [h.2.2 _ _ src,ha]
-  · rw [h.2.2 _ _ idx,UInt64.toNat_ofNat',Nat.mod_eq_of_lt (by omega)]
-  · rw [h.2.2 _ _ ctl]
-    rfl
-  · rw [h.2.2 _ _ mask,UInt64.toNat_ofNat',Nat.mod_eq_of_lt small]
-
-/-- The bank after the shuffle: the word of slot `w`, a true predicate and
-every earlier entry. -/
-theorem cast_abs {ρ : SymRegs} {pc : ℕ} (f : ℕ → ℕ) (w : ℕ) (h : Abs s pc ρ) :
-    Abs (v.cast f w s) (pc+1) ((v.flag,1) :: (v.dst,UInt64.ofNat (f w % 2^32)) :: ρ) := by
-  refine ⟨h.1,congrArg (·+1) h.2.1,fun r y hy => ?_⟩
-  have word : (UInt64.ofNat (f w % 2^32)).toNat = f w % 2^32 := by
-    rw [UInt64.toNat_ofNat']
-    omega
-  unfold look at hy
-  cases hp : Nat.beq v.flag r <;> rw [hp] at hy
-  · have np : r ≠ v.flag := fun e => by subst e; simp at hp
-    unfold look at hy
-    cases hd : Nat.beq v.dst r <;> rw [hd] at hy
-    · have nd : r ≠ v.dst := fun e => by subst e; simp at hd
-      rw [cast_keep f w s nd np]
-      exact h.2.2 r y hy
-    · obtain rfl := Nat.eq_of_beq_eq_true hd
-      cases hy
-      rw [cast_dst f w s np,word]
-  · obtain rfl := Nat.eq_of_beq_eq_true hp
-    cases hy
-    exact cast_flag v f w s
 
 end Site
 

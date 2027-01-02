@@ -46,6 +46,8 @@ theorem subtotal_lt (x y i j : ℕ) : subtotal x y i j < 2^64 :=
 /-- Names for values in the product, including the high bits of a
 source register left over from the previous squaring. -/
 inductive Tag where
+  | pair (left : Bool) (j : ℕ)
+  | lhs (i : ℕ)
   | raw (j : ℕ)
   | digit (j : ℕ)
   | mul (i j : ℕ)
@@ -56,7 +58,23 @@ inductive Tag where
   | out (i j : ℕ)
   deriving DecidableEq
 
+def chunk (x i : ℕ) := x / 2^(64*i) % 2^64
+
+theorem chunk_lt (x i : ℕ) : chunk x i < 2^64 := Nat.mod_lt _ (by decide)
+
+theorem chunk_low (x i : ℕ) : chunk x i % 2^32 = Fixed.word x (2*i) := by
+  rw [chunk,Fixed.word,show 32*(2*i) = 64*i by omega]
+  exact Nat.mod_mod_of_dvd _ (pow_dvd_pow 2 (by decide))
+
+theorem chunk_high (x i : ℕ) : chunk x i / 2^32 = Fixed.word x (2*i+1) := by
+  rw [chunk,Fixed.word,show 32*(2*i+1) = 64*i+32 by omega,pow_add,
+    ← Nat.div_div_eq_div_mul]
+  change x / 2^(64*i) % (2^32 * 2^32) / 2^32 = _
+  rw [Nat.mod_mul_right_div_self]
+
 def value : Tag → ℕ
+  | .pair left j => chunk (if left then d.x else d.y) j
+  | .lhs i => Fixed.word d.x i
   | .raw j => d.source j
   | .digit j => Fixed.word d.y j
   | .mul i j => Fixed.word d.x i * Fixed.word d.y j
@@ -129,6 +147,7 @@ theorem plus_eq {a b v : Tag} (h : plus p a b = some v) :
 
 /-- The highest carry of a row supplies the last old word of the next row. -/
 def upper (p : Shape) : Tag → Option Tag
+  | .pair left i => some (if left then .lhs (2*i+1) else .digit (2*i+1))
   | .cell i j =>
     if j+1 = p.n then some (.old (i+1) j) else some (.carryIn i (j+1))
   | _ => none
@@ -137,6 +156,9 @@ theorem upper_eq {a v : Tag} (h : upper p a = some v) :
     value d a < 2^64 ∧ value d a / 2^32 = value d v := by
   unfold upper at h
   split at h
+  next left i =>
+    cases h
+    cases left <;> exact ⟨chunk_lt ..,chunk_high ..⟩
   next i j =>
     refine ⟨acc_lt _ _ _ _,?_⟩
     split at h
@@ -149,6 +171,7 @@ theorem upper_eq {a v : Tag} (h : upper p a = some v) :
 
 /-- Other old words come from low halves one column to the right. -/
 def lower (p : Shape) : Tag → Option Tag
+  | .pair left i => some (if left then .lhs (2*i) else .digit (2*i))
   | .raw j => if j < p.n then some (.digit j) else none
   | .cell i (j+1) => if j+1 < p.n then some (.old (i+1) j) else none
   | _ => none
@@ -157,6 +180,7 @@ theorem lower_eq {a v : Tag} (h : lower p a = some v) :
     value d a % 2^32 = value d v := by
   unfold lower at h
   split at h
+  next left i => cases h; cases left <;> exact chunk_low ..
   · split at h
     next ok => cases h; exact d.low _ ok
     · contradiction

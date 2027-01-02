@@ -1,86 +1,162 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionStack
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionSub
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionCmp
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionFilter
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionWindow
+import SigabaNeoStd.GPU.PTX.Block.Conditions
 
-/-!
-# From the stack comparison to the filter result
+/-! # Propagating a borrow and clamping the lower endpoint -/
 
-Only the leader reads the stack. All eight words of the lower endpoint
-are replaced, while the second array and global inputs remain available.
--/
+namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Decide
 
-namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.DecisionFirst
-open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
-open Lachesis Lachesis.Front Lachesis.Exec
+open PtxSym PtxSym.Block PtxSym.Block.Scalar PtxSym.Block.Scalar.IntOp
+open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 4400000
 
-variable {base w : ℕ} {key draw work coins : Buffer} {heap : List Alloc} {f : Data}
-variable {a : Request} {s : Thread} {m : Mem} {x y : ℕ} {acc : ℕ}
+set_option maxRecDepth 32768
+set_option maxHeartbeats 5600000
 
-theorem lastWord (h : Prepared base w key draw work coins heap f a)
-    (hs : Abs s 861 (subtracted x y acc)) :
-    ∃ z, Lane (machine base w key draw work coins heap) threadZero stable
-      (start base w key draw work coins heap f) (Stack.image (x-256) 256 m) s z (Stack.field 7) ∧
-      Abs z 864 (convertIn x y acc (u coins.addr)) := by
-  let P := machine base w key draw work coins heap
-  have dev := layout base w key draw work coins heap
-  have arg := (paramAt h (i := 3) (by decide)).transport (N := start base w key draw work coins heap f)
-    args_stable (fun _ _ => rfl)
-  have put := Stack.storeLeft base w key draw work coins heap (x-256) m 7 (by decide)
-  obtain ⟨z,k,hz⟩ := Block.block (P := P) (t := threadZero) (R := stable)
-    (M := start base w key draw work coins heap f) (N := Stack.image (x-256) 256 m)
-    hs (dev.code _) (dev.window _) 3 [u coins.addr] [Stack.field 7]
-    (convertIn x y acc (u coins.addr)) rfl
-    (by rintro _ (⟨_,_,rfl⟩|e); exact id; exact e.elim)
-    ⟨arg,put,by live⟩
-  simp only [written,blank,or_false] at k
-  exact ⟨z,k,hz⟩
 
-theorem revise (h : Prepared base w key draw work coins heap f a)
-    (hx : x < 2^230) (align : x % 2^64 = 0)
-    (hs : Abs s (if x < 256 then 824 else 835) (added x y acc 1572864 1572896)) :
-    ∃ z, Lane (machine base w key draw work coins heap) threadZero stable
-      (start base w key draw work coins heap f) (Stack.image (x-256) 256 m) s z Stack.left ∧
-      Abs z 864 (convertIn x y acc (u coins.addr)) := by
-  let P := machine base w key draw work coins heap
-  let B := start base w key draw work coins heap f
-  obtain ⟨b,r,hb⟩ := subRun (base := base) (w := w) (key := key) (draw := draw) (work := work) (coins := coins)
-    (heap := heap) (M := B) (m := m) hx align hs
-  obtain ⟨z,t,hz⟩ := lastWord (m := m) h hb
-  have live : Lane P threadZero stable B (Stack.image (x-256) 256 m)
-      s b (written [Stack.field 0,Stack.field 1,Stack.field 2,Stack.field 3,Stack.field 4,
-      Stack.field 5,Stack.field 6]) :=
-    Block.Spec.inputs r (fun _ k => k.elim)
-  have all := live.append t (fun l a =>
-    Stack.left_free l (by simp only [Stack.left,written,blank,or_false] at *; tauto))
-  refine ⟨z,?_,hz⟩
-  convert all using 1
-  funext l
-  simp only [Stack.left,written,blank,or_false,or_assoc]
+namespace Endpoints
 
-theorem testBounds (h : Prepared base w key draw work coins heap f a)
-    (hx : x < 2^230) (hy : y < 2^230) (align : x % 2^64 = 0)
-    (hs : Abs s 811 ((725,8)::added x y acc 1572864 1572896)) :
-    ∃ z, Lane (machine base w key draw work coins heap) threadZero externalByte
-      (Stack.image x 256 (start base w key draw work coins heap f)) (Stack.image (x-256) 256 m)
-      s z Stack.left ∧ Abs z 964 (filterOut x y acc a) := by
-  let P := machine base w key draw work coins heap
-  let B := start base w key draw work coins heap f
-  let F := Stack.image (x-256) 256 m
-  have dev := layout base w key draw work coins heap
-  obtain ⟨b,r,hb⟩ := compareRun (base := base) (w := w) (key := key) (draw := draw) (work := work) (coins := coins)
-    (heap := heap) (m := B) (N := F) hx hs
-  obtain ⟨c,u,hc⟩ := revise (m := m) h hx align hb
-  obtain ⟨d,k,hd⟩ := convertRun (R := stable) (M := B) (N := F) (dev.code threadZero)
-    (dev.window threadZero) hx hy hc
-  obtain ⟨z,t,hz⟩ := filterRun (N := F) h hx hy hd
-  have next := u.after (k.before t) Stack.left_free
-  have read : Lane P threadZero stable (Stack.image x 256 B) F b z Stack.left :=
-    Block.Spec.change next ⟨fun _ _ => rfl,fun l hl =>
-      Stack.outside _ _ _ l (fun here => (Stack.privateByte here).1 hl)⟩ (.refl _)
-  exact ⟨z,r.before (Block.Spec.inputs read stable_ext),hz⟩
+set_option exponentiation.threshold 512
 
-end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.DecisionFirst
+def sign (v : ℕ) := AluOp.apply (.shr 64 true) [v,63]
+
+def sub (x : ℕ) : ℕ → ℕ
+  | 0 => (Fixed.word x 0+(2^64-256))%2^64
+  | k+1 => (Fixed.word x (k+1)+sign (sub x k))%2^64
+
+def borrow (x : ℕ) := IntOp.narrow (Window.shr (sub x 6) 63)
+
+def last (x : ℕ) := AluOp.apply (.sub 32) [Fixed.word x 7,borrow x]
+
+theorem sub_lt (x i : ℕ) : sub x i < 2^64 := by
+  cases i <;> exact Nat.mod_lt _ (by decide)
+
+theorem sign_eq {v : ℕ} (hv : v < 2^64) :
+    sign v = if v < 2^63 then 0 else 2^64-1 := by
+  change ofInt 64 (Lachesis.toInt 64 v / 2^63) = _
+  unfold ofInt Lachesis.toInt
+  split <;> split <;> omega
+
+theorem pow_gt (k : ℕ) : 2^32 ≤ 2^(32*(k+1)) :=
+  Nat.pow_le_pow_right (by decide) (by omega)
+
+/-- The low `k+2` words are below 256 exactly when the low `k+1` words are and the next
+word is zero. -/
+theorem low_iff (x k : ℕ) :
+    x % 2^(32*(k+1+1)) < 256 ↔ x % 2^(32*(k+1)) < 256 ∧ Fixed.word x (k+1) = 0 := by
+  have hP := pow_gt k
+  have e : 2^(32*(k+1+1)) = 2^(32*(k+1)) * 2^32 := by rw [← pow_add]; rfl
+  unfold Fixed.word
+  rw [e,Nat.mod_mul]
+  generalize 2^(32*(k+1)) = P at hP ⊢
+  generalize x / P % 2^32 = w
+  generalize x % P = r
+  rcases Nat.eq_zero_or_pos w with rfl|hw
+  · simp
+  · have := Nat.le_mul_of_pos_right P hw
+    constructor
+    · intro h
+      omega
+    · rintro ⟨_,h⟩
+      omega
+
+
+theorem sign_sub (x : ℕ) : ∀ k,
+    sign (sub x k) = if x % 2^(32*(k+1)) < 256 then 2^64-1 else 0
+  | 0 => by
+    have hw := Fixed.word_lt x 0
+    have e : x % 2^(32*(0+1)) = Fixed.word x 0 := by simp [Fixed.word]
+    rw [e,sign_eq (sub_lt _ _),sub]
+    by_cases h : Fixed.word x 0 < 256
+    · rw [ite_eq_left h,ite_eq_right (by omega)]
+    · rw [ite_eq_right h,ite_eq_left (by omega)]
+  | k+1 => by
+    have hw := Fixed.word_lt x (k+1)
+    have hl := low_iff x k
+    rw [sign_eq (sub_lt _ _),sub,sign_sub x k]
+    by_cases h : x % 2^(32*(k+1)) < 256
+    · rw [ite_eq_left h]
+      by_cases z : Fixed.word x (k+1) = 0
+      · rw [ite_eq_left (hl.mpr ⟨h,z⟩),ite_eq_right (by omega)]
+      · rw [ite_eq_right (fun a => z (hl.mp a).2),ite_eq_left (by omega)]
+    · rw [ite_eq_right h,ite_eq_right (fun a => h (hl.mp a).1),ite_eq_left (by omega)]
+
+
+theorem sub_low {x : ℕ} (hx : 256 ≤ x) (k : ℕ) :
+    Fixed.word (x-256) (k+1) =
+      (Fixed.word x (k+1) + 2^32 - if x % 2^(32*(k+1)) < 256 then 1 else 0) % 2^32 := by
+  have hP := pow_gt k
+  have hd := Nat.div_add_mod x (2^(32*(k+1)))
+  have hr := Nat.mod_lt x (show 0 < 2^(32*(k+1)) by positivity)
+  unfold Fixed.word
+  generalize 2^(32*(k+1)) = P at hP hd hr ⊢
+  generalize x / P = q at hd ⊢
+  generalize x % P = r at hd hr ⊢
+  by_cases h : r < 256
+  · rw [ite_eq_left h]
+    obtain _|q := q
+    · omega
+    · rw [Nat.mul_succ] at hd
+      have e : x - 256 = (P + r - 256) + P*q := by omega
+      rw [e,Nat.add_mul_div_left _ _ (by omega),Nat.div_eq_of_lt (by omega)]
+      omega
+  · rw [ite_eq_right h]
+    have e : x - 256 = (r - 256) + P*q := by omega
+    rw [e,Nat.add_mul_div_left _ _ (by omega),Nat.div_eq_of_lt (by omega)]
+    omega
+
+
+variable {x i : ℕ}
+
+theorem low (hx : 256 ≤ x) (i : ℕ) : sub x i%2^32 = Fixed.word (x-256) i := by
+  cases i with
+  | zero => simp only [sub,Fixed.word,Nat.mul_zero,pow_zero,Nat.div_one];omega
+  | succ k =>
+    have hw := Fixed.word_lt x (k+1)
+    rw [sub,sign_sub,sub_low hx]
+    split <;> omega
+
+theorem narrowed (hx : 256 ≤ x) (i : ℕ) :
+    IntOp.narrow (sub x i) = Fixed.word (x-256) i := by
+  rw [IntOp.narrow,Nat.mod_eq_of_lt (sub_lt x i),low hx]
+
+theorem sixthLower (hx : 256 ≤ x) :
+    Window.low (sub x 6) = Fixed.word (x-256) 6 := by rw [Window.low_eq,low hx]
+
+private theorem takeBorrow {v : ℕ} {P : Prop} [Decidable P] (h : v < 2^64)
+    (a : sign v = if P then 2^64-1 else 0) :
+    IntOp.narrow (Window.shr v 63) = if P then 1 else 0 := by
+  rw [sign_eq h] at a
+  change IntOp.narrow ((v%2^64) >>> 63) = _
+  rw [Nat.mod_eq_of_lt h,Nat.shiftRight_eq_div_pow,IntOp.narrow]
+  split_ifs at a ⊢ <;> omega
+
+private theorem minusBorrow {v z : ℕ} {P : Prop} [Decidable P]
+    (b : z = if P then 1 else 0) :
+    AluOp.apply (.sub 32) [v,z] = (v+2^32-(if P then 1 else 0))%2^32 := by
+  have le : z ≤ v+2^32 := by split at b <;> omega
+  exact (wrap_sub (w:=32) v z le).trans (congrArg (fun k => (v+2^32-k)%2^32) b)
+
+theorem last_eq (hx : 256 ≤ x) : last x = Fixed.word (x-256) 7 :=
+  (minusBorrow (v:=Fixed.word x 7) (takeBorrow (sub_lt x 6) (sign_sub x 6))).trans
+    (sub_low hx 6).symm
+
+theorem rawLast (hx : 256 ≤ x) {w : ℕ} (hw : IntOp.narrow w = Fixed.word x 7) :
+    IntOp.narrow ((w+sign (sub x 6))%2^64) = Fixed.word (x-256) 7 := by
+  have e := narrowed hx 7
+  rw [sub] at e
+  have eq (a b : ℕ) : IntOp.narrow ((a+b)%2^64) = (IntOp.narrow a+b)%2^32 := by
+    simp only [IntOp.narrow,Nat.mod_mod,Nat.mod_mod_of_dvd _ (by decide : 2^32 ∣ 2^64),Nat.mod_add_mod]
+  rw [eq,hw]
+  rw [eq,narrow_eq (Fixed.word_lt _ _)] at e
+  exact e
+
+theorem rawShift (hx : 256 ≤ x) {w : ℕ} (hw : IntOp.narrow w = Fixed.word x 7) :
+    (((w+sign (sub x 6))%2^64) <<< 32)%2^64 = (Fixed.word (x-256) 7 <<< 32)%2^64 := by
+  have h := rawLast hx hw
+  unfold IntOp.narrow at h
+  rw [Nat.shiftLeft_eq,Nat.shiftLeft_eq]
+  omega
+
+end Endpoints
+
+end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Decide

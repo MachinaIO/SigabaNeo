@@ -1,126 +1,183 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetContext
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetOperands
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetLayout
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionMagnitude
 
-/-!
-# Execution from the loop header to the corrected floor and remainder
+/-! # Recovering the previous norm and choosing the stage center -/
 
-The first part forms both possible signed numerators. Two pairs of selects
-choose the numerator, including zero for a redundant digit. The divisor
-and bucket width follow the same two predicates.
--/
+namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget
 
-namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Hint
-open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
-open Lachesis Lachesis.Front Lachesis.Exec
+open PtxSym PtxSym.Block PtxSym.Block.Scalar PtxSym.Block.Scalar.IntOp
+open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
+open Shape DoubleWord
 
-set_option maxRecDepth 100000
-set_option maxHeartbeats 6000000
+set_option maxRecDepth 65536
+set_option maxHeartbeats 7100000
 
-open Geometric
-open LiftFix (lo hi Yields)
-open Distance (Trace)
-open Distance.Trace (block enter push)
-open Entry (Params Id machine)
-open Context (loop)
 
-variable {base w e k : ℕ} {q : Trial.Params} {d : LoopState}
-  {p : Params} {t : Id p} {s : Thread} {R : WriteSet} {M N : Mem}
+namespace Stage
+variable {p : Plan} {u v : p.Id} {k i j n x y pos : ℕ} {a : Draw p} {b : Stage p}
+  {heap : List Alloc} {tape : WordTape} {M N : Mem} {l : Loc} {R W : WriteSet}
+  {s z : Thread}
 
-def selectors (base e : ℕ) (d : LoopState) : LiftFix.Words :=
-  [(117,e),(141,d.i),(125,d.norm),(122,gadgetHalf base),
-    (123,liftHalf base (last base)),(124,digitHalf base)]
 
-def start (base e : ℕ) (d : LoopState) : LiftFix.Words :=
-  (138,d.v.val)::(139,0)::(121,d.weight)::(116,lo d.x)::(127,hi d.x)::selectors base e d
+def extraCount (p : Plan) := AluOp.apply (.sub 32) [p.digits,p.length]
 
-def products (base e : ℕ) (d : LoopState) : LiftFix.Words :=
-  (144,lo (-(d.v.val:ℤ)))::(149,hi (-(d.v.val:ℤ)))::
-  (157,lo (d.x*d.weight))::(156,hi (d.x*d.weight))::selectors base e d
+theorem extraCount_eq (h : p.Valid) : extraCount p = p.extras := by
+  have := h.digits
+  have := h.count
+  rw [extraCount,wrap_sub _ _ (by omega),Plan.extras]
+  omega
 
-def selected (base e : ℕ) (d : LoopState) (v : ℤ) : LiftFix.Words :=
-  (162,lo v)::(163,hi v)::(158,(decide (d.i = e)).toNat)::(161,before d.i e)::
-    selectors base e d
+def inverted (b : Stage p) := (2^128-b.v)%2^128
 
-def args (q : Trial.Params) : LiftFix.Words := (176,2^q.k)::inputs q.x q.D
+def inputs (b : Stage p) (pos i : ℕ) := point 331
+  ([(273,p.extras),(276,b.prev%2^64),(280,b.prev/2^64),(284,b.inverted%2^64),
+    (288,b.inverted/2^64),(272,pos)] ++ b.cycleRegs i)
 
-def written (r : ℕ) : Bool := decide (143 ≤ r ∧ r ≤ 179)
+def equal (b : Stage p) := bit (decide (b.i = p.extras))
+def lower (b : Stage p) := bit (decide (b.i < p.extras))
+def onLeft (b : Stage p) := bit (decide (b.i ≤ p.extras))
+def above (b : Stage p) := bit (decide (p.extras < b.i))
 
-private theorem v_lt (d : LoopState) : d.v.val < 2013265921 := d.v.val_lt
+def selected (b : Stage p) (pos i : ℕ) := point 337
+  ([(296,b.numerator%2^64),(297,b.numerator/2^64),(292,b.equal),(295,b.lower),
+    (273,p.extras),(276,b.prev%2^64),(280,b.prev/2^64),(272,pos)] ++ b.cycleRegs i)
 
-private theorem factors (h : d.Ready base w q) :
-    Yields (block 166 18) (start base e d) (products base e d) := by
-  have V := v_lt d
-  have W := h.power
-  have n := LiftFix.sub_words (X := 0) (x := 0) (h := 0) (y := d.v.val)
-    rfl rfl (by omega)
-  rw [zero_sub] at n
-  have cv := Update.widen32 (a := d.v.val) (by omega)
-  have cw := Update.widen32 (a := d.weight) (by omega)
-  refine ⟨_,rfl,?_,?_,?_,?_,by live⟩
-  · exact congrArg some (by rw [cv]; exact n.1)
-  · exact congrArg some (by rw [cv]; exact n.2)
-  · exact congrArg some (by rw [cw]; exact Update.mul_low _ _)
-  · exact congrArg some (by rw [cw]; exact Update.mul_high _ (by omega))
+theorem Valid.previous (h : b.Valid) :
+    diff (limbs b.norm) (mul b.weight b.weight) = limbs b.prev := by
+  rw [mul_eq h.weight_lt h.weight_lt,diff_eq h.norm_range.2
+    (by rw [norm_step];omega),norm_step,Nat.add_sub_cancel]
 
-private theorem chooseNumerator (h : d.Ready base w q) :
-    Yields (block 184 6) (products base (extraCount base w) d)
-      (selected base (extraCount base w) d q.x) := by
-  have hi' : d.i < 2^31 := h.index.trans_le (h.width.trans (by decide))
-  have he : extraCount base w < 2^31 := (Nat.sub_le _ _).trans_lt (h.width.trans_lt (by decide))
-  rw [← h.num]
-  refine ⟨_,rfl,?_,?_,congrArg some (Update.equal hi' he),
-    congrArg some (Update.less (by omega) (by omega)),by live⟩
-  · exact congrArg some (by
-      rw [Update.choose hi' he,LoopState.numerator]
-      split_ifs <;> rfl)
-  · exact congrArg some (by
-      rw [Update.choose hi' he,LoopState.numerator]
-      split_ifs <;> rfl)
+theorem Valid.invert (h : b.Valid) : diff (0,0) (b.v,0) = limbs b.inverted := by
+  have e : limbs b.v = (b.v,0) := Prod.ext (Nat.mod_eq_of_lt h.v)
+    (Nat.div_eq_of_lt h.v)
+  rw [← e]
+  exact diff_wrap (x:=0) (y:=b.v) (by decide) (h.v.trans (by decide))
 
-private theorem magnitude (h : d.Ready base w q) :
-    Yields (block 190 19) (selected base (extraCount base w) d q.x) (args q) := by
-  have mag := Distance.magnitude_words (abs_lt.mp h.magnitude)
-  refine ⟨_,rfl,?_,congrArg some mag.2,congrArg some mag.1,
-    congrArg some (Update.negative h.magnitude),?_,rfl,rfl,trivial⟩
-  · exact congrArg some (by
-      rw [before,Update.select,Update.select]
-      exact h.h)
-  · exact congrArg some (by
-      rw [before,Update.select,Update.select]
-      exact h.den)
+theorem Valid.splitNorm (h : b.Valid) (hc : Screen.At .gadget (p.prog heap) u) (pos i : ℕ) :
+    Through (p.prog heap) u blank blank M (b.enter i pos) M (b.inputs pos i) := by
+  refine through (path:=.block 27 [] .stop) hc ?_
+  exact path%[27,rfl,rfl,congrArg some (extraCount_eq h.plan),
+    congrArg some (congrArg Prod.fst h.previous),congrArg some (congrArg Prod.snd h.previous),
+    congrArg some (congrArg Prod.fst h.invert),congrArg some (congrArg Prod.snd h.invert),kept% 40]
 
-private theorem fits (h : d.Ready base w q) : Trace.fits (start base (extraCount base w) d) := by
-  have T := Nat.pow_le_pow_right (by decide : 0 < 2) (gLog_le base)
-  have L : liftHalf base (last base) ≤ 2^gLog base := by
-    unfold liftHalf
-    exact Trial.lift_le _ _ _ _
-  have U : digitHalf base < 2^64 := by unfold digitHalf; split <;> decide
-  exact ⟨(v_lt _).trans (by decide),by decide,h.power.trans (by decide),lo_lt _,hi_lt _,
-    (Nat.sub_le _ _).trans_lt (h.width.trans_lt (by decide)),h.index.trans_le (h.width.trans (by decide)),
-    h.length.trans (by decide),(Nat.div_le_self _ _).trans_lt (T.trans_lt (by decide)),
-    L.trans_lt (T.trans_lt (by decide)),U,trivial⟩
+theorem Valid.bounds (h : b.Valid) : b.i < 2^32 ∧ p.extras < 2^32 := by
+  have := h.stage
+  have := h.plan.digits
+  unfold Plan.extras
+  omega
 
-def finished (t : Id p) (d : LoopState) (q : Trial.Params) (k : ℕ) : SymRegs :=
-  (176,u (2^q.k))::push (divided q.x q.D) (loop t d k)
+theorem Valid.equal (h : b.Valid) :
+    bit (Cmp.eq.on 32 true b.i p.extras) = b.equal :=
+  congrArg bit (Bool.eq_iff_iff.mpr ((signed32 h.bounds.1 h.bounds.2).trans
+    decide_eq_true_iff.symm))
 
-theorem prepare (h : d.Ready p.base p.width q) (hs : Abs s 166 (loop t d k)) :
-    ∃ z, Lane (machine p) t R M N s z blank ∧ Abs z 276 (finished t d q k) := by
-  have hv := abs_lt.mp h.magnitude
-  have hm : q.x.natAbs < 2^128 := by omega
-  have a := enter (R := R) (M := M) (N := N) (P := machine p) (t := t)
-    written hs (fits h) (by live)
-  have b := a.more (Entry.code t) 18 rfl (factors h)
-  have c := b.more (Entry.code t) 6 rfl (chooseNumerator h)
-  have g := c.more (Entry.code t) 19 rfl (magnitude h)
-  have hk := Nat.pow_le_pow_right (by decide : 0 < 2) h.valid.shift
-  obtain ⟨y,l,hy⟩ := g.leave ⟨hk.trans_lt (by decide),inputs_fit hm h.valid.divisor.2⟩ hs (by
-    intro f hf
-    have := Context.loop_regs f hf
-    simp [written,show ¬143 ≤ f.1 by omega])
-  obtain ⟨z,m,hz⟩ := floor (R := R) (M := M) (N := N) (Entry.code t) hm
-    h.valid.divisor.1 h.valid.divisor.2 h.ratio (by
-      simp [args,inputs,push,fixing,Context.loop,Context.steady,Context.fixed,
-        Context.complete,Context.destination,Entry.initial]) (by live) hy
-  exact ⟨z,l.before m,hz.sub (Live.sub (by live))⟩
+theorem Valid.left (h : b.Valid) :
+    bit (Cmp.le.on 32 false b.i p.extras) = b.onLeft := by
+  simp only [Cmp.on,Bool.false_eq_true,ite_false,Cmp.test,Nat.mod_eq_of_lt h.bounds.1,
+    Nat.mod_eq_of_lt h.bounds.2,Int.ofNat_le,onLeft]
 
-end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Hint
+theorem Valid.above (h : b.Valid) :
+    bit (Cmp.gt.on 32 false b.i p.extras) = b.above := by
+  simp only [Cmp.on,Bool.false_eq_true,ite_false,Cmp.test,Nat.mod_eq_of_lt h.bounds.1,
+    Nat.mod_eq_of_lt h.bounds.2,Int.ofNat_lt,Stage.above]
+
+theorem Valid.selectN (h : b.Valid) (f : ℕ → ℕ) (z : f 0 = 0) :
+    choose 0 (choose (f b.inverted) (f b.height) (bit (Cmp.eq.on 32 true b.i p.extras)))
+      (ltU 32 b.i p.extras) = f b.numerator := by
+  rw [h.equal,ltU_eq h.bounds.1 h.bounds.2]
+  simp only [Stage.equal,choose_eq,decide_eq_true_eq,numerator,inverted]
+  split_ifs <;> simp [z]
+
+theorem Valid.select (h : b.Valid) (hc : Screen.At .gadget (p.prog heap) u) (pos i : ℕ) :
+    Through (p.prog heap) u blank blank M (b.inputs pos i) M (b.selected pos i) := by
+  refine through (path:=.block 6 [] .stop) hc ?_
+  exact path%[6,rfl,rfl,congrArg some (h.selectN (· % 2^64) rfl),
+    congrArg some (h.selectN (· / 2^64) rfl),congrArg some h.equal,
+    congrArg some (ltU_eq h.bounds.1 h.bounds.2),kept% 43]
+
+def center (b : Stage p) := Lachesis.toInt 128 b.numerator
+def sign (b : Stage p) := bit (decide (b.center < 0))
+def magnitude (b : Stage p) := b.center.natAbs
+
+def floating (b : Stage p) (pos i : ℕ) := point 360
+  ([(316,b.magnitude%2^64),(317,b.magnitude/2^64),(314,b.factor),(315,b.sign),
+    (273,p.extras),(272,pos)] ++ b.centerRegs i)
+
+theorem signed (b : Stage p) : Sum.Decide.Term.Signed b.center := by
+  unfold Sum.Decide.Term.Signed center Lachesis.toInt
+  split <;> omega
+
+theorem magnitude_lt (b : Stage p) : b.magnitude < 2^128 := by
+  have := b.signed.small
+  unfold magnitude
+  exact_mod_cast (show (b.center.natAbs:ℤ) < 2^128 by simpa using this)
+
+theorem sign_lo (b : Stage p) : b.numerator%2^64 = Sum.lo b.center := by
+  unfold center Lachesis.toInt Sum.lo;split <;> omega
+
+theorem Valid.sign_hi (h : b.Valid) : b.numerator/2^64 = Sum.hi b.center := by
+  have := h.numerator_lt
+  unfold center Lachesis.toInt Sum.hi;split <;> omega
+
+theorem neg_eq (b : Stage p) : bit (Cmp.lt.on 64 true (Sum.hi b.center) 0) = b.sign := by
+  have s := b.signed
+  unfold Sum.Decide.Term.Signed at s
+  simp only [sign,Cmp.on,ite_true,Cmp.test]
+  apply congrArg bit
+  rw [Bool.eq_iff_iff,decide_eq_true_eq,decide_eq_true_eq]
+  unfold Sum.hi Lachesis.toInt
+  split_ifs <;> omega
+
+theorem magnitude_lo (b : Stage p) :
+    Sum.Decide.Term.magnitude b.center (Sum.Decide.Term.bottom b.center) =
+      b.magnitude%2^64 := by
+  rw [Sum.Decide.Term.magnitude_lo b.signed]
+  rw [show |b.center| = (b.center.natAbs:ℤ) by simp]
+  unfold Sum.lo magnitude
+  omega
+
+theorem magnitude_hi (b : Stage p) :
+    Sum.Decide.Term.magnitude b.center (Sum.Decide.Term.top b.center) =
+      b.magnitude/2^64 := by
+  have := b.magnitude_lt
+  rw [Sum.Decide.Term.magnitude_hi b.signed]
+  rw [show |b.center| = (b.center.natAbs:ℤ) by simp]
+  unfold Sum.hi magnitude at *
+  omega
+
+theorem Valid.divisorLow (h : b.Valid) :
+    choose 1 (choose p.prime (b.norm%2^64) b.equal) b.lower = b.divisor%2^64 := by
+  have := h.plan.prime
+  simp only [Stage.equal,lower,choose_eq,decide_eq_true_eq,divisor]
+  split_ifs <;> omega
+
+theorem Valid.divisorHigh (h : b.Valid) :
+    choose 0 (b.norm/2^64) (bit (Cmp.le.on 32 false b.i p.extras)) = b.divisor/2^64 := by
+  have := h.plan.prime
+  rw [h.left]
+  simp only [onLeft,choose_eq,decide_eq_true_eq,divisor]
+  split_ifs <;> omega
+
+theorem Valid.factor_eq (h : b.Valid) :
+    choose b.weight 1 (bit (Cmp.gt.on 32 false b.i p.extras)) = b.factor := by
+  rw [h.above]
+  simp only [Stage.above,choose_eq,decide_eq_true_eq,factor]
+
+theorem half_eq (b : Stage p) :
+    choose (p.s.g/2) (choose (p.s.liftHalf p.md) p.s.digitHalf b.equal) b.lower =
+      b.half := by
+  simp only [equal,lower,choose_eq,decide_eq_true_eq,half]
+
+theorem Valid.centered (h : b.Valid) (hc : Screen.At .gadget (p.prog heap) u) (pos i : ℕ) :
+    Through (p.prog heap) u blank blank M (b.enter i pos) M (b.floating pos i) := by
+  refine ((h.splitNorm hc pos i).chain (h.select hc pos i)).chain ?_
+  unfold selected
+  rw [b.sign_lo,h.sign_hi]
+  refine through (path:=.block 23 [] .stop) hc ?_
+  exact path%[23,rfl,rfl,congrArg some b.magnitude_lo,congrArg some b.magnitude_hi,
+    congrArg some h.factor_eq,congrArg some b.neg_eq,rfl,rfl,congrArg some h.divisorHigh,
+    congrArg some h.divisorLow,congrArg some b.half_eq,rfl,rfl,congrArg some h.left,kept% 39]
+end Stage
+
+
+end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget

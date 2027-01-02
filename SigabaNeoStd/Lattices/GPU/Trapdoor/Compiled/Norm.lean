@@ -1,80 +1,88 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.NormLeader
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.NormAfter
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.NormUpdate
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.SumGrid
 
-/-!
-# The compiled Gram row grid for a matrix within the key bound
--/
+/-! # Total execution of the strided Gram norm on the runtime kernel -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Norm
-open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
-open Lachesis Lachesis.Front Lachesis.Exec
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 1400000
+open PtxSym PtxSym.Block PtxSym.Block.Scalar PtxSym.Block.Scalar.IntOp
+open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
+open Shape Recovery
 
-open Recovery KeyLayout
+set_option maxRecDepth 16384
+set_option maxHeartbeats 3500000
 
-variable {w : ℕ}
+variable {s : Shape} {key j i : ℕ} {heap : List Alloc} {t : Lanes s}
+  {f g : ℕ → ℕ}
 
-open Maximum
+variable {seed : ℕ × ℕ}
 
-variable {key : Buffer} {heap : List Alloc} {f : Data}
+theorem independent (s : Shape) : Private (reads s) (writes s) where
+  free _ _ := writes_disjoint
+  unique _ _ _ := writes_unique
+  inputs := by
+    rintro c _ a (⟨_,_,rfl⟩|⟨_,_,rfl⟩|⟨_,_,_,rfl⟩)
+    · obtain ⟨_,h⟩ := a
+      obtain ⟨_,_,e⟩ := owns h
+      cases e
+    · exact no_heap a rfl
+    · exact no_heap a rfl
+  outputs := by
+    intro c t l a w
+    obtain ⟨_,_,rfl⟩ := writes_mem w
+    exact no_heap a rfl
 
-theorem endBlock (h : Input w key heap f) (ok : limit w f < threshold w) (c : Group w) :
-    Update (n := w*1*1) (machine w key heap) ports c (keep key) (terms w f c)
-      (memory w key f) (bound w key) (request (w := w) f) := by
-  intro t ht s z hs hz
-  change Id w at t
-  let P := machine w key heap
-  let m := memory w key f
-  have dev := layout (w := w) key heap
-  have hc := dev.code t
-  have hw := dev.window t
-  obtain ⟨a,flag,ha⟩ := straight (P := P) (t := t) (R := blank) (M := m) (N := m)
-    hs hc hw 1 [] [(222,ne t.2.val),(152,u (lo z)),(4,u key.addr)] rfl
-    ⟨rfl,rfl,rfl,trivial⟩
-  rw [ne_eq t.2.isLt] at ha
-  change t.1 = c at ht
-  subst c
-  unfold request
-  by_cases e : t.2.val = 0
-  · rw [ite_eq_left e]
-    have lim : total (w := w) f t.1 < threshold w :=
-      lt_of_le_of_lt (Finset.le_sup (f := total (w := w) f) (Finset.mem_univ t.1)) ok
-    have val : lo z = total (w := w) f t.1 := by
-      rw [hz e,total_eq h.width]
-      have := sizes w
-      have := h.width
-      unfold lo
-      omega
-    rw [ite_eq_left e,val] at ha
-    obtain ⟨b,step,hb⟩ := fall (P := P) (t := t) (R := blank) (M := m) (N := m)
-      (dest := 212) (p := 222) ha hc rfl rfl
-    refine Maximum.Path.before (flag.before step) (atomic h t _ lim ?_)
-    exact hb.sub (Live.sub ⟨rfl,rfl,trivial⟩)
-  · rw [ite_eq_right e]
-    rw [ite_eq_right e] at ha
-    obtain ⟨b,step,hb⟩ := taken (P := P) (t := t) (R := blank) (M := m) (N := m)
-      (dest := 212) (p := 222) (v := 1) ha hc rfl rfl (by decide)
-    obtain ⟨_,go,done⟩ := stop (flag.before step) hb hc rfl
-    exact .plain go done
+theorem beginRows (h : s.Valid) (placed : Placed heap) (buf : Key s key heap)
+    (adm : (call s key heap).Admits norm_kernel) (data : Data s (prog s key heap).init f g)
+    (c : Fin (size s)) :
+    let P := prog s key heap
+    Begin P ports c (keep key) (terms s f g c) (reads s) (writes s) (after s P.init f g seed) := by
+  intro P t ht
+  have hk := buf.lt placed
+  have a := arguments (heap:=heap) h hk t (fun _ _ => rfl)
+  have row := iterate h placed buf adm a data (le_refl (visits s t.2))
+  dsimp only at row
+  rw [next,ite_eq_right (lt_irrefl _)] at row
+  obtain ⟨z,seg,hz⟩ := row _ (.refl rfl)
+  rw [← show t.1 = c from ht]
+  refine ⟨z,?_,wire.mp ?_⟩
+  · exact (seg.toLane (fun _ hw => Or.inr hw)).toSpec rfl rfl
+      (fun _ _ => rfl) (fun _ hw => coincide hw)
+  · rw [(wires hk t _).1]
+    exact hz
 
-def writes (w : ℕ) (key : Buffer) (l : Loc) := modified (payload (w := w) key) l ∨ (bound w key).owns l
-
-theorem distinctBound (key : Buffer) (l : Loc) (a : (bound w key).owns l) :
-    ¬(argsOnly l ∨ modified (payload (w := w) key) l) := by
-  rintro (e | ⟨c,⟨t,_,h⟩|area⟩)
-  · obtain ⟨_,_,rfl⟩ := (Buffer.maximum_owns _).mp a
-    exact e
-  · exact apart h a
-  · obtain ⟨_,_,rfl⟩ := (Buffer.maximum_owns _).mp a
-    exact no_heap area rfl
-
-theorem execute (h : Input w key heap f) (ok : limit w f < threshold w) :
-    Maximum.Executes (machine w key heap) (writes w key)
-      (fun y => (bound w key).Has y.mem (limit w f) ∧
-        ∀ l, modified (payload (w := w) key) l → y.mem l = memory w key f l) :=
-  Sum.maximum (n := w*1*1) (v := terms w f) (layout (w := w) key heap) (scatter w _) (gather w _)
-    (privateData key) (distinctBound key) (beginBlock h) (fun _ => installed _ _ _)
-    (endBlock h ok) ((Buffer.maximum_has _ _).mpr h.initial) (upper f) (attained h.positive f)
+theorem run (h : s.Valid) (placed : Placed heap) (buf : Key s key heap)
+    (adm : (call s key heap).Admits norm_kernel) (data : Data s (prog s key heap).init f g)
+    (a : Word.At (prog s key heap).init 6 s.bound 8 seed.1)
+    (b : Word.At (prog s key heap).init 6 s.keyStatus 4 seed.2) :
+    let P := prog s key heap
+    Total P 1 (fun z => Ended P z ∧ z.mem = after s P.init f g seed) (initial P) := by
+  let P := prog s key heap
+  let v := terms s f g
+  let N := after s P.init f g seed
+  have dev : Device P norm_kernel.body :=
+    device (op:=KeyOp.norm) (x:=s.width) (y:=1) (args:=[s.packed,key]) (d:=norm_kernel) rfl
+  have same : ∀ l, Word.Param l → N l = P.init l := by rintro _ ⟨_,_,rfl⟩; rfl
+  have apart : ∀ c l, published (writes s) c l → ¬(targets s).owns l := by
+    rintro c l (⟨t,_,h⟩|h) a
+    · exact separateWrites h a
+    · obtain ⟨_,_,rfl⟩ := in_key a
+      exact no_heap h rfl
+  have start : (targets s).Has P.init seed := ⟨a.target_has,b.target_has⟩
+  have r := atomicGrid (x:=v) (rs:=keep key) (cap:=cap s v seed) (N:=N) dev
+    (scatter (u key) 262160) (gather (u key) 262160) (independent s)
+    (beginRows h placed buf adm data) (installed v (record s (cap s v seed) (image s f g P.init)))
+    (fun c => update h placed buf adm c same v) below (fun _ => excluded) apart
+    (fun l hl => ⟨Or.inl hl,same l hl⟩)
+  refine r.terminal start le_sup_left (exactMax h) ?_ (after_has h a.1 b.1)
+    (fun _ => frame h)
+  rintro l (⟨c,⟨t,_,w⟩|⟨i,hi⟩⟩|a)
+  · obtain ⟨_,_,rfl⟩ := writes_mem w
+    rfl
+  · obtain ⟨_,_,rfl⟩ := owns hi
+    rfl
+  · obtain ⟨_,_,rfl⟩ := in_key a
+    rfl
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Norm

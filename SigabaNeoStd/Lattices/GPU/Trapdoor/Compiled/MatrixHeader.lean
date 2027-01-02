@@ -1,183 +1,87 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.MatrixHeaderLaunch
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.NttHeader
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.MatrixFrame
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.MatrixMemory
 
-/-!
-# The header of the matrix product kernel
-
-Every thread of `raw_matrix_mul_kernel` first loads the scalar arguments, derives
-the word, the row and the column of its output cell, tests that the cell and the
-word lie inside the output and loads the modulus of its limb from the output view.
-
-| lines | instructions |
-| --- | --- |
-| 0..10 | transpose flag, view addresses and scalar arguments |
-| 11..21 | limb, word and flat cell index |
-| 22..33 | row and column of the cell by the 32-bit division |
-| 34..36 | bounds test of the cell and the word |
-| 37..39 | modulus of the limb |
-
-The host never sets `transpose_rhs`, so register 6 holds zero.
--/
+/-! # Computing the block coordinates and the batch size in registers -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Product
-open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
-open Lachesis Lachesis.Front Lachesis.Exec
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 1800000
+open PtxSym PtxSym.Block PtxSym.Block.Scalar PtxSym.Block.Scalar.IntOp
+open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
+open Transform
 
-/-- The registers that the kernel holds on entry to line 40. -/
-def header (inner cols p i row col limb lane k : ℕ) : SymRegs :=
-  [(41,u p),(38,1),(5,u i),(6,0),(7,262144),(8,524288),(10,u inner),(11,u cols),
-    (30,u row),(35,u col),(39,u (48*limb)),(0,u limb),(3,u lane),(23,u k)]
+set_option maxRecDepth 16384
+set_option maxHeartbeats 3600000
 
-/-! ## Words of the header -/
+variable {b : Plan} {d : Job} {heap : List Alloc} {c : b.Index} {t : b.Lanes}
+  {i j k p : ℕ} {M N : Mem} {e : Env Reg Loc} {R : Loc → Prop}
 
-theorem word_sum {x g : ℕ} (hx : x < 16) (hg : g < 64) :
-    wide (u x) 64 + low32 (u g) = u (x*64+g) := by
-  change wide (u x) (u 64) + _ = _
-  rw [stride (by omega) (by decide),low32_ofNat (by omega),← UInt64.ofNat_add,Nat.mul_comm]
+theorem atCoeff (h : b.Valid) (t : b.Lanes) :
+    (IntOp.wide (b.x t.1) 64+extend (xLane t.2))%2^64 = coord b t := by
+  have hx := x64 t.2
+  rw [wide_eq (h.x32 _) (by decide),extend_eq (by omega),Nat.mul_comm (b.x _)]
+  exact Nat.mod_eq_of_lt (h.coeff64 _ hx)
 
-theorem narrow {y c : ℕ} (hy : y < 65535) (hc : c < 2^32) :
-    (if (low32 (u y) + 0 ||| u c) &&& u 18446744069414584320 = 0 then (1 : UInt64) else 0) =
-      1 := by
-  rw [Ntt.row_word hy]
-  exact ite_eq_left ((wide_flag (by omega) hc).mpr (by omega))
+theorem activeFlag (h : b.Valid) (t : b.Lanes) :
+    both (ltU 64 (coord b t) b.n) (ltU 64 (b.row t.1) b.rows) = on b t := by
+  have hr := h.row_lt t.1
+  rw [coord,ltU_eq (h.coeff64 t.1 (x64 t.2)) (within64 h.degree.2),
+    ltU_eq (within64 (hr.trans h.leftDims.1)) (within64 h.leftDims.1),
+    both_eq,decide_eq_true hr,Bool.and_true]
+  simp only [on,Plan.active b t.1 (x64 t.2)]
 
-theorem quotient {y c : ℕ} (hy : y < 65535) (hc : c < 2^32) :
-    (u y).toNat % 2^32 / ((u c).toNat % 2^32) = (u (y/c)).toNat := by
-  have := Nat.div_le_self y c
-  rw [toNat_ofNat_lt (by omega),toNat_ofNat_lt (by omega),toNat_ofNat_lt (by omega),
-    Nat.mod_eq_of_lt (by omega),Nat.mod_eq_of_lt hc]
+theorem header (u : Setup b d heap t.1) :
+    let P := b.prog heap
+    Through P t (d.input b t.1) blank P.init (P.env t).start P.init (point 23 (Frame.head b t)) := by
+  have a := u.first (t:=t)
+  have h := u.valid
+  have z := extend_eq (show b.z t.1 < 2^32 from (h.z16 _).trans (by decide))
+  have y : (extend (b.y t.1)+b.offset)%2^64 = b.poly t.1 := by
+    rw [extend_eq ((h.y16 _).trans (by decide))]
+    exact Nat.mod_eq_of_lt (h.poly64 _)
+  refine through (C:=raw_matrix_mul_kernel.body) (path:=.block 23
+    [.load 0,.load b.inner,.load b.cols,.load b.cols,.load b.rows,.load b.n,.load b.offset] .stop) rfl ?_
+  exact path%[Word.load_param a.transposed Job.allow [],4,Word.load_param a.inner Job.allow [],
+    Word.load_param a.cols Job.allow [],Word.load_param a.outCols Job.allow [],
+    Word.load_param a.rows Job.allow [],Word.load_param a.n Job.allow [],
+    Word.load_param a.offset Job.allow [],12,rfl,rfl,congrArg some y,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
+    rfl,rfl,rfl,congrArg some z,rfl,rfl,rfl,rfl,
+    congrArg some (Nat.mod_eq_of_lt (y4 t.2)),congrArg some (atCoeff h t),True.intro]
 
-theorem remainder {y c : ℕ} (hy : y < 65535) :
-    u y - low32 (u (y/c)) * u c = u (y%c) := by
-  have := Nat.div_le_self y c
-  rw [low32_ofNat (by omega),← UInt64.ofNat_mul]
-  calc u y - u (y/c*c) = u (y%c) + u (y/c*c) - u (y/c*c) := by
-        rw [← UInt64.ofNat_add,Nat.add_comm,Nat.div_add_mod']
-    _ = u (y%c) := UInt64.add_sub_cancel _ _
+theorem findRow (u : Setup b d heap t.1) :
+    let P := b.prog heap
+    Through P t (d.input b t.1) blank P.init (point 23 (Frame.head b t)) P.init
+      (point 33 ((31,b.row t.1)::Frame.head b t)) := by
+  have h := u.valid
+  have a := h.poly64 t.1
+  have bnd := h.rightDims.1
+  have pos := h.rightDims.2.1
+  have g := narrow_test a (within64 bnd)
+  by_cases small : b.poly t.1 < 2^32
+  · refine through (C:=raw_matrix_mul_kernel.body)
+      (path:=.block 3 [] (.branch true (.block 4 [] .stop))) rfl ?_
+    exact path%[3,congrArg some (g.trans (decide_eq_true ⟨small,bnd⟩)),2,
+      exact_div32 _ pos bnd,1,rfl,rfl,congrArg some (div32_eq small bnd),kept% 18]
+  · refine through (C:=raw_matrix_mul_kernel.body)
+      (path:=.block 3 [] (.branch false (.block 1 [] (.branch true .stop)))) rfl ?_
+    exact path%[3,congrArg some (g.trans (decide_eq_false (fun x => small x.1))),
+      exact_div 64 _ pos (within64 bnd),rfl,rfl,rfl,congrArg some (quot_eq a (within64 bnd)),kept% 18]
 
-theorem inside {k r n : ℕ} (hk : k < 1024) (hr : r < n) (hn : n < 2^32) :
-    ((if (u k).toNat < (1024 : UInt64).toNat then (1 : UInt64) else 0) &&&
-      (if (low32 (u r)).toNat < (u n).toNat then 1 else 0)) &&& 1 = 1 := by
-  rw [low32_ofNat (by omega),toNat_ofNat_lt (by omega),toNat_ofNat_lt (by omega),
-    toNat_ofNat_lt (by omega),ite_eq_left (show k < (1024 : UInt64).toNat from hk),ite_eq_left hr]
-  rfl
+theorem gate (u : Setup b d heap t.1) :
+    let P := b.prog heap
+    Through P t (d.input b t.1) blank P.init (P.env t).start P.init (Frame.gate b d t) := by
+  have h := u.valid
+  have a := (u.first (t:=t)).dst.modulus
+  have hz := h.z16 t.1
+  have e : b.z t.1*48%2^64 = b.field t.1 := by
+    rw [Nat.mod_eq_of_lt (by omega),Nat.mul_comm]; rfl
+  have eq : ofInt 64 ((↑((786432+b.z t.1*48%2^64)%2^64:ℕ):ℤ)+40) = 786432+b.field t.1+40 := by
+    rw [e,Nat.mod_eq_of_lt (by unfold Plan.field; omega)]
+    exact u.param (by decide) 40 (by decide)
+  refine ((header u).chain (findRow u)).chain ?_
+  refine through (C:=raw_matrix_mul_kernel.body) (path:=.block 23 [.load d.p] .stop) rfl ?_
+  exact path%[7,useParam a Job.allow eq,15,rfl,rfl,congrArg some (activeFlag h t),congrArg some e,
+    rfl,rfl,rfl,rfl,rfl,rfl,rfl,congrArg some (batch_select u.layout.pos u.bound),rfl,
+    congrArg some (col_eq (h.poly64 t.1) b.cols),kept% 7]
 
-theorem limb_offset (z : ℕ) : u z * u 48 = u (48*z) := by
-  rw [← UInt64.ofNat_mul,Nat.mul_comm]
-
-theorem limb_view (z : ℕ) : u 786432 + u z * u 48 = u (786432+48*z) := by
-  rw [limb_offset,← UInt64.ofNat_add]
-
-theorem modulus_address {z : ℕ} (hz : z < 16) :
-    (off (u (786432+48*z)) 40).toNat = 262144*(2+1)+(48*z+40) := by
-  interval_cases z <;> rfl
-
-/-! ## The header -/
-
-variable {rows inner cols count : ℕ} {acc : Bool} {left right dst add : ℕ}
-  {heap : List Alloc}
-
-/-- From the launch to line 40: the thread holds its coordinates, the scalar
-arguments and the modulus of its limb. -/
-theorem header_run
-    (h : (launch rows inner cols count acc left right dst add heap).Admits raw_matrix_mul_kernel)
-    (t : Id rows cols count) (hc : 0 < cols) (hinner : inner < 2^64) (hwide : cols < 2^32)
-    (hcount : count ≤ 16) {p : ℕ} (field : bits dst (8*(48*limb t+40)) 64 = p) {N : Mem} :
-    let P := machine rows inner cols count acc left right dst add heap
-    ∃ z, Lane P t Sum.argsOnly P.init N (P.env t).start z blank ∧
-      Abs z 40 (header inner cols p (term t) (row t) (col t) (limb t) (lane t) (word t)) := by
-  intro P
-  have cells : rows*cols ≤ 65535 := h.1.2.1
-  have hy : poly t < 65535 := (poly_lt t).trans_le cells
-  have hz : limb t < 16 := (limb_lt t).trans_le hcount
-  have hl := lane_lt t
-  have hk := word_lt t
-  have hrow := row_lt t hc
-  have small : rows ≤ 65535 := (Nat.le_mul_of_pos_right rows hc).trans cells
-  have hrows : rows < 2^64 := by omega
-  have hx : t.1.val % 16 < 16 := Nat.mod_lt _ (by decide)
-  have hp : p < 2^64 := Ntt.field_lt field (by decide)
-  have code : (P.env t).code = raw_matrix_mul_kernel.body := rfl
-  have hw : (P.env t).window = 0 := window t
-  have ro : ∀ n j, Sum.argsOnly (.byte n none j) := fun _ _ => trivial
-  have l₄ : Load (P.env t) Sum.argsOnly P.init (.sp .param) 8 1310720 (u inner).toNat := by
-    rw [toNat_ofNat_lt hinner]
-    exact scalar ro t (k := 4) (by decide) rfl hinner
-  have l₅ : Load (P.env t) Sum.argsOnly P.init (.sp .param) 8 1572864 (u cols).toNat := by
-    rw [toNat_ofNat_lt (hwide.trans (by decide))]
-    exact scalar ro t (k := 5) (by decide) rfl (hwide.trans (by decide))
-  have l₆ : Load (P.env t) Sum.argsOnly P.init (.sp .param) 8 1835008 (u cols).toNat := by
-    rw [toNat_ofNat_lt (hwide.trans (by decide))]
-    exact scalar ro t (k := 6) (by decide) rfl (hwide.trans (by decide))
-  have l₇ : Load (P.env t) Sum.argsOnly P.init (.sp .param) 8 2097152 (u rows).toNat := by
-    rw [toNat_ofNat_lt hrows]
-    exact scalar ro t (k := 7) (by decide) rfl hrows
-  have l₈ : Load (P.env t) Sum.argsOnly P.init (.sp .param) 8 2359296 1024 :=
-    scalar ro t (k := 8) (by decide) rfl (by decide)
-  have l₉ : Load (P.env t) Sum.argsOnly P.init (.sp .param) 8 2621440 0 :=
-    scalar ro t (k := 9) (by decide) rfl (by decide)
-  have l₁₁ : Load (P.env t) Sum.argsOnly P.init (.sp .param) 1 3145728 0 :=
-    flag ro t (k := 11) (.inr rfl) rfl (by decide)
-  -- line 0: the transpose flag
-  obtain ⟨a,la,ha⟩ := straight (P := P) (t := t) (R := Sum.argsOnly) (M := P.init) (N := N)
-    (launched h t) code hw 1 [0] ((6,0)::boot t) rfl
-    ⟨l₁₁,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩
-  -- line 1: its sign extension
-  obtain ⟨b,lb,hb⟩ := aluStep (P := P) (t := t) (R := Sum.argsOnly) (M := P.init) (N := N)
-    (o := .cvt 16 8 true) (dst := 6) (args := [.reg 6]) ha code rfl rfl [0]
-    (by simp [TState.val,ha.2.2 6 0 rfl]) rfl 0 rfl
-  -- lines 2 to 24: scalar arguments, word and flat cell index
-  obtain ⟨c,lc,hc'⟩ := straight (P := P) (t := t) (R := Sum.argsOnly) (M := P.init) (N := N)
-    hb code hw 23 [u inner,u cols,u cols,u rows,1024,0]
-    [(29,1),(26,u (poly t)),(17,u (limb t)),(23,u (word t)),(5,u (term t)),(6,0),(7,262144),
-     (8,524288),(9,786432),(10,u inner),(11,u cols),(12,u cols),(13,u rows),(14,1024),
-     (0,u (limb t)),(3,u (lane t))] rfl
-    ⟨l₄,l₅,l₆,l₇,l₈,l₉,
-     congrArg some (narrow hy hwide),congrArg some (Ntt.row_word hy),
-     congrArg some (low32_ofNat (by omega)),congrArg some (word_sum hx hl),
-     rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩
-  -- line 25: the cell index and the column count are 32-bit words
-  obtain ⟨d,ld,hd⟩ := taken (P := P) (t := t) (R := Sum.argsOnly) (M := P.init) (N := N)
-    (dest := 28) (p := 29) (v := 1) hc' code rfl rfl (by decide)
-  -- lines 28 and 29: the two operands of the division
-  obtain ⟨e,le,he⟩ := straight (P := P) (t := t) (R := Sum.argsOnly) (M := P.init) (N := N)
-    hd code hw 2 []
-    [(32,u (poly t)),(31,u cols),(26,u (poly t)),(17,u (limb t)),(23,u (word t)),
-     (5,u (term t)),(6,0),(7,262144),(8,524288),(9,786432),(10,u inner),(11,u cols),
-     (12,u cols),(13,u rows),(14,1024),(0,u (limb t)),(3,u (lane t))] rfl
-    ⟨congrArg some (low32_ofNat (by omega)),congrArg some (low32_ofNat hwide),
-     rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩
-  -- line 30: the row
-  have nonzero : ¬(u cols).toNat % 2^32 = 0 := by
-    rw [toNat_ofNat_lt (hwide.trans (by decide)),Nat.mod_eq_of_lt hwide]
-    omega
-  obtain ⟨f,lf,hf⟩ := aluStep (P := P) (t := t) (R := Sum.argsOnly) (M := P.init) (N := N)
-    (o := .div 32 false) (dst := 33) (args := [.reg 32,.reg 31]) he code rfl rfl _
-    (sources_ok he hw (xs := [u (poly t),u cols]) rfl).1
-    (show (if (u cols).toNat % 2^32 = 0 then _ else none) = none from ite_eq_right nonzero)
-    (u (row t)) (quotient hy hwide)
-  -- lines 31 to 38: column, bounds test and the address of the limb
-  obtain ⟨g,lg,hg⟩ := straight (P := P) (t := t) (R := Sum.argsOnly) (M := P.init) (N := N)
-    hf code hw 8 []
-    [(40,u (786432+48*limb t)),(38,1),(5,u (term t)),(6,0),(7,262144),(8,524288),
-     (10,u inner),(11,u cols),(30,u (row t)),(35,u (col t)),(39,u (48*limb t)),
-     (0,u (limb t)),(3,u (lane t)),(23,u (word t))] rfl
-    ⟨congrArg some (limb_view _),congrArg some (inside hk hrow (by omega)),
-     rfl,rfl,rfl,rfl,rfl,rfl,congrArg some (low32_ofNat (by omega)),
-     congrArg some (remainder hy),congrArg some (limb_offset _),rfl,rfl,rfl,trivial⟩
-  -- line 39: the modulus of the limb
-  have modulus : Load (P.env t) Sum.argsOnly P.init (.sp .param) 8
-      (off (u (786432+48*limb t)) 40).toNat (u p).toNat := by
-    rw [modulus_address hz,toNat_ofNat_lt hp]
-    exact view_load ro t (k := 2) (by decide) (.inr rfl) (by omega) (by omega) field
-  obtain ⟨z,lz,hz'⟩ := straight (P := P) (t := t) (R := Sum.argsOnly) (M := P.init) (N := N)
-    hg code hw 1 [u p]
-    (header inner cols p (term t) (row t) (col t) (limb t) (lane t) (word t)) rfl
-    ⟨modulus,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩
-  exact ⟨z,la.before (lb.before (lc.before (ld.before (le.before (lf.before
-    (lg.before lz)))))),hz'⟩
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Product

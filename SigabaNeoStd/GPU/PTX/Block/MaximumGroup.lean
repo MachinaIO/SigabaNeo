@@ -10,24 +10,27 @@ All its lanes finish, and every contribution is a lower bound on the word. -/
 set_option maxHeartbeats 450000
 set_option maxRecDepth 8192
 
-variable {T : Type} {P : Machine T} {t : T} {w : Word} {g : T → Prop} {r cap : ℕ}
-  {R W S U : Loc → Prop} {M N : Mem} {x y : State T} {result : T → ℕ}
+variable {T : Type} {P : Machine T} {t : T} {α : Type} [SemilatticeSup α] {w : Target α} {g : T → Prop} {r : ℕ} {cap : α}
+  {R W S U : Loc → Prop} {M N : Mem} {x y : State T} {result : T → α}
 
 def halt (P : Machine T) (t : T) (s : Thread) :=
   s.pc = (P.env t).code.length ∧ s.fault = false
 
-def InRange (w : Word) (cap : ℕ) (x : State T) := ∃ a, w.Has x.mem a ∧ a ≤ cap
+def InRange (w : Target α) (cap : α) (x : State T) := ∃ a, w.Has x.mem a ∧ a ≤ cap
 
-structure Outcome (P : Machine T) (g : T → Prop) (w : Word) (cap : ℕ)
-    (result : T → ℕ) (W : Loc → Prop) (N : Mem) (y : State T) : Prop where
+structure Outcome (P : Machine T) (g : T → Prop) (w : Target α) (cap : α)
+    (result : T → α) (W : Loc → Prop) (N : Mem) (y : State T) : Prop where
   finished : ∀ t, g t → halt P t (y.thread t)
   lower : ∀ t, g t → ∃ a, w.Has y.mem a ∧ result t ≤ a ∧ a ≤ cap
   stores : ∀ l, W l → y.mem l = N l
 
-def Run (P : Machine T) (g : T → Prop) (r : ℕ) (w : Word) (cap : ℕ) (result : T → ℕ)
+def Run (P : Machine T) (g : T → Prop) (r : ℕ) (w : Target α) (cap : α) (result : T → α)
     (R W : Loc → Prop) (x : State T) (N : Mem) :=
   ∃ k, ∀ u, Agreement g R x u → InRange w cap u →
     (group P g r w R W cap).Bounded (Outcome P g w cap result W N) k u
+
+section
+variable {w : Word} {cap : ℕ} {result : T → ℕ}
 
 theorem Path.run (path : Path P t w R x.mem N (halt P t) (x.thread t) W (result t))
     (free : ∀ l, W l → ¬R l) (sep : ∀ l, W l → ¬w.owns l)
@@ -42,6 +45,8 @@ theorem Path.run (path : Path P t w R x.mem N (halt P t) (x.thread t) W (result 
   refine ⟨by rintro _ rfl;exact h.lane,?_,fun l a => (h.output l (.inr a)).symm⟩
   rintro _ rfl
   simpa only [Nat.zero_max] using h.value
+
+end
 
 theorem Run.lift {r' : ℕ} (h : Run P g r w cap result R W x N) (le : r ≤ r')
     (whole : ∀ t sc, g t → r < level (.meet sc) → level (.meet sc) ≤ r' →

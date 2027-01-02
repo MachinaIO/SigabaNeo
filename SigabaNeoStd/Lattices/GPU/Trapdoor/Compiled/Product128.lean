@@ -1,19 +1,13 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Scratch
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Status
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.WordSteps
+import SigabaNeoStd.GPU.PTX.Block.DoubleWord
 
-/-!
-# Signed 128-bit products in the squared norm and dot-product entry points
--/
+/-! # The two low limbs of signed 128-bit products -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum
-open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
-open Lachesis Lachesis.Front Lachesis.Exec
 
-set_option maxRecDepth 8192
+open PtxSym PtxSym.Block PtxSym.Block.Scalar Lachesis
+
 set_option maxHeartbeats 1800000
-
-open PtxSym.Block.Warp
 
 theorem lo_lt (a : ℤ) : lo a < 2^64 := by unfold lo;omega
 theorem hi_lt (a : ℤ) : hi a < 2^64 := lo_lt _
@@ -74,36 +68,29 @@ theorem product_hi (a b : ℤ) :
     simp only [Int.emod_emod]
   rw [Int.add_emod, cross a (b/2^64) (a/2^64), ← Int.add_emod]
 
-variable {T : Type} {P : Machine T} {t : T} {R : WriteSet} {M N : Mem}
-    {s : Thread} {pc : ℕ} {C : List PInstr} {ρ : SymRegs} {a : ℤ} {src dst : Reg}
+open DoubleWord
 
-theorem sign (h : Abs s pc ρ) (hc : (P.env t).code = C)
-    (hi' : C[pc]? = some (none,.alu (.shr 64 true) dst [.reg src,.imm 63]))
-    (hr : look ρ src = some (u (lo a))) (ha : |a| < 2^63) :
-    ∃ z, Lane P t R M N s z blank ∧ Abs z (pc+1) ((dst,u (hi a))::ρ) := by
-  apply aluStep h hc hi' rfl [(u (lo a)).toNat,63] _ rfl
-  · change ofInt 64 (Lachesis.toInt 64 (u (lo a)).toNat / 2^63) = _
-    rw [word_lo,signed_lo ha,word_hi]
-    rw [abs_lt] at ha
-    unfold ofInt hi
-    omega
-  · simp [TState.val,h.2.2 _ _ hr]
+theorem mul_lo (a b : ℤ) : low (lo a) (lo b) = lo (a*b) := by
+  have h := congrArg UInt64.toNat (product_lo a b)
+  rw [low_eq]
+  simpa only [UInt64.toNat_mul,word_lo] using h
 
-theorem mulHiSigned {rhs : Reg} {b : ℤ} (h : Abs s pc ρ) (hc : (P.env t).code = C)
-    (hi' : C[pc]? = some (none,.alu (.mulHi 64 true) dst [.reg src,.reg rhs]))
-    (hl : look ρ src = some (u (lo a))) (hr : look ρ rhs = some (u (lo b)))
-    (ha : |a| < 2^63) (hb : |b| < 2^63) :
-    ∃ z, Lane P t R M N s z blank ∧ Abs z (pc+1) ((dst,u (hi (a*b)))::ρ) := by
-  apply aluStep h hc hi' rfl [(u (lo a)).toNat,(u (lo b)).toNat] _ rfl
-  · change ofInt 64 (Lachesis.toInt 64 (u (lo a)).toNat * Lachesis.toInt 64 (u (lo b)).toNat / 2^64) = _
-    rw [word_lo,word_lo,signed_lo ha,signed_lo hb,word_hi]
-    rfl
-  · simp [TState.val,h.2.2 _ _ hl,h.2.2 _ _ hr]
+theorem mul_hi (a b : ℤ) :
+    DoubleWord.plus (DoubleWord.plus (high (lo a) (lo b)) (low (lo a) (hi b))) (low (hi a) (lo b)) =
+      hi (a*b) := by
+  have h := congrArg UInt64.toNat (product_hi a b)
+  have ht : lo a*lo b/2^64 < 2^64 := DoubleWord.hi_lt (prod_lt (lo_lt a) (lo_lt b))
+  simp only [hi64,UInt64.toNat_add,UInt64.toNat_mul,word_lo,word_hi] at h
+  rw [UInt64.toNat_ofNat',Nat.mod_eq_of_lt ht] at h
+  rw [high_eq (lo_lt _) (lo_lt _),plus_eq,plus_eq,low_eq,low_eq]
+  exact h
 
-theorem squareHi (h : Abs s pc ρ) (hc : (P.env t).code = C)
-    (hi' : C[pc]? = some (none,.alu (.mulHi 64 true) dst [.reg src,.reg src]))
-    (hr : look ρ src = some (u (lo a))) (ha : |a| < 2^63) :
-    ∃ z, Lane P t R M N s z blank ∧ Abs z (pc+1) ((dst,u (hi (a*a)))::ρ) :=
-  mulHiSigned h hc hi' hr hr ha ha
+theorem sign_limb {a : ℤ} (ha : |a| < 2^63) :
+    AluOp.apply (.shr 64 true) [lo a,63] = hi a := by
+  change ofInt 64 (Lachesis.toInt 64 (lo a) / 2^63) = _
+  rw [signed_lo ha]
+  rw [abs_lt] at ha
+  unfold ofInt hi
+  omega
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum

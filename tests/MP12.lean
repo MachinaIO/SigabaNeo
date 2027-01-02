@@ -1,191 +1,52 @@
 import Front.Prog
-import SigabaNeoStd.Lattices.GPU.Trapdoor
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Accumulator
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Ballot
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Decision
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Reduction
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Transform.Dot
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Uniform
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Wide
 import SigabaNeoStd.Lattices.Trapdoor.MP12.Tape
+import SigabaNeoStd.Lattices.Trapdoor.MP12.Dyadic
 
 /-! Regressions for the finite Gaussian samplers. -/
 
 open SigabaNeo.Lattices.GPU.Trapdoor
 open SigabaNeo.Lattices.Trapdoor.MP12
 
--- Boundary words in the reference sm_89 kernels.
-#guard (Compiled.modQ (2^64-1)).toNat == (2^64-1 : Nat) % 2013265921
-#guard (Compiled.modAux (2^64-1)).toNat == (2^64-1 : Nat) % 1811939329
-#guard Compiled.Digits.Init.piece (-1) 0 8 == 0xff0000
-#guard Compiled.Digits.Init.piece (-1) 0 9 == 0xffffff
-#guard Compiled.Digits.Init.piece (-1) 16 8 == 0xffffff
-#guard Compiled.Digits.Init.lastPiece (2^64) 9 == 0x800000
-#guard Compiled.Digits.Init.negative (2^64) 9 == 1
-#guard Compiled.Digits.Init.lastPiece (-2^62) 30 == 0xffffff
-#guard Compiled.WorkLayout.pitch 3 22 == 242*1024
-#guard Compiled.WorkLayout.pitch 256 4 == 280*1024
-#guard Compiled.WorkLayout.pitch 4294967295 60 == 660*1024
-#guard Compiled.Digits.Advance.merge 0xffffff 0x800 == 0x800fff
-#guard Compiled.Digits.Advance.signed 1823957850997653504 == 1823957850997653504
-#guard Compiled.Digits.Advance.signed 1823957850997653505 == 0 - 1823957850997653504
-#guard (Compiled.Uniform.mod5 (2^64-1)).toNat == 0
-#guard (Compiled.Uniform.mod5 (2^64-2)).toNat == 4
-#guard Layout.uniform 5 3 (fun _ => ⟨2^64-1,by decide⟩) == none
-#guard Layout.uniform 5 3 (fun j => if j.val < 2 then ⟨2^64-1,by decide⟩ else 3) == some 3
-#guard Compiled.center 1006632960 == 1006632960
-#guard Compiled.center 1006632961 == (0 - 1006632960)
-#guard Compiled.center 2013265920 == (0 - 1)
-#guard Compiled.Lift.reduceWord 0xffffffff 1811939329 == 1811939328
+-- Both radix and dimension affect the word counts without changing images.
+private def testShape : Shape := ⟨2,1024,31,[⟨2013265921,1340477990⟩],1340477990,1154101769,{}⟩
+private def lastWord : WordTape := fun _ => ⟨2^64-1, by decide⟩
+#guard Uniform.sample lastWord 1 0 1 == some 0
+#guard Uniform.sample lastWord 17 0 5 == none
+#guard Uniform.sample (fun i => if i = 4 then 35 else lastWord i) 17 0 5 == some 1
+#guard testShape.keyWords == 13647872
+#guard testShape.perturbWords == 1122243
+#guard testShape.onlineWords == 917504
+#guard testShape.proposalWords == 1
+#guard ({testShape with base := 3}).proposalWords == 2
+#guard ({testShape with base := 3}).digitHalf == 8
+#guard ({testShape with base := 256}).digitHalf == 4
+#guard ({testShape with base := 4294967295, digits := 60}).gadgetWords == 2184
 
--- Proposal splitting and the number of correction primes are independent.
-#guard Lifting.components 64 == 1 && Recovery.corrections 64 60 == 2
-#guard Lifting.components 65 == 2 && Recovery.corrections 65 6 == 1
-#guard Compiled.Gadget.extraCount 4294967295 60 == 59
-#guard Compiled.Gadget.extraCount 3 20 == 0
+-- Multi-limb division preserves every distance bit up to the saturation threshold.
+#guard Fixed.quotient (2^300) (2^299) == 2^225
+#guard Fixed.quotient (2^383-1) (2^376) == 64*2^224
 
--- Every compiled schedule selects the expected digit window.
-section
-open Compiled
-set_option maxRecDepth 8192
-example : Digits.Init.kernel 3 31 = init_digits_s1_kernel := by rfl
-example : Digits.Init.kernel 257 31 = init_digits_s8_kernel := by rfl
-example : Digits.Init.kernel 513 31 = init_digits_s9_kernel := by rfl
-example : Digits.Init.kernel 1025 31 = init_digits_s10_kernel := by rfl
-example : Digits.Init.kernel 65537 31 = init_digits_s16_kernel := by rfl
-example : Digits.Init.kernel 131073 31 = init_digits_s17_kernel := by rfl
-example : Digits.Init.kernel 16777217 31 = init_digits_s24_kernel := by rfl
-example : Digits.Init.kernel 33554433 31 = init_digits_s25_kernel := by rfl
-end
-
--- Warp leaders must keep both halves, including a carry across the word boundary.
-#guard Compiled.Sum.halves 17 (fun _ ↦ -2^64+1) 34 == 1
-#guard Compiled.Sum.halves 17 (fun _ ↦ -2^64+1) 35 == 2^64-1
-#guard Reduction.block (fun j ↦ if j = 255 then 2^64-1 else if j = 0 then 2 else 0) == 2^64+1
-#guard Reduction.block (fun j ↦ if j = 225 then -2^80 else if j = 31 then 1 else 0) == 1-2^80
-#guard Compiled.Sum.NormV.Data.image ⟨fun _ ↦ 2013265920,fun _ ↦ 1811939328⟩ 0 == -1
-#guard Compiled.Sum.NormV.Data.terms ⟨fun _ ↦ 2013265920,fun _ ↦ 1811939328⟩ 31 123 255 == 1
-
-section
-open Compiled.Sum.DecisionFirst
-
--- The padded last tile contributes once. Split proposals use all three signed planes.
-#guard (Data.mk 0 (fun _ i => if i < 124 then 1 else 0)).total 2 == 124
-#guard (Data.mk 0 (fun j i => if i = 239 then (if j = 1 then -2 else 1) else 0)).total 257 ==
-  1 - 2*256 + 256^2
--- Rejection includes the threshold, with the scale of each profile.
-#guard tooLarge (initialWord 2 (2^86-1)) == 0
-#guard tooLarge (initialWord 2 (2^86)) == 1
-#guard tooLarge (initialWord 4294967295 (2^146-1)) == 0
-#guard tooLarge (initialWord 4294967295 (2^146)) == 1
-#guard statusOf (FP.code (some true)) == 0
-#guard statusOf (FP.code (some false)) == 4
-#guard statusOf (FP.code none) == 5
-#guard Fixed.word (scaled 2 1) 6 == 65536
-#guard Fixed.word (scaled 2 (2^111)) 9 == 0x80000000
-#guard Fixed.word (scaled 2 (2^111)) 10 == 0
-end
-
--- Refinements reuse one comparison. Only a retry consumes another proposal.
-section
-open Compiled.Sum.DecisionLoop Compiled.Retry
-#guard poll (fun k => if k < 224 then 5 else 4) 0 224 == 4
-#guard poll (fun k => if k = 0 then 1 else 0) 0 224 == 1
-#guard poll (fun k => if k < 2 then 5 else 0) 0 224 == 0
-#guard loop 128 (fun _ => 4) == none
-#guard loop 128 (fun i => if i.val = 127 then 0 else 4) == some 127
-#guard loop 128 (fun i => if i.val = 0 then 1 else 0) == none
-end
-
--- Lane 255 of the last block visits the last Gram coefficient exactly once.
-section
-open Compiled Compiled.Sum.Norm
-#guard pos 31 30 255 123 == 984063
-#guard accum 31 (fun _ ↦ 2013265920) 30 255 124 == 124
-#guard values 31 (fun _ ↦ 2013265920) (9805840+984063) == 1811939328
-#guard [1, 4, 22, 31, 60].all fun w =>
-  pos w (w-1) 255 (4*w-1) + 1 == w*w*1024 &&
-  counter w (4*w-1) == 1 && counter w (4*w) == 0 &&
-  KeyLayout.gramHi w + w*w*1024 == 2*rowIndex w &&
-  KeyLayout.flagIndex w == 2*rowIndex w + 2
-#guard 4 * KeyLayout.flagIndex 60 == 97206344
-example : Subtract.kernel 2013265921 = subtract_zero_kernel := rfl
-example : Subtract.kernel 2013265922 = subtract_one_kernel := rfl
-example : Subtract.kernel 2013265923 = subtract_kernel := rfl
-end
-
--- The complete key and abort bit travel together on the Fixed ports.
-open SigabaNeo.Hardware in
-example (b w : ℕ) (hw : w ≤ 60) :
-    Agreement (trapdoorSample b w) (8 * Layout.keyWords w) (fun _ ↦ keyOutput b w) :=
-  trapdoorSample_correct b hw
-
-open SigabaNeo.Fixed in
-example (b w : ℕ) (hb : 2 ≤ b) (hc : 2013265921 ≤ b^w) (hw : w ≤ 60)
-    (x : Env []) (r : BitVec (trapdoorSample b w).circuit.coins) :
-    readKeyOutput ((trapdoorSample b w).circuit.run x r) =
-      Layout.trapGen b w (SigabaNeo.Hardware.tapeBytes
-        (r.cast (trapdoorSample_correct b hw).coins).toFin) :=
-  trapdoorSample_read hb hc hw x r
-
--- The sample port takes the unchanged output from the key generator.
-section
-open SigabaNeo.Hardware SigabaNeo.Lattices.GPU.Trapdoor.Profile
-
-variable {b w : ℕ} {a : Public w} {t : Secret w} (h : Generated b a t) (u : Target)
-
-example (r : BitVec (preimageSample b w).circuit.coins) :
-    readPreimageOutput ((preimageSample b w).circuit.run (preimageInput (some (a,t)) u) r) =
-      Layout.samplePre h u (tapeBytes (r.cast (preimageSample_coins b w)).toFin) :=
-  preimageSample_read h u r
-
--- The execution and distribution theorems must keep both parameters free.
-example (r : BitVec (preimageSample b w).circuit.coins) :
-    Compiled.Sampler.Executes a t u b (tapeBytes (r.cast (preimageSample_coins b w)).toFin)
-      (Gates.readOutputBits (((preimageSample b w).circuit.run
-        (preimageInput (some (a,t)) u) r).get .here).data) :=
-  Compiled.Sampler.preimage h u r
-
-example :
-    (uniformCoinBytes (preimageBytes b w)).map (Layout.output h u) =
-      ((preimageSample b w).circuit.law (preimageInput (some (a,t)) u)).map
-        (fun y => Gates.readOutputBits (y.get .here).data) :=
-  Compiled.Sampler.distribution h u
-
-example :
-    (Host.samplePre h u).map (preimageOutput ∘ Layout.encode) =
-      (preimageSample b w).circuit.law (preimageInput (some (a,t)) u) :=
-  preimageSample_stream h u
-
-example (hb : 2 ≤ b) (hc : 2013265921 ≤ b^w) (hw : w ≤ 60)
-    (ask : Adaptive.Policy w) (k : ℕ) (hk : k ≤ 2^20) :
-    Cslib.Probability.CloseTo (Adaptive.circuits b ask k) (Adaptive.ideal b ask k)
-      (ENNReal.ofReal (1/2^128)) :=
-  Adaptive.circuits_close hb hc hw ask k hk
-
--- The abort flag is above the signed little-endian payload.
-#guard (Gates.outputBits (n := 2) ⟨false, fun _ ↦ 0⟩).toNat == 2^128
-#guard (Gates.outputBits (n := 2) ⟨true, fun i ↦ if i == 0 then -1 else 2⟩).toNat == 3*2^64-1
-#guard (Gates.readOutputBits (n := 1) (2^63)).x 0 == -2^63
-end
-
--- The key threshold rejects the incomplete block at both moduli.
-#guard Layout.uniform 5 1 (fun _ ↦ -1) == none
-#guard Layout.uniform 5 2 (fun i ↦ if i = 0 then -1 else 7) == some 2
-#guard Layout.uniform 2013265921 5 (fun _ ↦ -1) == none
-#guard Layout.uniform 2013265921 5 (fun i ↦ if i.val < 4 then -1 else 2013265921) == some 0
-#guard Layout.keyWords 31 == 13647872
-#guard Layout.perturbWords 2 31 == 1122243
-#guard Layout.onlineWords 2 31 == 917504
-
--- Both root tables, a full four-way reduction and the last partial slice.
-#guard Transform.power 2013265921 1340477990 1024 == 2013265920
-#guard Transform.power 1811939329 1154101769 1024 == 1811939328
+-- A full four-way reduction and the last partial slice.
 #guard Transform.Dot.run 2013265921 (fun _ : Fin 196 ↦ 2013265920)
   (fun _ ↦ 2013265920) 5 == 201
 #guard Transform.Dot.run 1811939329 (fun _ : Fin 31 ↦ 1811939328)
   (fun _ ↦ 1) 30 == 1811939328
 
--- Small and large offset paths, including the one-word boundary.
-#guard Geometric.stepWords (Geometric.whiteHalf 2) == 1
-#guard Geometric.stepWords (Geometric.whiteHalf 3) == 2
-#guard Geometric.digitHalf 3 == 8
-#guard Geometric.digitHalf 256 == 4
-#guard Geometric.columnWords 2 31 == 896
-#guard Geometric.columnWords 4294967295 60 == 2184
+-- Exercise all four reduction policies, including multiple flushes.
+private def checkSlices (p n : ℕ) :=
+  Transform.Dot.run p (fun _ : Fin n ↦ p-1) (fun _ ↦ p-1) (p-1) == n-1
+#guard checkSlices (2^61-1) 523
+#guard checkSlices (2^62-57) 129
+#guard checkSlices (2^63-25) 29
+#guard checkSlices (2^64-59) 23
+
 #guard (decode (2^21) (2^38-1, 7, 0, 0, 0)).2.2.1.val == 2^21-1
 #guard (decode (2^22) (2^38-1, 7, 0, 0, 0)).2.2.1.val == 7
 #guard (decode 4 (-1, -1, -1, -1, -1)).2.2.2.val == 2^192-1
@@ -219,14 +80,12 @@ open Lachesis.Float in
 #guard Double.PTX.test 0x404fffffffffffff 0x4050000000000000 0 1 == some false
 #guard Double.PTX.test 0x3ff0000000000000 0x3ff0000000000000 0 3000000 == some false
 
--- Extremal residues and sign extension in the integer decision path.
-#guard Recovery.corrections 2 31 == 1
-#guard Recovery.corrections 256 4 == 2
-#guard Recovery.recover ((-(2:ℤ)^59 % Recovery.q).toNat)
-  ((-(2:ℤ)^59 % Recovery.aux).toNat) == -(2:ℤ)^59
 #guard Planes.window (-3) 178 168 24 == 2^24-3072
 #guard Planes.window (-3) 178 192 24 == 2^24-1
-#guard Planes.result (fun j ↦ if j = 0 then -1 else 0) == -1
+#guard (List.range 65).all fun gap =>
+  let r := fun j => if j = 1 then (-(2^48)-5 : ℤ) else if j = 0 then 1 else 0
+  Planes.result gap r == Planes.planeSum r / 2^gap
+#guard Planes.result 36 (fun j ↦ if j = 0 then -1 else 0) == -1
 #guard Accumulator.addTerm 0 (-1) 0 == 2^352-1
 #guard Accumulator.addTerm (2^352-1) 1 0 == 0
 #guard Accumulator.addTerm (2^250+3) (-(2^99)-1) 151 == 2^352-2^151+3
@@ -354,13 +213,15 @@ private def callLayout : Bool := Id.run do
 private def checkRow (line : String) : IO Unit := do
   let some [n, d, k, r, t] := (line.splitOn " ").mapM String.toNat?
     | throw (IO.userError "invalid fixed-point test vector")
-  unless 0 < d && d < 2^249 && n < 2^256 && k < 16 do
+  unless 0 < d && d < 2^377 && n < 2^384 && k < 16 do
     throw (IO.userError s!"invalid operands {line}")
   unless r == Fixed.quotient n d && t == Fixed.cutoff r k && t == cutoff piUp r k do
     throw (IO.userError s!"fixed-point mismatch {line}")
 
 private def checkPrefixes (path : String) : IO Unit := do
   let lines ← IO.FS.lines path
+  unless lines.size == 17*(2*16+12)*6 do
+    throw (IO.userError s!"incomplete binary64 vectors: {lines.size}")
   let mut seen := 0
   for line in lines do
     let some [l, h, b, p, actual] := (line.splitOn " ").mapM String.toNat?

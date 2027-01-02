@@ -25,12 +25,12 @@ inductive Path (P : Machine T) (t : T) (w : Word) (R : Loc → Prop) (M N : Mem)
   | segment {s z : Thread} {U W : Loc → Prop} {v : ℕ}
       (lane : Lane P t R M N s z U) (rest : Path P t w R M N H z W v) :
       Path P t w R M N H s (fun l => U l ∨ W l) v
-  | update {s : Thread} {dest : Reg} {ptr src : Src Reg} {i a v : ℕ} {W : Loc → Prop}
+  | update {s : Thread} {dest : Reg} {ptr src : Src Reg} {sp : Win} {i a v : ℕ} {W : Loc → Prop}
       (ok : s.fault = false)
-      (pc : (P.env t).code[s.pc]? = some (none,w.instr dest ptr src))
+      (pc : (P.env t).code[s.pc]? = some (none,w.instr dest ptr src sp))
       (hp : s.val (P.env t) ptr = some i) (hs : s.val (P.env t) src = some a)
       (hv : a < 2^(8*w.n))
-      (addr : (P.env t).bytes (.sp .global) w.n w.n i = some w.locs)
+      (addr : (P.env t).bytes sp w.n w.n i = some w.locs)
       (rest : ∀ old : Fin (2^(8*w.n)), Path P t w R M N H (s.set dest old.val).adv W v) :
       Path P t w R M N H s W (max a v)
 

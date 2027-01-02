@@ -1,107 +1,48 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.NormLoad
-import SigabaNeoStd.GPU.PTX.Block.InPlace
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.NormAccumulate
 
-/-!
-# All (4*w) visits of each thread before the CTA reduction
--/
+/-! # Iteration of the Gram scan to the block reduction entry -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Norm
-open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
-open Lachesis Lachesis.Front Lachesis.Exec
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 1400000
+open PtxSym PtxSym.Block PtxSym.Block.Scalar PtxSym.Block.Scalar.IntOp
+open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
+open Shape Recovery
 
-open Recovery KeyLayout
+set_option maxRecDepth 16384
+set_option maxHeartbeats 3500000
 
-variable {w : ℕ}
+variable {s : Shape} {key j i : ℕ} {heap : List Alloc} {t : Lanes s}
+  {f g : ℕ → ℕ}
 
-variable {key : Buffer} {heap : List Alloc} {f : Data} {j : ℕ}
-
-def atStep (key : Buffer) (f : Data) (t : Id w) (j : ℕ) (s : Thread) :=
-  Abs s (if j < (4*w) then 12 else 30) (atLoop key f t j)
-
-def keep (key : Buffer) : SymRegs := [(4,u key.addr)]
-
-theorem add (f : Data) (t : Id w) (j : ℕ) :
-    u (accum w f t.1.val t.2.val j) + sx32 (u (centered (sample f t j).val).natAbs) =
-      u (accum w f t.1.val t.2.val (j+1)) := by
-  rw [extend (centered_lt _),← UInt64.ofNat_add,accum,accum,Finset.sum_range_succ]
-  rfl
-
-theorem branch (key : Buffer) (heap : List Alloc) (f : Data) (t : Id w) {s : Thread} (i : ℕ)
-    (hs : Abs s 29 ((26,counter w i)::atLoop key f t i)) :
-    let P := machine w key heap
-    ∃ z, Lane P t blank P.init (memory w key f) s z blank ∧ atStep key f t i z := by
-  intro P
-  have hc : (P.env t).code = (kernel w).body := rfl
-  have ins : (kernel w).body[29]? = some (some (26,true),.bra 12) := rfl
-  have sub (v : UInt64) : Live ((26,v)::atLoop key f t i) (atLoop key f t i) :=
-    ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩
-  by_cases hi : i < (4*w)
-  · rw [counter,ite_eq_left hi] at hs
-    obtain ⟨z,go,hz⟩ := taken (M := P.init) (N := memory w key f) (R := blank) (v := 1)
-      hs hc ins rfl (by decide)
-    exact ⟨z,go,by rw [atStep,ite_eq_left hi];exact hz.sub (sub _).sub⟩
-  · rw [counter,ite_eq_right hi] at hs
-    obtain ⟨z,go,hz⟩ := fall (M := P.init) (N := memory w key f) (R := blank) hs hc ins rfl
-    exact ⟨z,go,by rw [atStep,ite_eq_right hi];exact hz.sub (sub _).sub⟩
-
-theorem visit (h : Input w key heap f) (t : Id w) (hj : j < (4*w)) (a : Thread)
-    (ha : atStep key f t j a) :
-    let P := machine w key heap
-    ∃ z, Lane P t (fields key t j) P.init (memory w key f) a z (fields key t j) ∧
-      atStep key f t (j+1) z := by
-  intro P
-  have small := h.width
-  rw [atStep,ite_eq_left hj] at ha
-  obtain ⟨b,pre,hb⟩ := front h t hj ha
-  have hc : (P.env t).code = (kernel w).body := rfl
-  have hw : (P.env t).window = 0 := window (args := [key.addr]) (heap := heap) (kernel w) t
-  obtain ⟨d,wr,hd⟩ := Block.block (P := P) (t := t) (M := P.init) (N := memory w key f) (R := blank)
-    hb hc hw 8 [] [fields key t j] ((26,counter w (j+1))::atLoop key f t (j+1)) rfl
-    (fun _ _ e => e.elim) ⟨replace h t hj,by
-      refine Immediate.alu rfl ?_
-      refine Immediate.step (k := w*1024) (x := low32 (u (j*256+t.2.val)+256))
-        (v := counter w (j+1)) (by omega) rfl ?_ ?_
-      · change some (if (low32 (u (j*256+t.2.val)+256)).toNat%2^32 <
-          (u (w*1024)).toNat%2^32 then (1:UInt64) else 0) = _
-        rw [toNat_ofNat_lt (by omega : w*1024 < 2^64),Nat.mod_eq_of_lt (by omega : w*1024 < 2^32),
-          again small t hj]
-      · exact ⟨rfl,congrArg some (bump small t hj),congrArg some (add f t j),
-          rfl,rfl,rfl,rfl,rfl,trivial⟩⟩
-  simp only [written,blank,or_false] at wr
-  obtain ⟨z,go,hz⟩ := branch key heap f t (j+1) hd
-  exact ⟨z,pre.publish (wr.after go (fun _ _ e => e.elim)),hz⟩
-
-theorem beginBlock (h : Input w key heap f) (c : Group w) :
-    Begin (n := w*1*1) (machine w key heap) ports c (keep key) (terms w f c)
-      argsOnly (payload (w := w) key) (memory w key f) := by
-  intro t ht
-  change Id w at t
-  change t.1 = c at ht
-  subst c
-  let P := machine w key heap
-  obtain ⟨s,go,hs⟩ := boot h t
-  have h0 : atStep key f t 0 s := by
-    rw [atStep,ite_eq_left (by have := h.positive; omega : 0 < 4*w)]
-    exact hs
-  obtain ⟨z,run,hz⟩ := Lane.mapInPlace (P := P) (t := t) (M := P.init) (N := memory w key f)
-    (n := (4*w)) (s := s) (atStep key f t) (fields key t) (fun _ hj => visit h t hj)
-    (fun _ hj _ hk _ a b => (exclusive hj hk a b).2) h0
-  rw [atStep,ite_eq_right (lt_irrefl (4*w))] at hz
-  refine ⟨z,?_,?_⟩
-  · exact Lane.before (Block.Spec.inputs go (fun _ a => Or.inl a))
-      (Block.Spec.inputs run (fun _ e => .inr e))
-  · have lim : accum w f t.1.val t.2.val (4*w) < 2^64 :=
-      (acc_le (w := w) _ _ _ _).trans_lt (by have := h.width; omega)
-    have hlo : lo (terms w f t.1.val t.2.val) = accum w f t.1.val t.2.val (4*w) := by
-      unfold terms lo
-      omega
-    have hhi : hi (terms w f t.1.val t.2.val) = 0 := by
-      unfold terms hi
-      omega
-    exact hz.sub (Live.sub (ρ := atLoop key f t (4*w))
-      ⟨congrArg some (congrArg u hlo.symm),congrArg some (congrArg u hhi.symm),rfl,rfl,trivial⟩)
+theorem iterate (h : s.Valid) (placed : Placed heap) (buf : Key s key heap)
+    (adm : (call s key heap).Admits norm_kernel)
+    (arg : Args s key ((prog s key heap).env t) (prog s key heap).init)
+    (v : Data s (prog s key heap).init f g)
+    (hj : j ≤ visits s t.2) :
+    let P := prog s key heap
+    let M := Word.patch P.init (edits s f g t j)
+    Through P t (localRead s t) (writes s t) P.init (P.env t).start M
+      (next s key t.1 t.2 j (acc s f g t.1 t.2 j)) := by
+  induction j with
+  | zero =>
+    have eq : edits s f g t 0 = [] := by simp [edits]
+    dsimp only [acc]
+    rw [eq]
+    exact enter h arg
+  | succ j ih =>
+    have lt : j < visits s t.2 := hj
+    have beginAt := ih lt.le
+    dsimp only at beginAt
+    rw [next,ite_eq_left lt] at beginAt
+    let x := acc s f g t.1 t.2 j
+    let es := edits s f g t j
+    have a := offset h placed buf arg lt es x
+    have b := dispatch h arg j es x
+    obtain ⟨c,hc⟩ := fetch h placed buf adm v lt x
+    have d := accumulate (t:=t) (key:=key) (heap:=heap)
+      (M:=Word.patch (prog s key heap).init es) x j hc
+    have e := publish (f:=f) (g:=g) h placed buf adm arg lt x
+    have z := bump h lt arg (acc s f g t.1 t.2 (j+1)) (edits s f g t (j+1))
+    exact ((((((beginAt.chain a).chain b).chain c).chain d).chain e).chain z)
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Norm

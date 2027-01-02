@@ -1,26 +1,11 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Limbs
 
-/-!
-# The seed of the cutoff squaring loop in `Reference/decision_refill.ptx`
+/-! # The initial 448-bit fixed-point value
 
-Lines 1780 to 1889 of `Reference/decision_refill.ptx` turn words `7..14` of the product
-`pi_up * (r + 1)` into the fourteen limbs of `Fixed.initial r`, the value that the squaring
-loop at `$L__BB20_17` starts from. The statements are, in order,
-
-* the increment `a = p + 1` of `Wide<14>::add`, compiled to a carry chain over the eight
-  product words that leaves through `$L__BB20_16` as soon as a carry is clear and records a
-  carry out of the eighth word as `%rd1205 = -1`,
-* the negation `b = 0 - a`, compiled to eight 64-bit accumulators `%rd1219, …, %rd1212` whose
-  arithmetic shift by 63 is the borrow of the next word,
-* the ninth limb `%rd1211 = %rd1205 + borrow` and its sign `%rd1206`, copied to
-  `%rd1207, …, %rd1210`.
-
-The input words are `p 0 = %r93` and `p 1, …, p 7 = %r119, …, %r125` as they stand after
-line 1780. `sum`, `carry`, `acc`, `top`, `high` and `sign` are the register values of these
-statements as natural numbers, and `limb p i` is the 64-bit register that holds limb `i`.
-The squaring loop reads the low half of every limb, and `word_eq` identifies that half with
-`Fixed.word (Fixed.initial r) i`. No bound on `r` is needed: the chain is exact even when the
-eight product words are all ones.
+The cutoff uses words 7 through 14 of the product of the rounded-up
+constant with the incremented argument. The register sequence increments
+this slice and computes its additive inverse. Each of the 14 output
+limbs supplies the low 32 bits of a register to the squaring loop.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Cutoff
@@ -31,18 +16,12 @@ open Limbs
 
 /-! ## The increment -/
 
-/-- The pair of the incremented word `k` and the carry out of it. Word 0 is `%r38 = %r93 + 1`
-with the carry `%p7 = (%r38 == 0)`. Word `k + 1` is `%r39, …, %r45`, the sum of the product
-word and the previous carry in 32 bits, with the carry `%p8, …, %p13, %p29`, the unsigned
-comparison of the sum with the product word. -/
 def inc (p : ℕ → ℕ) : ℕ → ℕ × ℕ
   | 0 => ((p 0 + 1) % 2 ^ 32, if (p 0 + 1) % 2 ^ 32 = 0 then 1 else 0)
   | k + 1 =>
     ((p (k + 1) + (inc p k).2) % 2 ^ 32,
       if (p (k + 1) + (inc p k).2) % 2 ^ 32 < p (k + 1) then 1 else 0)
 
-/-- Word `k` of `a = p + 1` at `$L__BB20_16`: `%r38` for `k = 0` and `%r119, …, %r125` for
-`k = 1, …, 7`. -/
 def sum (p : ℕ → ℕ) (k : ℕ) : ℕ := (inc p k).1
 
 /-- The carry out of word `k`, as the `selp` operand `0` or `1`. -/
@@ -67,9 +46,6 @@ theorem carry_le (p : ℕ → ℕ) (k : ℕ) : carry p k ≤ 1 := by
   | zero => rw [carry_zero]; split <;> omega
   | succ k => rw [carry_succ]; split <;> omega
 
-/-- A clear carry leaves the next word unchanged and keeps the carry clear. This is the
-early exit to `$L__BB20_16`: the words that the skipped statements would have written keep
-their product values. -/
 theorem carry_clear {p : ℕ → ℕ} {k : ℕ} (hp : p (k + 1) < 2 ^ 32) (h : carry p k = 0) :
     sum p (k + 1) = p (k + 1) ∧ carry p (k + 1) = 0 := by
   have hs : sum p (k + 1) = p (k + 1) := by
@@ -118,24 +94,16 @@ theorem inc_pack {p : ℕ → ℕ} (k : ℕ) (hp : ∀ i ≤ k, p i < 2 ^ 32) :
 /-- `shr.s64 _, v, 63`: zero, or all ones for a set sign bit. -/
 def ext (v : ℕ) : ℕ := if v < 2 ^ 63 then 0 else 2 ^ 64 - 1
 
-/-- The 64-bit accumulator of word `k` of `b = 0 - a`. `acc p 0` is `%rd1219`, the negation
-of the zero-extended `%r38`. `acc p (k + 1)` is `%rd1218, …, %rd1212`, the sign of the
-previous accumulator minus the zero-extended word `k + 1` of `a`. -/
 def acc (p : ℕ → ℕ) : ℕ → ℕ
   | 0 => (2 ^ 64 - sum p 0) % 2 ^ 64
   | k + 1 => (ext (acc p k) + 2 ^ 64 - sum p (k + 1)) % 2 ^ 64
 
-/-- `%rd1205` at `$L__BB20_16`: all ones exactly when the carry left the eighth word. -/
 def top (p : ℕ → ℕ) : ℕ := if carry p 7 = 1 then 2 ^ 64 - 1 else 0
 
-/-- `%rd1211`, limb 8: `%rd1205` plus the sign of `%rd1212`. -/
 def high (p : ℕ → ℕ) : ℕ := (top p + ext (acc p 7)) % 2 ^ 64
 
-/-- `%rd1206`, copied to `%rd1207, …, %rd1210`: the sign of `%rd1211`. -/
 def sign (p : ℕ → ℕ) : ℕ := ext (high p)
 
-/-- The 64-bit register of limb `i` on entry to `$L__BB20_17`: `%rd1219, …, %rd1212` for
-`i = 0, …, 7`, `%rd1211` for `i = 8` and `%rd1210, …, %rd1206` for `i = 9, …, 13`. -/
 def limb (p : ℕ → ℕ) (i : ℕ) : ℕ := if i < 8 then acc p i else if i = 8 then high p else sign p
 
 theorem acc_zero (p : ℕ → ℕ) : acc p 0 = (2 ^ 64 - sum p 0) % 2 ^ 64 := rfl

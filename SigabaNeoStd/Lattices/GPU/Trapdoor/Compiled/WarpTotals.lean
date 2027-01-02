@@ -41,7 +41,7 @@ structure Private (R : WriteSet) (W : CTA n → WriteSet) : Prop where
 def Begin (P : Machine (CTA n)) (p : Ports) (c : Fin n) (rs : SymRegs)
     (v : ℕ → ℤ) (R : WriteSet) (W : CTA n → WriteSet) (N : Mem) :=
   ∀ t, blockOf c t → ∃ s, Lane P t (fun l => R l ∨ W t l) P.init N
-    (P.env t).start s (W t) ∧ Abs s p.input.pc (regs p p.input t.2.val (v t.2.val) rs)
+    (P.env t).start s (W t) ∧ Abs s p.input.pc (regs p.early p.input t.2.val (v t.2.val) rs)
 
 theorem Device.localTable (dev : Device P C) {t : CTA n} (h : blockOf c t) :
     Table (P.env t) c := by rw [← show t.1 = c from h];exact dev.table _
@@ -84,10 +84,10 @@ theorem Scatter.warp (h : Scatter C p rs) (dev : Device P C)
   have front := (h.tree w).interval dev.geom dev.code c (lanesOf v w)
   have load : ∀ t, warpOf c w t → ∃ a, Lane P t (fun l => R l ∨ W t l) P.init N
       (P.env t).start a (W t) ∧ Holds (P.env t) a p.input.pc
-        (p.input.input (lanesOf v w) (bank p w rs)) := by
+        (p.input.input (lanesOf v w) (bank p.early w rs)) := by
     intro t ht
     obtain ⟨a,r,ha⟩ := init t ht.1
-    refine ⟨a,r,of_words ?_ (fits p h.source w _ rs _)⟩
+    refine ⟨a,r,of_words ?_ (fits p.early h.source w _ rs _)⟩
     rw [reg_words _ h.source,numbering dev.geom ht]
     have eq : lanesOf v w (P.env t).lane = v t.2.val := by
       unfold lanesOf
@@ -102,7 +102,7 @@ theorem Scatter.warp (h : Scatter C p rs) (dev : Device P C)
       (share c t.2.val) ∧ Abs b p.bar (pins p t.2.val rs) := by
     intro t ht
     obtain ⟨s,pre,hs⟩ := hy t ht
-    have hv := hs.words (fits p h.sink w _ rs _)
+    have hv := hs.words (fits p.early h.sink w _ rs _)
     rw [reg_words _ h.sink,numbering dev.geom ht] at hv
     have eq : Reduction.warp 5 (lanesOf v w) (P.env t).lane =
         inWarp v (t.2.val/32) (t.2.val%32) := by

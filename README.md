@@ -348,6 +348,13 @@ An optional documentation skill is available at [plugin/skills/sigaba/SKILL.md](
 
 ## Tests
 
+Every test run requires the [ExpLUT GPU certificate](docs/GPU.md#certifying-a-submission)
+for the full submitted family. A missing proof source or a failed audit
+causes the suite to fail. The suite also checks the [runtime PTX execution
+and distribution proofs](docs/GPU.md#execution-proofs-for-the-runtime-entries).
+The [runtime checks](docs/GPU.md#running-the-explut-component-tests)
+can also send the same Lean component calls to a CUDA device.
+
 ```sh
 cd "$CORE"
 ./tests/run.sh -j 4 --inner 1 test_consumer test_project test_migration test_distribution

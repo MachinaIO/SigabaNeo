@@ -45,8 +45,8 @@ theorem Word.updated (w : Word) (m : Mem) (ha : a < 2^(8*w.n)) :
   obtain ⟨hj,rfl⟩ := List.getElem?_eq_some_iff.mp hl
   rw [w.unique.idxOf_getElem j hj]
 
-def Word.instr (w : Word) (dest : Reg) (ptr src : Src Reg) : Instr Reg :=
-  .atom (.strong (.relaxed,.relaxed) .gpu) (.sp .global) w.n
+def Word.instr (w : Word) (dest : Reg) (ptr src : Src Reg) (sp : Win := .sp .global) : Instr Reg :=
+  .atom (.strong (.relaxed,.relaxed) .gpu) sp w.n
     (.alu (.max (8*w.n) false)) dest ptr [src]
 
 def Word.event (w : Word) (v : ℕ) (old : Val) : StepOut Loc :=
@@ -84,20 +84,22 @@ theorem Word.update_eq (w : Word) (ha : a < 2^(8*w.n)) (hv : v < 2^(8*w.n)) :
   · rename_i h
     rw [max_eq_left (le_of_not_gt h),Nat.mod_eq_of_lt ha]
 
+variable {sp : Win}
+
 private theorem instruction (hf : s.fault = false) (hp : s.val e ptr = some i)
     (hs : s.val e src = some v) (hv : v < 2^(8*w.n))
-    (addr : e.bytes (.sp .global) w.n w.n i = some w.locs)
+    (addr : e.bytes sp w.n w.n i = some w.locs)
     (dest : Reg) (x : Val) (a : ℕ) :
-    step e s none (w.instr dest ptr src) (x,a) =
+    step e s none (w.instr dest ptr src sp) (x,a) =
       if Loaded w.n x a then some (w.event v x,(s.set dest a).adv) else none := by
   unfold Word.instr step Instr.step
   by_cases ld : Loaded w.n x a <;>
     simp [hf,Guard.eval,hp,hs,addr,AtomUpd.of,Word.event,ld,Nat.mod_eq_of_lt hv]
 
 theorem Word.execute (hf : s.fault = false)
-    (hc : e.code[s.pc]? = some (none,w.instr dest ptr src))
+    (hc : e.code[s.pc]? = some (none,w.instr dest ptr src sp))
     (hp : s.val e ptr = some i) (hs : s.val e src = some v)
-    (hv : v < 2^(8*w.n)) (addr : e.bytes (.sp .global) w.n w.n i = some w.locs)
+    (hv : v < 2^(8*w.n)) (addr : e.bytes sp w.n w.n i = some w.locs)
     (ha : w.Has m a) :
     Valid e s (w.event v (.num a)) (s.set dest a).adv ∧
     ∀ r z m', Valid e s r z → Transfer m r m' →

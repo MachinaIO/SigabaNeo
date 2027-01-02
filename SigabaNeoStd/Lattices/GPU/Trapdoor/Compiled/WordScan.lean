@@ -28,7 +28,7 @@ def Site.stop (c : Site) := c.pc+3+c.clear.toNat
 def Site.temp (c : Site) := c.base+3+c.clear.toNat
 
 structure Code (c : Site) (C : List PInstr) : Prop where
-  small : c.size ≤ 8
+  small : c.size ≤ 12
   left : c.left < c.base
   right : c.right < c.base
   start : C[c.pc]? = some (none,.alu .mov c.base [.imm c.size])
@@ -114,7 +114,7 @@ theorem equal32 {a b : ℕ} (ha : a < 2^32) (hb : b < 2^32) :
     split_ifs <;> omega
   simp only [Cmp.on,Cmp.test,ite_true,beq_iff_eq,h]
 
-theorem times4 (hi : i < 8) : (AluOp.mulWide 32 true).apply [i,4] = 4*i := by
+theorem times4 (hi : i < 12) : (AluOp.mulWide 32 true).apply [i,4] = 4*i := by
   interval_cases i <;> rfl
 
 theorem displacement {a : ℕ} (ha : a < 2^64) : Lachesis.ofInt 64 ((a : ℤ) + 0) = a := by

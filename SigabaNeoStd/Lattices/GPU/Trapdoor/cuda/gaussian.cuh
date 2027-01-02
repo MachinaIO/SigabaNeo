@@ -1,6 +1,5 @@
 #pragma once
-#include "mp12.cuh"
-#include "fixed.cuh"
+#include "operations.cuh"
 
 namespace sigaba::mp12 {
 
@@ -66,17 +65,9 @@ struct Denominator {
     uint64_t width;
 };
 
-__device__ __noinline__ bool resolve(Candidate c, u128 distance, Denominator den,
+__device__ __noinline__ bool resolve(Candidate c, Triple distance, Denominator den,
                                      uint64_t a, uint64_t b, uint64_t d) {
-    auto r = from128(distance);
-    auto d0 = product(from128(den.a),from128(den.b));
-    auto n0 = product(r,r);
-    Wide<10> n{}, divisor{};
-    for (int i = 0; i < 8; ++i) { n.x[i] = n0.x[i]; divisor.x[i] = d0.x[i]; }
-    // All widths are powers of two. Keep room above the squared norms
-    // of 60-bit towers for the saturating division.
-    for (uint64_t w = den.width; w > 1; w >>= 1) { divisor.shl(); divisor.shl(); }
-    auto threshold = cutoff(quotient(n, divisor), c.bucket);
+    auto threshold = cutoff(exponent(distance, den.a, den.b, den.width), c.bucket);
     Coin v = coin((uint64_t(c.prefix) << 38) | (a >> 26), b, d);
     return v.cmp(threshold) < 0;
 }
@@ -86,26 +77,28 @@ __device__ __noinline__ bool resolve(Candidate c, u128 distance, Denominator den
 // in tape order, so a slow lane cannot stall the other 31 samplers.
 __global__ void white_kernel(Shape cfg, const uint64_t *tape, Proposal *draw) {
     const unsigned lane = threadIdx.x & 31;
-    const unsigned warp = (blockIdx.x * blockDim.x + threadIdx.x) / 32;
-    const unsigned first = warp * white_per_warp;
+    const size_t warp = linear_lane()/32;
+    const size_t first = warp*white_per_warp;
+    const unsigned white_rounds = cfg.sampling.white_rounds;
     if (first >= cfg.coords()) return;
-    unsigned need = min(white_per_warp,unsigned(cfg.coords()-first));
-    const uint64_t *r = tape + warp * (cfg.proposal_words * 32 * white_rounds + 3 * tie_slots);
-    unsigned count = 0, used = 0;
+    unsigned need = unsigned(min(size_t(white_per_warp),cfg.coords()-first));
+    const uint64_t *r = tape + cfg.white_offset(warp);
+    unsigned count = 0;
+    size_t used = 0;
     const unsigned earlier = (1u << lane) - 1;
     for (unsigned round = 0; round < white_rounds; ++round) {
-        const uint64_t *word = r + 32 * cfg.proposal_words * round + lane;
+        const uint64_t *word = r + 32ULL * cfg.proposal_words * round + lane;
         auto c = candidate(word[0], 0, cfg.S/2, cfg.proposal_words == 2 ? word[32] : 0);
         uint64_t distance = c.value < 0 ? -c.value : c.value;
         double l = __ull2double_rd(distance) / double(cfg.S);
         double h = __ull2double_ru(distance) / double(cfg.S);
         Test test = compare(c, __dmul_rd(l,l), __dmul_ru(h,h));
         unsigned tied = __ballot_sync(0xffffffff, test == tie);
-        if (used + __popc(tied) > tie_slots) break;
+        if (used + __popc(tied) > cfg.sampling.white_ties) break;
         bool accept = test == yes;
         if (test == tie) {
-            const uint64_t *extra = r + cfg.proposal_words * 32 * white_rounds + 3 * (used + __popc(tied & earlier));
-            accept = resolve(c, distance, {1,1,cfg.S},
+            const uint64_t *extra = r + cfg.proposal_words * 32ULL * white_rounds + 3 * (used + __popc(tied & earlier));
+            accept = resolve(c, {distance,0}, {1,1,cfg.S},
                              extra[0], extra[1], extra[2]);
         }
         used += __popc(tied);
@@ -123,7 +116,7 @@ __global__ void white_kernel(Shape cfg, const uint64_t *tape, Proposal *draw) {
 // words. Denominator is the squared width times divisor^2 and is integral.
 struct GadgetStream {
     const uint64_t *tape;
-    unsigned pos = 0;
+    size_t pos = 0;
 
     __device__ bool sample(const Shape &cfg, i128 center, uint64_t weight, u128 divisor, Denominator denominator,
                            uint64_t h, int64_t &out) {
@@ -133,13 +126,17 @@ struct GadgetStream {
         // magnitude down only affects the hint, which is corrected below.
         double magnitude = down(center < 0 ? u128(-center) : u128(center));
         double approx = (center < 0 ? -magnitude : magnitude) * double(weight) / down(divisor);
+        // A possible output is bounded by 64*G and the largest bucket
+        // is shorter than 16*G. Leave ample room for signed increments.
+        if (approx < -0x1p55 || approx > 0x1p55) return false;
         int64_t floor = __double2ll_rd(approx);
-        // The two products may exceed 128 bits. Their difference fits:
-        // the quotient hint is corrected and verified against the exact remainder.
-        i128 rem = i128(u128(center)*weight - u128(floor)*divisor);
-        if (rem < 0) { --floor; rem += divisor; }
-        if (u128(rem) >= divisor) { ++floor; rem -= divisor; }
-        if (rem < 0 || u128(rem) >= divisor) return false;
+        Triple zero{}, d{divisor,0};
+        Triple numerator = Triple::times(center < 0 ? -u128(center) : u128(center),weight);
+        Triple multiple = Triple::times(divisor,floor < 0 ? -floor : floor);
+        Triple rem = (center < 0 ? zero-numerator : numerator) - (floor < 0 ? zero-multiple : multiple);
+        if (rem.negative()) { --floor; rem = rem+d; }
+        if (!rem.negative() && (rem.high || rem.low >= divisor)) { ++floor; rem = rem-d; }
+        if (rem.high || rem.low >= divisor) return false;
         double rlo = __ddiv_rd(1., __dmul_ru(up(denominator.a), up(denominator.b)));
         double rhi = __ddiv_ru(1., __dmul_rd(down(denominator.a), down(denominator.b)));
         unsigned lane = threadIdx.x % lanes;
@@ -150,15 +147,16 @@ struct GadgetStream {
         // acceptance or ambiguous prefix. A tie changes the tape cursor,
         // so results after it are discarded even if they would accept.
         while (pos + step <= cfg.gadget_words) {
-            unsigned j = pos + step*lane;
+            size_t j = pos + step*lane;
             bool fits = j + step <= cfg.gadget_words;
-            unsigned N = cfg.N;
-            uint64_t first = fits ? tape[N*j] : 0;
-            uint64_t extra = step == 2 && fits ? tape[N*(j+1)] : 0;
+            uint64_t first = fits ? tape[cfg.gadget_offset(j)] : 0;
+            uint64_t extra = step == 2 && fits ? tape[cfg.gadget_offset(j+1)] : 0;
             Candidate c = candidate(first, floor, h, extra);
             int64_t delta = c.value - floor;
-            u128 distance = delta <= 0 ? u128(-delta)*divisor+rem : u128(delta)*divisor-rem;
-            double l = down(distance) / double(cfg.G), u = up(distance) / double(cfg.G);
+            Triple distance = delta <= 0 ? Triple::times(divisor,-delta)+rem
+                                         : Triple::times(divisor,delta)-rem;
+            double l = __dadd_rd(__ull2double_rd(distance.high)*0x1p128,down(distance.low))/double(cfg.G);
+            double u = __dadd_ru(__ull2double_ru(distance.high)*0x1p128,up(distance.low))/double(cfg.G);
             Test t = compare(c, __dmul_rd(__dmul_rd(l,l), rlo),
                              __dmul_ru(__dmul_ru(u,u), rhi));
             unsigned votes = __ballot_sync(mask, t != no) & mask;
@@ -174,8 +172,8 @@ struct GadgetStream {
             if (needs) {
                 if (pos + 3 > cfg.gadget_words) return false;
                 if (winner == lane)
-                    accepted = resolve(c, distance, denominator, tape[N*pos], tape[N*(pos+1)],
-                                       tape[N*(pos+2)]);
+                    accepted = resolve(c, distance, denominator, tape[cfg.gadget_offset(pos)],
+                                       tape[cfg.gadget_offset(pos+1)], tape[cfg.gadget_offset(pos+2)]);
                 pos += 3;
             }
             if (__shfl_sync(mask, int(accepted), winner, lanes)) {
@@ -198,7 +196,7 @@ __device__ inline bool sample_g(const Shape &cfg, const Tower &t, uint64_t v, Ga
     const unsigned extras = cfg.digits-t.K;
     const unsigned width = cfg.digits;
     const unsigned radix = cfg.base;
-    uint64_t scale_mod = u128(t.lift_power)*cfg.base%q;
+    uint64_t scale_mod = t.mod.mu.reduce(u128(t.lift_power)*cfg.base,q);
     uint64_t weight = t.lift_power;
     const uint64_t high_half = cfg.G/2;
     const uint64_t middle_half = t.lift_bucket;
@@ -220,18 +218,18 @@ __device__ inline bool sample_g(const Shape &cfg, const Tower &t, uint64_t v, Ga
         bool in_range = digit >= -int64_t(64*cfg.G) && digit <= int64_t(64*cfg.G);
         if (!(sampled & ((stage <= extras) | in_range))) return false;
         if (stage > extras) {
-            if (threadIdx.x % lanes == 0) z[(width-stage)*N] = digit;
+            if (threadIdx.x % lanes == 0) z[size_t(width-stage)*N] = digit;
             h -= i128(digit) * weight;
             norm = prev;
             weight /= radix;
         } else if (lifting) {
             h = i128(v) + i128(digit) * q;
         } else {
-            if (threadIdx.x % lanes == 0) z[(width-extras+stage)*N] = digit;
+            if (threadIdx.x % lanes == 0) z[size_t(width-extras+stage)*N] = digit;
             uint64_t y = digit < 0 ? uint64_t(-digit) : uint64_t(digit);
-            uint64_t correction = u128(y)*scale_mod%q;
-            v = (v + (digit < 0 ? correction : q-correction))%q;
-            scale_mod = u128(scale_mod)*radix%q;
+            uint64_t correction = t.mod.mu.reduce(u128(y)*scale_mod,q);
+            v = digit < 0 ? add_mod_u64(v,correction,q) : sub_mod_u64(v,correction,q);
+            scale_mod = t.mod.mu.reduce(u128(scale_mod)*radix,q);
         }
     }
     if (h < -i128(64*cfg.G) || h > i128(64*cfg.G)) return false;
@@ -246,27 +244,28 @@ __global__ void gadget_kernel(Shape cfg, Tower t, const Proposal *draw, const ui
     if (i >= N) return;
     size_t slot = size_t(t.index)*N+i;
     uint64_t u = target[slot], p = t.mod.p, ap = cfg.ap(draw)[slot];
-    unsigned first = t.index*cfg.digits;
+    const size_t M = cfg.sampling.columns;
+    size_t first = t.index*cfg.digits;
     int64_t *z = cfg.x(out) + (M+first)*N+i;
-    GadgetStream stream{coins+size_t(t.index)*N*cfg.gadget_words+i};
+    GadgetStream stream{coins+cfg.gadget_offset(t.index*cfg.gadget_words)+i};
     bool valid = u < p && *cfg.draw_status(draw) == ok &&
-        sample_g(cfg,t,(u < ap ? u+p : u)-ap,stream,z);
+        sample_g(cfg,t,sub_mod_u64(u,ap,p),stream,z);
     if (threadIdx.x % lanes != 0) return;
     const unsigned width = cfg.digits;
     if (!valid) {
         atomicMax(cfg.out_status(out), u >= p ? unsigned(invalid_target) :
                   *cfg.draw_status(draw) != ok ? *cfg.draw_status(draw) : unsigned(exhausted));
 #pragma unroll 1
-        for (unsigned j = 0; j < width; ++j) z[j*N] = 0;
+        for (unsigned j = 0; j < width; ++j) z[size_t(j)*N] = 0;
     }
 #pragma unroll 1
     for (unsigned j = 0; j < width; ++j) {
-        int64_t digit = z[j*N];
+        int64_t digit = z[size_t(j)*N];
         int64_t proposal = cfg.p(draw)[(M+first+j)*N+i];
         cfg.right(work, 0)[(first+j)*N+i] = uint32_t((digit % int64_t(q) + q) % q);
         if (cfg.corrections == 2)
             cfg.right(work, 1)[(first+j)*N+i] = uint32_t((digit % int64_t(aux) + aux) % aux);
-        z[j*N] = digit + proposal;
+        z[size_t(j)*N] = digit + proposal;
     }
 }
 

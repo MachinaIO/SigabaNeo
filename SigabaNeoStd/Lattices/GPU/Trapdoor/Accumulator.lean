@@ -30,7 +30,7 @@ def addTerm (x y : ℤ) (s : ℕ) := written x y s 11
 
 variable {y : ℤ}
 
-theorem part_eq (hy : |y| < 2^127) (s i : ℕ) :
+theorem part_eq (hy : |y| < 2^128) (s i : ℕ) :
     part y s i = |y| * 2^s / 2^(32*i) % 2^32 := by
   unfold part
   split
@@ -43,7 +43,7 @@ theorem part_eq (hy : |y| < 2^127) (s i : ℕ) :
   · exact Planes.window_eq _ _ _ le_rfl
 
 /-- At most 33 bits are used by the 64-bit temporary. -/
-theorem range (x : ℤ) (hy : |y| < 2^127) (s i : ℕ) :
+theorem range (x : ℤ) (hy : |y| < 2^128) (s i : ℕ) :
     0 ≤ carry x y s i ∧ carry x y s i ≤ 1 ∧
     0 ≤ pair x y s i + carry x y s i ∧ pair x y s i + carry x y s i < 2^33 := by
   have h : 0 ≤ carry x y s i ∧ carry x y s i ≤ 1 := by
@@ -110,7 +110,7 @@ private theorem ones (n : ℕ) :
     rw [Finset.sum_range_succ, ih, Nat.mul_succ, pow_add]
     ring
 
-theorem addTerm_eq (x : ℤ) (hy : |y| < 2^127) (s : ℕ) :
+theorem addTerm_eq (x : ℤ) (hy : |y| < 2^128) (s : ℕ) :
     addTerm x y s = (x + y * 2^s) % 2^352 := by
   have a := congrArg (fun z : ℤ ↦ z % 2^(32*11)) (conservation x y s 11)
   rw [Int.add_mul_emod_self_right, Int.emod_eq_of_lt (written_lt _ _ _ _).1
@@ -131,7 +131,7 @@ def addTerms (x : ℤ) (y : ℕ → ℤ) (s : ℕ → ℕ) : ℕ → ℤ
   | j+1 => addTerm (addTerms x y s j) (y j) (s j)
 
 theorem addTerms_eq (x : ℤ) {f : ℕ → ℤ} (s : ℕ → ℕ) (n : ℕ)
-    (hf : ∀ j < n, |f j| < 2^127) :
+    (hf : ∀ j < n, |f j| < 2^128) :
     addTerms x f s n = (x + ∑ j ∈ Finset.range n, f j * 2^(s j)) % 2^352 := by
   induction n with
   | zero => simp [addTerms]

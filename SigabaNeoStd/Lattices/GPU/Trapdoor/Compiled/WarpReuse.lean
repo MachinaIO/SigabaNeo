@@ -12,7 +12,6 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
 open PtxSym.Block.Warp
-open Refill (Saved liveAt)
 
 variable {n : ℕ} {P : Machine (CTA n)} {C : List PInstr} {c : Fin n}
     {x : State (CTA n)} {N : Mem} {R : WriteSet} {W : CTA n → WriteSet}

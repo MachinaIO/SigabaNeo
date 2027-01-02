@@ -1,106 +1,105 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.RootQuotient
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.ReciprocalPath
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.MatrixSeed
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.MatrixRemainder
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.MatrixRemainderReturn
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.MatrixFrame
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.MatrixMemory
 
-/-!
-# Both paths from the wide matrix accumulator to the shared partial
--/
+/-! # The two paths through wide reduction at a batch boundary and at loop exit -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Product
-open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
-open Lachesis Lachesis.Front Lachesis.Exec
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 900000
+open PtxSym PtxSym.Block PtxSym.Block.Scalar PtxSym.Block.Scalar.IntOp
+open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
+open Transform DoubleWord
 
-open Roots (modulus seed mid)
-open WideDivision (Site)
+set_option maxRecDepth 16384
+set_option maxHeartbeats 6500000
 
-variable {T : Type} {P : Machine T} {t : T} {R : WriteSet} {M N : Mem}
-  {z : Thread} {ρ : SymRegs} {x : ℕ}
+variable {b : Plan} {d : Job} {heap : List Alloc} {c : b.Index} {t : b.Lanes}
+  {i j k p : ℕ} {M N : Mem} {e : Env Reg Loc} {R : Loc → Prop}
 
-theorem frame_low (keep : ∀ r ∈ ρ, r.1 < 41) : ∀ r ∈ ρ, decide (41 ≤ r.1) = false :=
-  fun r hr => decide_eq_false (Nat.not_le.mpr (keep r hr))
+variable {s w n : ℕ}
 
-theorem modPositive (aux : Bool) : 0 < modulus aux := by cases aux <;> decide
+namespace Frame
+variable (b : Plan) (d : Job) (t : b.Lanes) (j s w : ℕ)
+def retained : Bindings := (268,j)::(63,s)::strides b d t
+def pending (pc : ℕ) := point pc ((64,w%base)::(65,w/base)::retained b d t j s)
+def reduced := point 588 ((64,w%d.p)::retained b d t j s)
+def exiting := point 595 ((64,w%base)::(65,w/base)::prime b d t)
+end Frame
 
-/-- The quotient digit is dead on this path. The four remainder digits
-are shifted back by 97 positions to recover `x % p`. -/
-theorem wideEnd (code : (P.env t).code = raw_matrix_mul_kernel.body) (win : (P.env t).window = 0)
-    (aux : Bool) (hx : x < 2^100) (keep : ∀ r ∈ ρ, r.1 < 41)
-    (h : Abs z 1041 (Site.matrix.initial
-      (WideDivision.window (2*modulus aux) (seed aux) 0 0 (shifted x 1) (shifted x 0))
-      0 (u (shifted x 3)) (u (shifted x 2)) ++ ((41,u (modulus aux))::ρ))) :
-    ∃ y, Lane P t R M N z y blank ∧
-      Abs y 1274 ((60,u (x % modulus aux))::(41,u (modulus aux))::ρ) := by
-  have free : ∀ r ∈ (41,u (modulus aux))::ρ, r.1 < 60 := by
-    intro r hr
-    rcases List.mem_cons.mp hr with rfl|hr
-    · exact (by decide : 41 < 60)
-    · exact (keep r hr).trans (by decide)
-  have frame : ∀ r ∈ (41,u (modulus aux))::ρ, Site.matrix.uses r.1 = false := by
-    intro r hr
-    have lt := free r hr
-    simp only [Site.uses,Bool.or_eq_false_iff,Bool.and_eq_false_iff,
-      beq_eq_false_iff_ne,decide_eq_false_iff_not]
-    omega
-  obtain ⟨m,l,hm⟩ := WideDivision.four (s := .matrix) (R := R) (M := M) (N := N)
-    code win frame (Roots.valid_seed aux) (shifted_lt x 3) (shifted_lt x 2)
-      (shifted_lt x 1) (shifted_lt x 0) h
-  rw [WideDivision.residue,shifted_sum hx] at hm
-  obtain ⟨y,ly,hy⟩ := leave (R := R) (M := M) (N := N) (x := x) code win
-    (modPositive aux) (Roots.modulus_lt aux) free hm
-  exact ⟨y,l.before ly,hy⟩
+/-- The low word fits already or is reduced by a 32- or 64-bit remainder.
+Otherwise the compiler has inlined the full reciprocal reduction. -/
+local macro "wide_mod" u:ident hw:ident t:ident d:ident w:ident extra:num count:num : tactic =>
+  `(tactic| (
+    have a := ($u).first (t:=$t)
+    have hp := ($u).layout.pos
+    have bound := ($u).bound
+    have gt := Power.stop_eq (hi_lt $hw)
+    by_cases small : $w/base = 0
+    · have low : $w < base := by unfold base at small ⊢; omega
+      have eq := Nat.mod_eq_of_lt low
+      have cmp : taken (AluOp.apply (.setp .gt 64 false) [($d).p,$w%base]) =
+          decide ($w < ($d).p) := by rw [eq,gtU_eq bound low,taken_bit]
+      by_cases ok : $w < ($d).p
+      · have value := eq.trans (Nat.mod_eq_of_lt ok).symm
+        refine through (C:=raw_matrix_mul_kernel.body)
+          (path:=.block 1 [] (.branch true (.block $extra [] (.branch true .stop)))) rfl ?_
+        exact path%[1,congrArg some (gt.trans (decide_eq_true small)),$extra,
+          congrArg some (cmp.trans (decide_eq_true ok)),rfl,rfl,congrArg some value,kept% $count]
+      · have g := narrow_test (lo_lt $w) bound
+        by_cases short : $w%base < 2^32 ∧ ($d).p < 2^32
+        · have v := (rem32_eq short.1 short.2).trans (congrArg (· % ($d).p) eq)
+          refine through (C:=raw_matrix_mul_kernel.body)
+            (path:=.block 1 [] (.branch true (.block $extra [] (.branch false
+              (.block 3 [] (.branch true (.block 4 [] .stop))))))) rfl ?_
+          exact path%[1,congrArg some (gt.trans (decide_eq_true small)),$extra,
+            congrArg some (cmp.trans (decide_eq_false ok)),3,
+            congrArg some (g.trans (decide_eq_true short)),2,exact_rem32 _ hp short.2,1,
+            rfl,rfl,congrArg some v,kept% $count]
+        · have v := (remU_eq (lo_lt $w) bound).trans (congrArg (· % ($d).p) eq)
+          refine through (C:=raw_matrix_mul_kernel.body)
+            (path:=.block 1 [] (.branch true (.block $extra [] (.branch false
+              (.block 3 [] (.branch false (.block 1 [] (.branch true .stop)))))))) rfl ?_
+          exact path%[1,congrArg some (gt.trans (decide_eq_true small)),$extra,
+            congrArg some (cmp.trans (decide_eq_false ok)),3,
+            congrArg some (g.trans (decide_eq_false short)),exact_rem 64 _ hp bound,
+            rfl,rfl,rfl,congrArg some v,kept% $count]
+    · let mu := limbs (Barrett.reciprocal ($d).p)
+      refine through (C:=raw_matrix_mul_kernel.body)
+        (path:=.block 1 [] (.branch false (.block 74 [.load mu.2,.load mu.1]
+          (.branch true .stop)))) rfl ?_
+      exact path%[1,congrArg some (gt.trans (decide_eq_false small)),
+        useParam a.hi Job.allow (($u).recip 8 (by decide)),2,
+        useParam a.lo Job.allow (($u).recip 0 (by decide)),70,rfl,rfl,rfl,
+        congrArg some (Reciprocal.reduce_eq $hw hp bound),kept% $count]))
 
-theorem reduceWide (code : (P.env t).code = raw_matrix_mul_kernel.body) (win : (P.env t).window = 0)
-    (aux : Bool) (hx : x < 2^100) (keep : ∀ r ∈ ρ, r.1 < 41)
-    (h : Abs z 911 (product aux x ++ ((56,63)::ρ))) :
-    Choice.Path P t R M N
-      (fun y => Abs y 1274 ((60,u (x % modulus aux))::(41,u (modulus aux))::ρ)) z blank := by
-  have low : ∀ r ∈ (56,(63 : UInt64))::ρ, r.1 < 688 := by
-    intro r hr
-    rcases List.mem_cons.mp hr with rfl|hr
-    · decide
-    · exact (keep r hr).trans (by decide)
-  obtain ⟨m,l,hm⟩ := normalizeAll (R := R) (M := M) (N := N) code win aux hx low h
-  refine .before l (Roots.reciprocal (d := 719) (i := 718) aux hm code rfl rfl ?_)
-  intro r hr w hw
-  have preserved : ∀ i ∈ product aux x ++ (56,63)::ρ, i.1 < 720 ∧ i.1 ≠ 148 := by
-    simp only [product,List.cons_append,List.nil_append,List.forall_mem_cons]
-    refine ⟨by decide,by decide,by decide,by decide,?_⟩
-    intro i hi
-    have := keep i hi
-    omega
-  obtain ⟨p,lp,hp⟩ := reseed (R := R) (M := M) (N := N) code win aux x r hr preserved hw
-  have reg : Abs p 1041 (Site.matrix.initial
-      (WideDivision.window (2*modulus aux) (seed aux) 0 0 (shifted x 1) (shifted x 0))
-      0 (u (shifted x 3)) (u (shifted x 2)) ++ ((41,u (modulus aux))::ρ)) := by
-    let held : SymRegs := [(802,u (seed aux)),(803,0),(719,u r)] ++ normalized aux x ++
-      product aux x ++ [(56,63)]
-    let init := Site.matrix.initial
-      (WideDivision.window (2*modulus aux) (seed aux) 0 0 (shifted x 1) (shifted x 0))
-      0 (u (shifted x 3)) (u (shifted x 2))
-    exact hp.sub (WideDivision.append_live (σ := held)
-      (B := init ++ [(41,u (modulus aux))]) (by live) rfl (frame_low keep))
-  obtain ⟨y,ly,hy⟩ := wideEnd (R := R) (M := M) (N := N) code win aux hx keep reg
-  exact .plain (lp.before ly) hy
+theorem reduction (u : Setup b d heap t.1) (hw : w < base*base) :
+    let P := b.prog heap
+    Through P t (d.input b t.1) blank P.init (Frame.pending b d t j s w 418)
+      P.init (Frame.reduced b d t j s w) := by
+  wide_mod u hw t d w 1 29
 
-/-- In the single-word case the compiled fast path avoids the second
-reciprocal. Otherwise all admitted roundings give the same register 60. -/
-theorem reduce (code : (P.env t).code = raw_matrix_mul_kernel.body) (win : (P.env t).window = 0)
-    (aux : Bool) (hx : x < 2^100) (keep : ∀ r ∈ ρ, r.1 < 41)
-    (h : Abs z 907 (product aux x ++ ((56,63)::ρ))) :
-    Choice.Path P t R M N
-      (fun y => Abs y 1274 ((60,u (x % modulus aux))::(41,u (modulus aux))::ρ)) z blank := by
-  obtain ⟨m,l,hm⟩ := enterFrame (ρ := ρ) (x := x) (R := R) (M := M) (N := N) code win
-    (modPositive aux) (Roots.modulus_lt aux) hx (fun i hi => (keep i hi).trans (by decide)) h
-  split at hm
-  · exact .before l (reduceWide code win aux hx keep hm)
-  · refine .plain l ?_
-    exact hm.sub (WideDivision.append_live
-      (σ := [(60,u (x % modulus aux)),(41,u (modulus aux)),(61,u (x%2^64)),(62,u (x/2^64)),(56,63)])
-      (B := [(60,u (x % modulus aux)),(41,u (modulus aux))]) (by live) rfl (frame_low keep))
+theorem finalReduction (u : Setup b d heap t.1) (hw : w < base*base) :
+    let P := b.prog heap
+    Through P t (d.input b t.1) blank P.init (Frame.exiting b d t w)
+      P.init (Frame.sum b d t (w%d.p)) := by
+  wide_mod u hw t d w 2 9
+
+theorem batch_lt (p : ℕ) : Dot.batch p < base := (batch_le p).trans_lt (by decide)
+
+theorem flush (u : Setup b d heap t.1) (hw : w < base*base) :
+    let P := b.prog heap
+    Through P t (d.input b t.1) blank P.init (Frame.flush b d t s w)
+      P.init (Frame.sum b d t (Dot.flush d.p (Dot.batch d.p) (s,w))) := by
+  have g := Power.stop_eq (batch_lt d.p)
+  by_cases eq : Dot.batch d.p = 0
+  · rw [Dot.flush,ite_eq_right (not_not.mpr eq)]
+    refine through (C:=raw_matrix_mul_kernel.body) (path:=.block 1 [] (.branch true .stop)) rfl ?_
+    exact path%[1,congrArg some (g.trans (decide_eq_true eq)),rfl,rfl,kept% 10]
+  · have lim := Nat.mod_lt w u.layout.pos
+    rw [Dot.flush,ite_eq_left eq,Dot.wideMod_eq u.layout.pos hw,
+      Nat.mod_eq_of_lt (lim.trans u.bound)]
+    refine Through.chain ?_ (finalReduction u hw)
+    refine through (C:=raw_matrix_mul_kernel.body) (path:=.block 1 [] (.branch false .stop)) rfl ?_
+    exact path%[1,congrArg some (g.trans (decide_eq_false eq)),rfl,rfl,kept% 13]
+
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Product

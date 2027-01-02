@@ -12,7 +12,6 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
 open PtxSym.Block.Warp
-open Refill (Saved liveAt)
 
 variable {n : ℕ} {P : Machine (CTA n)} {C : List PInstr} {c : Fin n}
     {x : State (CTA n)} {N : Mem} {R : WriteSet} {W : CTA n → WriteSet}
@@ -24,7 +23,7 @@ def Reduced (b : Stage) (v : ℕ → ℤ) (ρ : Saved) (t : CTA n) (s : Thread) 
   ∃ z, Abs s b.pc (liveAt b z ρ t.2.val) ∧ (t.2.val = 0 → z = Reduction.block v)
 
 theorem consume (h : At c x pc (fun t => σ t.2.val)) (dev : Device P C)
-    (ha : a.saved = []) (hb : b.saved = []) (tree : Path C (Refill.bank ρ 0) a b 3)
+    (ha : a.saved = []) (hb : b.saved = []) (tree : Path C (Pass.bank ρ 0) a b 3)
     (read : ∀ t, blockOf c t → t.2.val < 32 → ∀ s, Abs s pc (σ t.2.val) →
       ∃ z, Lane P t (area c) x.mem x.mem s z blank ∧
         Abs z a.pc (liveAt a (Reduction.totals v t.2.val) ρ t.2.val))
@@ -43,24 +42,24 @@ theorem consume (h : At c x pc (fun t => σ t.2.val)) (dev : Device P C)
   subst w
   have front := interval tree dev c (Reduction.totals v)
   have fetch : ∀ t, warpOf c 0 t → ∃ z, Lane P t (area c) x.mem x.mem (x.thread t) z blank ∧
-      Holds (P.env t) z a.pc (a.input (Reduction.totals v) (Refill.bank ρ 0)) := by
+      Holds (P.env t) z a.pc (a.input (Reduction.totals v) (Pass.bank ρ 0)) := by
     intro t ht
     have hi : t.2.val < 32 := by
       have he : t.2.val / 32 = 0 := ht.2
       omega
     obtain ⟨z,r,hz⟩ := read t ht.1 hi _ (h _ ht.1)
-    refine ⟨z,r,of_words ?_ (Refill.fits ha _ _ _ _)⟩
+    refine ⟨z,r,of_words ?_ (Pass.fits ha _ _ _ _)⟩
     have eq : (P.env t).lane.val = t.2.val := by
       simp only [Env.lane,dev.geom.tid,Nat.mod_eq_of_lt hi]
-    rwa [Refill.reg_words ha,numbering dev.geom ht,eq]
+    rwa [Pass.reg_words ha,numbering dev.geom ht,eq]
   obtain ⟨y,r,hy⟩ := front.enter (x := x) (R := area c) (W := blank)
     dev.geom (fun _ => area c) (fun _ => blank)
     (fun _ _ _ => id) (fun _ => by simp [blank]) (fun _ _ _ _ _ e => e.elim) fetch
   refine ⟨y.thread,r,?_⟩
   intro t ht
   obtain ⟨s,pre,hs⟩ := hy _ ht
-  have hv := hs.words (Refill.fits hb _ _ _ _)
-  rw [Refill.reg_words hb,numbering dev.geom ht] at hv
+  have hv := hs.words (Pass.fits hb _ _ _ _)
+  rw [Pass.reg_words hb,numbering dev.geom ht] at hv
   refine ⟨s,pre.toSpec rfl rfl (fun _ e => e.elim) (fun _ e => e.elim),_,hv,?_⟩
   intro hz
   have lane : (P.env t).lane.val = 0 := by simp [Env.lane,dev.geom.tid,hz]

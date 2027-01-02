@@ -1,4 +1,4 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Ballots
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Ballot
 
 /-!
 # The winning lane of an eight-lane group of `gadget_kernel`
@@ -149,37 +149,6 @@ theorem winner_selected (V : ℕ) (hg : g+8 ≤ 32) :
   · rw [ite_eq_left hz,masked_eq_zero.mp hz]
   · rw [ite_eq_right hz,index_sub hg (masked_ne_zero.mp hz)]
 
-/-! ## Ballots given by their votes -/
-
-/-- The winner of a `Lanes.ballot` in terms of the votes of the group. -/
-theorem winner_ballot_spec (f : ℕ → Bool) (hn : g+8 ≤ n) :
-    winner (Lanes.ballot f n) g ≤ 8 ∧
-      (∀ j < winner (Lanes.ballot f n) g, f (g+j) = false) ∧
-      (winner (Lanes.ballot f n) g < 8 → f (g+winner (Lanes.ballot f n) g) = true) := by
-  obtain ⟨le,low,hit⟩ := winner_spec (Lanes.ballot f n) g
-  refine ⟨le,fun j hj => ?_,fun h => ?_⟩
-  · rw [← Lanes.ballot_bit f n (g+j) (by omega)]
-    exact low j hj
-  · rw [← Lanes.ballot_bit f n _ (by omega)]
-    exact hit h
-
-theorem winner_ballot_unique (f : ℕ → Bool) (hn : g+8 ≤ n) (hj : j ≤ 8)
-    (low : ∀ i < j, f (g+i) = false) (hit : j < 8 → f (g+j) = true) :
-    winner (Lanes.ballot f n) g = j :=
-  winner_unique hj
-    (fun i hi => (Lanes.ballot_bit f n (g+i) (by omega)).trans (low i hi))
-    (fun h => (Lanes.ballot_bit f n (g+j) (by omega)).trans (hit h))
-
-/-- The winner of a whole-warp ballot is the first set bit of the ballot of the group. -/
-theorem winner_ballot (f : ℕ → Bool) (hn : g+8 ≤ n) :
-    winner (Lanes.ballot f n) g = Lanes.first (Lanes.ballot (fun j => f (g+j)) 8) 8 := by
-  obtain ⟨le,low,hit⟩ := Lanes.first_spec (Lanes.ballot (fun j => f (g+j)) 8) 8
-  refine winner_ballot_unique f hn le (fun i hi => ?_) (fun h => ?_)
-  · rw [← Lanes.ballot_bit (fun j => f (g+j)) 8 i (by omega)]
-    exact low i hi
-  · rw [← Lanes.ballot_bit (fun j => f (g+j)) 8 _ h]
-    exact hit h
-
 /-! ## The ballot of a meeting -/
 
 theorem vote_lt (i : Offers) : voteOf .ballot i < 2^32 := by
@@ -192,55 +161,5 @@ theorem vote_bit (i : Offers) (j : ℕ) : (voteOf .ballot i).testBit j = Lanes.v
   · rw [Lanes.vote_eq,Lanes.ballot_bit _ _ _ hj]
   · rw [Nat.testBit_lt_two_pow ((vote_lt i).trans_le
       (Nat.pow_le_pow_right (by decide) (by omega))),Lanes.vote,dite_eq_right hj]
-
-/-- The winner of the ballot of a meeting in terms of the votes of the lanes. -/
-theorem winner_vote_spec (i : Offers) (g : ℕ) :
-    winner (voteOf .ballot i) g ≤ 8 ∧
-      (∀ j < winner (voteOf .ballot i) g, Lanes.vote i (g+j) = false) ∧
-      (winner (voteOf .ballot i) g < 8 →
-        Lanes.vote i (g+winner (voteOf .ballot i) g) = true) := by
-  obtain ⟨le,low,hit⟩ := winner_spec (voteOf .ballot i) g
-  exact ⟨le,fun j hj => (vote_bit i _).symm.trans (low j hj),
-    fun h => (vote_bit i _).symm.trans (hit h)⟩
-
-theorem winner_vote_unique (i : Offers) (hj : j ≤ 8)
-    (low : ∀ a < j, Lanes.vote i (g+a) = false) (hit : j < 8 → Lanes.vote i (g+j) = true) :
-    winner (voteOf .ballot i) g = j :=
-  winner_unique hj (fun a ha => (vote_bit i _).trans (low a ha))
-    (fun h => (vote_bit i _).trans (hit h))
-
-/-- The winner of the ballot when lane `g+j` votes `f j`. -/
-theorem winner_vote (i : Offers) (f : ℕ → Bool) (h : ∀ j < 8, Lanes.vote i (g+j) = f j) :
-    winner (voteOf .ballot i) g = Lanes.first (Lanes.ballot f 8) 8 := by
-  obtain ⟨le,low,hit⟩ := Lanes.first_spec (Lanes.ballot f 8) 8
-  refine winner_vote_unique i le (fun a ha => ?_) (fun hw => ?_)
-  · rw [h a (by omega),← Lanes.ballot_bit f 8 a (by omega)]
-    exact low a ha
-  · rw [h _ hw,← Lanes.ballot_bit f 8 _ hw]
-    exact hit hw
-
-/-- When every lane of the group votes exactly on an active probe, the
-compiled winner is the winner of the lane model. -/
-theorem winner_slot (i : Offers) (c : Lanes.Cursor) {ε : ENNReal} {m : ℕ}
-    {trial : PMF (Option ℤ)} (slot : SigabaNeo.Lattices.Trapdoor.MP12.Stream.Slot ε m trial)
-    (h : ∀ j < 8, Lanes.vote i (g+j) = Lanes.active (Lanes.probe c slot j)) :
-    winner (voteOf .ballot i) g = Lanes.winner c slot :=
-  winner_vote i _ h
-
-/-! ## The two words of the candidate value -/
-
-/-- `unpack` splits the 64-bit value into words that `pack` joins again. -/
-theorem words_cat (x : UInt64) : cat 32 (bits x.toNat 32 32) (bits x.toNat 0 32) = x.toNat := by
-  have lt := x.toNat_lt
-  unfold cat bits
-  omega
-
-/-- The high word carries the sign of the 64-bit value. -/
-theorem words_signed (x : UInt64) :
-    Lachesis.toInt 64 x.toNat =
-      Lachesis.toInt 32 (bits x.toNat 32 32) * 2^32 + (bits x.toNat 0 32 : ℕ) := by
-  have lt := x.toNat_lt
-  unfold Lachesis.toInt bits
-  split_ifs <;> omega
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Winner

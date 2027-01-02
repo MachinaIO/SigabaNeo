@@ -61,7 +61,7 @@ def compareCore (a : Pair C) (b : U64 C) (v : Word C 26) : Word C 2 :=
       (Word.choose (v.eq (.constant 26 0)) more no)) no
 
 theorem compareCore_eq (hp : Tracks r a (lo,hi)) (hl : Separated lo) (hh : Separated hi)
-    (hle : lo ≤ hi) (hb : (bucket.bits r).toNat = i) (hi' : i < 16)
+    (hb : (bucket.bits r).toNat = i) (hi' : i < 16)
     (hv : (v.bits r).toNat = p.val) :
     (compareCore a bucket v).bits r = code ((bounds lo hi).test i p) := by
   have cap : Has r (.constant 1152 (64*2^576)) 64 := by norm_num [Has]
@@ -74,7 +74,7 @@ theorem compareCore_eq (hp : Tracks r a (lo,hi)) (hl : Separated lo) (hh : Separ
   · rw [ite_eq_left l, ite_eq_right (not_le.mpr l)]
     by_cases u : hi < 64
     · simp only [u, not_le.mpr u, ↓reduceIte]
-      have e := expNet_eq hp hl hh hle u.le
+      have e := expNet_eq hp hl hh l.le u.le
       simp only [(edge_eq hb hi' hv (by decide : 0 ≤ 1)).lt e.2,
         (edge_eq hb hi' hv (by decide : 1 ≤ 1)).lt e.1,
         Nat.cast_zero, Nat.cast_one, add_zero, div_lt_iff₀ (by positivity : 0 < (2:ℝ)^(26+i))]
@@ -93,13 +93,13 @@ def compare (a : Pair C) (b : U64 C) (v : Word C 26) : Word C 2 :=
   a.1.shareThree a.2 (b.cat v) fun l u w ↦ compareCore (l,u) (w.slice 26 64) (w.slice 0 26)
 
 theorem compare_eq (hp : Tracks r a (lo,hi)) (hl : Separated lo) (hh : Separated hi)
-    (hle : lo ≤ hi) (hb : (bucket.bits r).toNat = i) (hi' : i < 16)
+    (hb : (bucket.bits r).toNat = i) (hi' : i < 16)
     (hv : (v.bits r).toNat = p.val) :
     (compare a bucket v).bits r = code ((bounds lo hi).test i p) := by
   unfold compare
   apply Word.shareThree_eq
   intro D s l u w h₁ h₂ hw
-  refine compareCore_eq ⟨hp.1.copy h₁,hp.2.copy h₂⟩ hl hh hle ?_ hi' ?_
+  refine compareCore_eq ⟨hp.1.copy h₁,hp.2.copy h₂⟩ hl hh ?_ hi' ?_
   · rw [Word.bits_slice, hw, Word.bits_cat, BitVec.extractLsb'_append_eq_left, hb]
   · rw [Word.bits_slice, hw, Word.bits_cat, BitVec.extractLsb'_append_eq_right, hv]
 
@@ -107,23 +107,21 @@ theorem source_eq {s c : ℝ} {h : ℕ} (f : Geometric.Source s c h) (z : ℤ)
     (hp : Tracks r a ((f.data z).lo, (f.data z).hi))
     (hb : (bucket.bits r).toNat = i) (hi' : i < 16) (hv : (v.bits r).toNat = p.val) :
     (compare a bucket v).bits r = code ((f.data z).test i p) := by
-  have hw := (f.arg z).enclosure (f.valid z)
   have e := source_separated f z
-  rw [compare_eq hp e.1 e.2 (hw.lower.2.trans hw.upper.1) hb hi' hv]
+  rw [compare_eq hp e.1 e.2 hb hi' hv]
   unfold Geometric.Source.data
   generalize f.arg z = t
   cases t <;> rfl
 
 theorem quick_eq {l h : Word C 256} {x : Decision.Bounds}
     (hl : (l.bits r).toNat = x.lo) (hh : (h.bits r).toNat = x.hi)
-    (hu : x.hi / 2^192 + 1 < 2^64) (he : Decision.value x.lo ≤ Decision.value x.hi)
+    (hu : x.hi / 2^192 + 1 < 2^64)
     (hv : (v.bits r).toNat = p.val) :
     (compare (endpoints l h) (.lit 0) v).bits r = code (PTX.quick x p) := by
   have hw : x.lo < 2^256 := hl ▸ (l.bits r).isLt
-  rw [PTX.quick, PTX.decision x he hw hu]
+  rw [PTX.quick, PTX.decision x hw hu]
   have e := endpoints_separated x
-  exact compare_eq (endpoints_eq hl hh hu) e.1 e.2
-    ((Decision.lo_le x.lo).trans (he.trans (Decision.le_hi x.hi))) (by simp [Word.lit])
+  exact compare_eq (endpoints_eq hl hh hu) e.1 e.2 (by simp [Word.lit])
     (by decide : 0 < 16) hv
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Gates.Binary

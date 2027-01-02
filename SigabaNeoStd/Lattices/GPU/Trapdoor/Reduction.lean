@@ -168,9 +168,4 @@ theorem sum_order {m : ℕ} (e : Fin m ≃ Fin n) (v : Fin n → ℤ) (hm : m �
     (hv : ∀ i, |v i| ≤ 2^100) : sum (v ∘ e) = ∑ i, v i := by
   exact (sum_eq (v := v ∘ e) hm (fun i ↦ hv (e i))).trans (e.sum_comp v)
 
-theorem profile_tiles (w : ℕ) (hw : w ≤ 60) :
-    tileCount (w*1024) = w*1024/256 ∧ tileCount (w*1024) ≤ 256 := by
-  unfold tileCount
-  omega
-
 end SigabaNeo.Lattices.GPU.Trapdoor.Reduction

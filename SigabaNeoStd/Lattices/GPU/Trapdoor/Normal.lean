@@ -24,8 +24,8 @@ set_option exponentiation.threshold 540
 The zero branch permits exact cancellation and a zero distance. -/
 def InRange (x : ℝ) : Prop := x = 0 ∨ 1 / 2^512 ≤ x ∧ x ≤ 2^512
 
-/-- The smallest supported nonzero ratio is at least 2⁻¹⁹⁴ before rounding. -/
-def Separated (x : ℝ) : Prop := x = 0 ∨ 1 / 2^195 ≤ x
+/-- This covers every rounded ratio, including the three-limb distance path. -/
+def Separated (x : ℝ) : Prop := x = 0 ∨ 1 / 2^392 ≤ x
 
 def Band (l u : ℝ) (s : ℝ × ℝ) : Prop :=
   (l ≤ s.1 ∧ s.1 ≤ u) ∧ (l ≤ s.2 ∧ s.2 ≤ u)
@@ -56,19 +56,19 @@ private theorem factor_mul {x c : ℝ} (hx : Separated x) (hu : x ≤ 64)
 /-- The two directed multiplications before the fused operations, including
 their unrounded inputs. -/
 theorem products_inRange {lo hi : ℝ} (hl : Separated lo) (hh : Separated hi)
-    (hle : lo ≤ hi) (hu : hi ≤ 64) {k : ℕ} (h : 1 ≤ k) (h' : k ≤ 5) :
+    (hle : lo ≤ 64) (hu : hi ≤ 64) {k : ℕ} (h : 1 ≤ k) (h' : k ≤ 5) :
     let a := lo * bits (coeffDown k)
     let b := hi * bits (coeffUp k)
     InRange a ∧ InRange b ∧ InRange (down a) ∧ InRange (up b) := by
-  have l := factor_mul hl (hle.trans hu) (factors h h').1
+  have l := factor_mul hl hle (factors h h').1
   have u := factor_mul hh hu (factors h h').2
   exact ⟨l.1, u.1, l.2.1, u.2.2.1⟩
 
 theorem horner {lo hi : ℝ} (hl : Separated lo) (hh : Separated hi)
-    (hle : lo ≤ hi) (hu : hi ≤ 64) {k : ℕ} (h : 1 ≤ k) (h' : k ≤ 5)
+    (hle : lo ≤ 64) (hu : hi ≤ 64) {k : ℕ} (h : 1 ≤ k) (h' : k ≤ 5)
     {s : ℝ × ℝ} (hs : Band 0 (11/10) s) :
     Band (63/64) (1 + 1 / 2^52) (step lo hi k s) := by
-  obtain ⟨_, _, _, l0, l1, l2⟩ := factor_mul hl (hle.trans hu) (factors h h').1
+  obtain ⟨_, _, _, l0, l1, l2⟩ := factor_mul hl hle (factors h h').1
   obtain ⟨_, _, _, u0, u1, u2⟩ := factor_mul hh hu (factors h h').2
   have e {x y : ℝ} (hx : 0 ≤ x) (hx' : x ≤ 1/75) (hy : 0 ≤ y ∧ y ≤ 11/10) :
       63/64 ≤ down (1-x*y) ∧ down (1-x*y) ≤ up (1-x*y) ∧
@@ -83,7 +83,7 @@ theorem horner {lo hi : ℝ} (hl : Separated lo) (hh : Separated hi)
   exact ⟨⟨a.1, a.2.1.trans a.2.2⟩, ⟨b.1.trans b.2.1, b.2.2⟩⟩
 
 private theorem start {lo hi : ℝ} (hl : Separated lo) (hh : Separated hi)
-    (hle : lo ≤ hi) (hu : hi ≤ 64) :
+    (hle : lo ≤ 64) (hu : hi ≤ 64) :
     Band (63/64) (1 + 1/2^52) (taylor lo hi) := by
   have keep {s : ℝ × ℝ} (h : Band (63/64) (1 + 1/2^52) s) : Band 0 (11/10) s := by
     unfold Band at *
@@ -142,7 +142,7 @@ private theorem track_range {n : ℕ} (hn : n ≤ 14) {x : ℝ} (hx : Track n x)
 
 /-- This covers the Taylor result and each of the fourteen directed squarings. -/
 theorem squares_inRange {lo hi : ℝ} (hl : Separated lo) (hh : Separated hi)
-    (hle : lo ≤ hi) (hu : hi ≤ 64) {n : ℕ} (hn : n ≤ 14) :
+    (hle : lo ≤ 64) (hu : hi ≤ 64) {n : ℕ} (hn : n ≤ 14) :
     let s := square^[n] (taylor lo hi)
     (1/2^512 ≤ s.1 ∧ s.1 ≤ 2) ∧ (1/2^512 ≤ s.2 ∧ s.2 ≤ 2) := by
   have t := track (start hl hh hle hu) n
@@ -150,14 +150,14 @@ theorem squares_inRange {lo hi : ℝ} (hl : Separated lo) (hh : Separated hi)
 
 /-- Bounds on the two exact fused expressions and their rounded results. -/
 theorem step_inRange {lo hi : ℝ} (hl : Separated lo) (hh : Separated hi)
-    (hle : lo ≤ hi) (hu : hi ≤ 64) {k : ℕ} (h : 1 ≤ k) (h' : k ≤ 5)
+    (hle : lo ≤ 64) (hu : hi ≤ 64) {k : ℕ} (h : 1 ≤ k) (h' : k ≤ 5)
     {s : ℝ × ℝ} (hl' : 0 ≤ s.1 ∧ s.1 ≤ 11/10) (hu' : 0 ≤ s.2 ∧ s.2 ≤ 11/10) :
     (1/2^512 ≤ 1 - up (hi * bits (coeffUp k)) * s.2 ∧
         1 - up (hi * bits (coeffUp k)) * s.2 ≤ 2^512) ∧
       (1/2^512 ≤ 1 - down (lo * bits (coeffDown k)) * s.1 ∧
         1 - down (lo * bits (coeffDown k)) * s.1 ≤ 2^512) ∧
       InRange (step lo hi k s).1 ∧ InRange (step lo hi k s).2 := by
-  have hL := factor_mul hl (hle.trans hu) (factors h h').1
+  have hL := factor_mul hl hle (factors h h').1
   have hH := factor_mul hh hu (factors h h').2
   have use {x y : ℝ} (hx : 0 ≤ x) (hx' : x ≤ 1/75) (hy : 0 ≤ y ∧ y ≤ 11/10) :
       1/2^512 ≤ 1-x*y ∧ 1-x*y ≤ 2^512 := by
@@ -170,7 +170,7 @@ theorem step_inRange {lo hi : ℝ} (hl : Separated lo) (hh : Separated hi)
 
 /-- The pre-rounding products in each of the squarings are also normal. -/
 theorem square_inputs {lo hi : ℝ} (hl : Separated lo) (hh : Separated hi)
-    (hle : lo ≤ hi) (hu : hi ≤ 64) {n : ℕ} (hn : n < 14) :
+    (hle : lo ≤ 64) (hu : hi ≤ 64) {n : ℕ} (hn : n < 14) :
     let s := square^[n] (taylor lo hi)
     InRange (s.1 * s.1) ∧ InRange (s.2 * s.2) := by
   have t := track (start hl hh hle hu) n
@@ -182,7 +182,7 @@ theorem square_inputs {lo hi : ℝ} (hl : Separated lo) (hh : Separated hi)
 
 /-- The two final products compared to the 26-bit prefix. -/
 theorem compare_range {lo hi : ℝ} (hl : Separated lo) (hh : Separated hi)
-    (hle : lo ≤ hi) (hu : hi ≤ 64) {b : ℕ} (hb : b < 16) :
+    (hle : lo ≤ 64) (hu : hi ≤ 64) {b : ℕ} (hb : b < 16) :
     InRange ((expBounds lo hi).1 * 2^(26+b)) ∧
     InRange ((expBounds lo hi).2 * 2^(26+b)) := by
   have h := squares_inRange hl hh hle hu (n := 14) le_rfl
@@ -206,8 +206,8 @@ theorem source_separated {s c : ℝ} {h : ℕ} (f : Geometric.Source s c h) (z :
       Or.inl (by linarith only [eq, u, e.upper.2])⟩
   · have hd : (0:ℝ) < (f.arg z).denominator := by exact_mod_cast (f.denom z).1
     have hnum : (1:ℝ) ≤ (f.arg z).numerator := by exact_mod_cast Nat.one_le_iff_ne_zero.mpr a
-    have hden : ((f.arg z).denominator:ℝ) ≤ 2^194 := by exact_mod_cast (f.denom z).2
-    have v : 1 / 2^194 ≤ (f.arg z).value := by
+    have hden : ((f.arg z).denominator:ℝ) ≤ 2^326 := by exact_mod_cast (f.denom z).2
+    have v : 1 / 2^326 ≤ (f.arg z).value := by
       rw [Argument.value_eq]
       exact div_le_div₀ (Nat.cast_nonneg _) hnum hd hden
     exact ⟨Or.inr (by linarith only [v, l]), Or.inr (by linarith only [v, u])⟩
@@ -224,7 +224,7 @@ theorem endpoints_separated (x : Decision.Bounds) :
     have p : (1:ℝ) ≤ (x.lo / 2^192 : ℕ) := by exact_mod_cast Nat.one_le_iff_ne_zero.mpr e
     linarith only [p, (down_bounds ((by norm_num : (0:ℝ) ≤ 1).trans p)).1]
   · right
-    change 1/2^195 ≤ up ((x.hi / 2^192 + 1 : ℕ) : ℝ) / 2^32
+    change 1/2^392 ≤ up ((x.hi / 2^192 + 1 : ℕ) : ℝ) / 2^32
     have h : (1:ℝ) ≤ (x.hi / 2^192 + 1 : ℕ) := by exact_mod_cast Nat.succ_pos _
     linarith only [h, le_up ((x.hi / 2^192 + 1 : ℕ) : ℝ)]
 
@@ -234,7 +234,7 @@ theorem source_range {s c : ℝ} {h : ℕ} (f : Geometric.Source s c h) (z : ℤ
     InRange ((f.data z).l * 2^(26+b)) ∧ InRange ((f.data z).h * 2^(26+b)) := by
   have e := (f.arg z).enclosure (f.valid z)
   have a := source_separated f z
-  have r := compare_range a.1 a.2 (e.lower.2.trans e.upper.1) hu.le hb
+  have r := compare_range a.1 a.2 (e.lower.2.trans (e.upper.1.trans hu.le)) hu.le hb
   unfold Geometric.Source.data at r ⊢
   generalize f.arg z = v at r ⊢
   cases v <;> exact r
@@ -244,7 +244,7 @@ theorem endpoints_range (x : Decision.Bounds) (h : Decision.value x.lo ≤ Decis
     (hu : (Decision.data x).hi < 64) :
     InRange ((Decision.data x).l * 2^26) ∧ InRange ((Decision.data x).h * 2^26) := by
   have a := endpoints_separated x
-  exact compare_range a.1 a.2 ((Decision.lo_le x.lo).trans (h.trans (Decision.le_hi x.hi)))
+  exact compare_range a.1 a.2 ((Decision.lo_le x.lo).trans (h.trans ((Decision.le_hi x.hi).trans hu.le)))
     hu.le (b := 0) (by decide)
 
 /-- Nonzero values in this range use strictly interior exponents in binary64. -/
@@ -267,11 +267,11 @@ the bounded integers in the scalar path. The split conversion and the two
 denominator products also use this bound. -/
 theorem Encloses.inRange {n l u : ℝ} {a b : ℕ}
     (e : Encloses n ((a:ℝ) / b) l u)
-    (hn : n ≤ 20) (ha : a ≤ 2^256) (hb : 0 < b) (hu : b ≤ 2^194) :
+    (hn : n ≤ 24) (ha : a ≤ 2^384) (hb : 0 < b) (hu : b ≤ 2^326) :
     InRange l ∧ InRange u := by
   have hb' : (1:ℝ) ≤ b := by exact_mod_cast hb
   have hp : (0:ℝ) < b := by exact_mod_cast hb
-  have ht : (a:ℝ) / b ≤ 2^256 := by
+  have ht : (a:ℝ) / b ≤ 2^384 := by
     apply le_trans (div_le_self (Nat.cast_nonneg _) hb')
     exact_mod_cast ha
   have hv := mul_le_mul_of_nonneg_left hn e.positive
@@ -280,36 +280,36 @@ theorem Encloses.inRange {n l u : ℝ} {a b : ℕ}
     exact ⟨Or.inl (by linarith only [e.nonneg, h0, e.lower.2]),
       Or.inl (by linarith only [h0, hv, e.upper.1, e.upper.2])⟩
   have va : (1:ℝ) ≤ a := by exact_mod_cast Nat.one_le_iff_ne_zero.mpr hz
-  have vb : (b:ℝ) ≤ 2^194 := by exact_mod_cast hu
+  have vb : (b:ℝ) ≤ 2^326 := by exact_mod_cast hu
   have t := div_le_div₀ (Nat.cast_nonneg _) va hp vb
   constructor <;> right <;> constructor <;>
     linarith only [t, ht, hv, e.lower.1, e.lower.2, e.upper.1, e.upper.2]
 
 theorem argument_range (x : Argument) (hv : x.valid)
-    (hz : x.numerator < 2^256) (hd : 0 < x.denominator ∧ x.denominator ≤ 2^194) :
+    (hz : x.numerator < 2^384) (hd : 0 < x.denominator ∧ x.denominator ≤ 2^326) :
     InRange x.data.lo ∧ InRange x.data.hi := by
   have e := x.enclosure hv
   rw [Argument.value_eq] at e
   exact e.inRange le_rfl hz.le hd.1 hd.2
 
-/-- Both 128-bit integer conversions, the normalized distance and its square. -/
-theorem distance_range {d w : ℕ} (hd : d*d < 2^256) (hw : 0 < w) (hu : w*w ≤ 2^194) :
-    let l := Double.split down d / w
-    let h := Double.split up d / w
-    (InRange (Double.split down d) ∧ InRange (Double.split up d)) ∧
+/-- The three-limb distance conversions, the normalized distance and its square. -/
+theorem distance_range {d w : ℕ} (hd : d*d < 2^384) (hw : 0 < w) (hu : w*w ≤ 2^326) :
+    let l := Double.triple down d / w
+    let h := Double.triple up d / w
+    (InRange (Double.triple down d) ∧ InRange (Double.triple up d)) ∧
     (InRange l ∧ InRange h) ∧ (InRange (down (l*l)) ∧ InRange (up (h*h))) := by
-  have h1 : d ≤ 2^256 := (show d ≤ d*d by nlinarith).trans hd.le
-  have e := split_bounds d
+  have h1 : d ≤ 2^384 := (show d ≤ d*d by nlinarith).trans hd.le
+  have e := triple_bounds d
   have a := e.divide (Nat.cast_nonneg w)
-  have b := a.mul a (k := 8) (by norm_num) (by norm_num) (by norm_num)
+  have b := a.mul a (k := 12) (by norm_num) (by norm_num) (by norm_num)
   rw [div_mul_div_comm, ← Nat.cast_mul, ← Nat.cast_mul] at b
-  exact ⟨(show Encloses 3 ((d:ℝ) / (1:ℕ)) _ _ from by simpa using e).inRange
+  exact ⟨(show Encloses 5 ((d:ℝ) / (1:ℕ)) _ _ from by simpa using e).inRange
     (by norm_num) h1 (by decide) (by decide),
     a.inRange (by norm_num) h1 hw ((Nat.le_mul_of_pos_right w hw).trans hu),
     b.inRange (by norm_num) hd.le (by positivity) hu⟩
 
 /-- Product and reciprocal used for the two gadget denominators. -/
-theorem denominator_range {a b : ℕ} (h : 0 < a*b) (hu : a*b ≤ 2^194) :
+theorem denominator_range {a b : ℕ} (h : 0 < a*b) (hu : a*b ≤ 2^326) :
     let l := down (Double.split down a * Double.split down b)
     let u := up (Double.split up a * Double.split up b)
     (InRange l ∧ InRange u) ∧ (InRange (down (1/u)) ∧ InRange (up (1/l))) := by
@@ -317,7 +317,7 @@ theorem denominator_range {a b : ℕ} (h : 0 < a*b) (hu : a*b ≤ 2^194) :
     (by norm_num) (by norm_num)
   rw [← Nat.cast_mul] at m
   have e := m.reciprocal (by exact_mod_cast h)
-  have v : a*b ≤ 2^256 := hu.trans (by decide)
+  have v : a*b ≤ 2^384 := hu.trans (by decide)
   have t := m
   rw [← div_one ((a*b:ℕ) : ℝ), ← Nat.cast_one (R := ℝ)] at t
   rw [← Nat.cast_one (R := ℝ)] at e

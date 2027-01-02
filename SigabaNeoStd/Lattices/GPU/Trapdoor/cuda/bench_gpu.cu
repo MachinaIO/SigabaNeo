@@ -77,7 +77,7 @@ int main(int argc, char **argv) {
     check(sampler.sample_pre(key, u, out));
 
     // Capture only the endpoint with warm buffers and a resident target.
-    unsigned proposals = 0, refinements = 0;
+    unsigned long long proposals = 0, refinements = 0;
     check(cudaProfilerStart());
     auto start = Clock::now();
     check(sampler.trap_gen(key));
@@ -98,7 +98,7 @@ int main(int argc, char **argv) {
     check(cudaDeviceGetDefaultMemPool(&pool, device));
     check(cudaMemPoolGetAttribute(pool, cudaMemPoolAttrUsedMemHigh, &used));
     check(cudaMemPoolGetAttribute(pool, cudaMemPoolAttrReservedMemHigh, &reserved));
-    std::printf("base=%u digits=%u count=%u proposals=%u refinements=%u "
+    std::printf("base=%u digits=%u count=%u proposals=%llu refinements=%llu "
                 "trap_gen_ms=%.4f sample_pre_mean_ms=%.4f "
                 "pool_peak_bytes=%llu pool_reserved_peak_bytes=%llu tape_bytes=%zu\n",
                 cfg.base, cfg.W, count, proposals, refinements, elapsed(start,prepared),

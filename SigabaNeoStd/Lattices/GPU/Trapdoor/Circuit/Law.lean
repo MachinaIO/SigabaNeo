@@ -1,83 +1,65 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Circuit.Preimage
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Host
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Circuit.Controller
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Circuit.Segments
 
-/-!
-# Exact and statistical laws of the preimage circuit
-
-The first identity is for every input tape. The second compares the
-entire port, including the failure bit, before reading signed words.
-Uniform bytes and the Fixed bit tape are related by the same packing
-as in key generation.
--/
+/-! # PTX execution and joint distribution on every runtime shape -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor
 
-open Cslib Cslib.Probability Hardware Gates
-open SigabaNeo.Fixed (Env Subcircuit)
-open SigabaNeo.Lattices.Trapdoor.MP12 SigabaNeo.Lattices.GPU.Trapdoor.Profile
-open scoped SigabaNeo.Lattices.GPU.Trapdoor.Profile
+open SigabaNeo.Fixed SigabaNeo.Hardware Driver
 
-variable {b w : ℕ} {pub : Public w} {t : Secret w} (h : Generated b pub t) (u : Target)
+set_option autoImplicit false
+set_option maxRecDepth 24000
+set_option maxHeartbeats 3200000
 
-theorem preimageSample_read (r : BitVec (preimageSample b w).circuit.coins) :
-    readPreimageOutput ((preimageSample b w).circuit.run (preimageInput (some (pub,t)) u) r) =
-      Layout.samplePre h u (tapeBytes (r.cast (preimageSample_coins b w)).toFin) := by
-  rw [← preimageSample_correct h u, preimageOutput_read]
+variable {s : Shape} {u : Buffers}
 
-include h in
-theorem preimageSample_valid (r : BitVec (preimageSample b w).circuit.coins)
-    {x : Generated.Coordinates w}
-    (hx : readPreimageOutput ((preimageSample b w).circuit.run
-      (preimageInput (some (pub,t)) u) r) = some x) :
-    (∑ i, pub i * readMod (ι := Fin 136 ⊕ Fin w) (N := 1024) 2013265921 x i = u) ∧
-      ∀ i, |x i| < 2^63 := by
-  rw [preimageSample_read h] at hx
-  exact Layout.samplePre_correct h u hx
+theorem trapdoorSample_execution (h : Setup s .key u) (initial : Bank)
+    (x : Env []) (r : BitVec (trapdoorSample h.shape initial).circuit.coins) :
+    ((trapdoorSampleGPU s u initial).program x
+      (tapeBytes (r.cast (trapdoorSample_coins h.shape initial)).toFin)).Executes
+        ((trapdoorSample h.shape initial).circuit.run x r) :=
+  (trapdoorSample_correct h initial).execution x r
 
-private theorem map_tape {n m : ℕ} {α : Type} {f : ByteArray → α} {g : BitVec n → α}
-    (hc : n = 8*m) (hr : ∀ r : BitVec n, f (tapeBytes (r.cast hc).toFin) = g r) :
-    (uniformCoinBytes m).map f = SigabaNeo.Fixed.law n (fun r ↦ g (BitVec.ofFin r)) := by
-  subst n
-  rw [tapeBytes_map]
-  exact congrArg (SigabaNeo.Fixed.law (8*m)) (funext fun r ↦ hr (BitVec.ofFin r))
+theorem preimageSample_execution (h : Setup s .sample u) (initial : Bank)
+    (x : Env [.uint (keyWidth s),.uint (targetWidth h.shape)])
+    (r : BitVec (preimageSample h.shape initial).circuit.coins) :
+    ((preimageSampleGPU h.shape u initial).program x
+      (tapeBytes (r.cast (preimageSample_coins h.shape initial)).toFin)).Executes
+        ((preimageSample h.shape initial).circuit.run x r) :=
+  (preimageSample_correct h initial).execution x r
 
-theorem preimageSample_distribution :
-    (uniformCoinBytes (preimageBytes b w)).map (preimageOutput ∘ Layout.output h u) =
-      (preimageSample b w).circuit.law (preimageInput (some (pub,t)) u) :=
-  map_tape (f := preimageOutput ∘ Layout.output h u)
-    (g := (preimageSample b w).circuit.run (preimageInput (some (pub,t)) u))
-    (preimageSample_coins b w) (preimageSample_correct h u)
+theorem trapdoorSample_distribution (h : Setup s .key u) (initial : Bank) (x : Env []) :
+    (uniformCoinBytes (keyCoins s)).map ((trapdoorSampleGPU s u initial).run x) =
+      (trapdoorSample h.shape initial).circuit.law x :=
+  (trapdoorSample_device h initial).distribution x
 
-/-- The device callback can request fresh tapes only on demand. Even the
-joint law of the abort bit and all signed words stays unchanged. -/
-theorem preimageSample_stream :
-    (Host.samplePre h u).map (preimageOutput ∘ Layout.encode) =
-      (preimageSample b w).circuit.law (preimageInput (some (pub,t)) u) := by
-  rw [Host.on_demand, PMF.map_comp]
-  exact preimageSample_distribution h u
+theorem preimageSample_distribution (h : Setup s .sample u) (initial : Bank)
+    (x : Env [.uint (keyWidth s),.uint (targetWidth h.shape)]) :
+    (uniformCoinBytes (sampleCoins s)).map ((preimageSampleGPU h.shape u initial).run x) =
+      (preimageSample h.shape initial).circuit.law x :=
+  (preimageSample_device h initial).distribution x
 
-theorem preimageSample_law :
-    ((preimageSample b w).circuit.law (preimageInput (some (pub,t)) u)).map
-      (readPreimageOutput (w := w)) = samplePreLaw h u := by
-  rw [← preimageSample_distribution h u, PMF.map_comp, ← Layout.samplePre_distribution h u]
-  exact congrArg (fun f ↦ (uniformCoinBytes (preimageBytes b w)).map f)
-    (funext (preimageOutput_read h u))
+/-- The same joint output law with a product of independently supplied
+proposal blocks and one online block, including unused blocks. -/
+theorem preimageSample_blocks (h : Setup s .sample u) (initial : Bank)
+    (x : Env [.uint (keyWidth s),.uint (targetWidth h.shape)]) :
+    (Cslib.Probability.PMF.uniformOfFintype (Segments.Blocks s)).map
+      (fun b => (preimageSampleGPU h.shape u initial).run x
+        (tapeBytes ((Segments.equiv s).symm b))) =
+      (preimageSample h.shape initial).circuit.law x := by
+  rw [← preimageSample_distribution h initial x,tapeBytes_map,
+    ← Cslib.Probability.PMF.uniformOfFintype_map_equiv (Segments.equiv s),PMF.map_comp]
+  simp only [Function.comp_def,Equiv.symm_apply_apply,Fixed.law]
 
-theorem preimageSample_page :
-    (uniformCoinBytes (preimageBytes b w)).map
-        (SigabaNeo.Fixed.result ∘ preimageOutput ∘ Layout.output h u) =
-      SigabaNeo.Fixed.law (preimageSample b w).circuit.coins (fun r ↦
-        (preimageSample b w).page.body.eval (SigabaNeo.Fixed.bindings
-          (preimageInput (some (pub,t)) u) (preimageSample b w).page.args
-          (preimageSample b w).circuit.coins r)) := by
-  rw [SigabaNeo.Fixed.Page.distribution, ← preimageSample_distribution h u, PMF.map_comp]
-
-include h in
-theorem preimageSample_hides {t' : Secret w} (h' : Generated b pub t') :
-    CloseTo ((preimageSample b w).circuit.law (preimageInput (some (pub,t)) u))
-      ((preimageSample b w).circuit.law (preimageInput (some (pub,t')) u))
-      (ENNReal.ofReal (1/2^148)) := by
-  rw [← preimageSample_distribution h u, ← preimageSample_distribution h' u]
-  simpa only [PMF.map_comp] using (Layout.output_hides h u h').map (preimageOutput (w := w))
+/-- An ordinary packed pool is available whenever those live buffers fit.
+The arbitrary-placement theorems above do not require this allocator. -/
+theorem samplers_correct (v : s.Valid) (key : Fits s .key) (sample : Fits s .sample)
+    (initial : Bank) :
+    (Device.controller (trapdoorSampleGPU s (pool s .key) initial)).Correct
+      (trapdoorSample v initial) keyImages ∧
+    (Device.controller (preimageSampleGPU v (pool s .sample) initial)).Correct
+      (preimageSample v initial) sampleImages :=
+  ⟨trapdoorSample_device (available v key) initial,
+    preimageSample_device (available v sample) initial⟩
 
 end SigabaNeo.Lattices.GPU.Trapdoor

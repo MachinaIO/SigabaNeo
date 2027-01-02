@@ -1,114 +1,108 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetCenter
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetReadTape
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetNext
 
-/-!
-# The tape guard before the first ballot
+/-! # Testing success and the positional digit range together -/
 
-The exact division is already known to have succeeded. An incomplete
-prefix at the cursor returns failure without reading the tape.
--/
+namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget
 
-namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.StreamGuard
-open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
-open Lachesis Lachesis.Front Lachesis.Exec
+open PtxSym PtxSym.Block PtxSym.Block.Scalar PtxSym.Block.Scalar.IntOp
+open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
+open Shape
 
-set_option maxRecDepth 100000
-set_option maxHeartbeats 6000000
+set_option maxRecDepth 48000
+set_option maxHeartbeats 6100000
 
-open Geometric
-open LiftFix (lo hi Yields)
-open Distance (Trace)
-open Distance.Trace (block enter push)
-open Entry (Params Id machine coeff lane)
 
-variable {base w e k l : ℕ} {q : Trial.Params} {d : LoopState}
-  {p : Params} {t : Id p} {s : Thread} {R : WriteSet} {M N : Mem}
+namespace Stage
+variable {p : Plan} {u v : p.Id} {k i j n x y pos : ℕ} {a : Draw p} {b : Stage p}
+  {heap : List Alloc} {tape : WordTape} {M N : Mem} {l : Loc} {R W : WriteSet}
+  {s z : Thread}
 
-theorem wide (h : Trial.Valid q) :
-    (AluOp.setp .gt 64 false).apply [2^q.k,2097152] = Candidate.pickWide q.k := by
-  have := Nat.pow_le_pow_right (by decide : 0 < 2) h.shift
-  simp only [AluOp.apply,Cmp.on,Cmp.test,Bool.false_eq_true,ite_false,decide_eq_true_eq,
-    Candidate.pickWide]
-  generalize 2^q.k = n at *
-  split_ifs <;> omega
 
-theorem step (q : Trial.Params) :
-    AluOp.selp.apply [2,1,Candidate.pickWide q.k] = q.step := by
-  unfold Candidate.pickWide Trial.Params.step stepWords
-  split <;> rfl
+variable {d : Digit}
 
-theorem flag (hk : k < 2^32) (hl : l < 2^32) :
-    (AluOp.setp .gt 32 false).apply [k,l] = if l < k then 1 else 0 := by
-  simp only [AluOp.apply,Cmp.on,Cmp.test,Bool.false_eq_true,ite_false,decide_eq_true_eq]
-  split_ifs <;> omega
+def check (v f accept : ℕ) :=
+  taken (bit (Cmp.eq.on 32 true ((f &&& choose 1 0 (either v accept))%2^32) 0))
+def rangeFlag (p : Plan) (x : ℕ) :=
+  both (bit (Cmp.le.on 64 true x p.radius))
+    (bit (Cmp.ge.on 64 true x ((2^64-p.radius)%2^64)))
 
-theorem half (h : Trial.Valid q) : 2^q.k < 2^64 :=
-  (Nat.pow_le_pow_right (by decide : 0 < 2) h.shift).trans_lt (by decide)
+private theorem stopped (v accept : ℕ) : check v 0 accept = true := by
+  simp only [check,Nat.zero_and]
+  rfl
 
-theorem wide_fit (q : Trial.Params) : Candidate.pickWide q.k < 2^64 := by
-  unfold Candidate.pickWide
-  split <;> decide
+private theorem checked (a b : Bool) :
+    check (bit a) 1 (bit b) = (!(a || b)) := by cases a <;> cases b <;> rfl
 
-theorem step_fit (q : Trial.Params) : q.step < 2^64 := by
-  rcases q.steps with h|h <;> rw [h] <;> decide
+theorem rangeFlag_eq (h : p.Valid) (x : ℕ) :
+    rangeFlag p x = bit (decide (-(p.radius:ℤ) ≤ Lachesis.toInt 64 x ∧
+      Lachesis.toInt 64 x ≤ p.radius)) := by
+  have fit := h.radius_lt
+  have positive : Lachesis.toInt 64 p.radius = p.radius := by
+    unfold Lachesis.toInt;split <;> omega
+  have negative : Lachesis.toInt 64 ((2^64-p.radius)%2^64) = -(p.radius:ℤ) := by
+    unfold Lachesis.toInt;split <;> omega
+  rw [rangeFlag,both_eq]
+  simp only [Cmp.on,ite_true,Cmp.test,positive,negative]
+  rw [Bool.and_comm]
+  apply congrArg bit;rw [Bool.eq_iff_iff];simp
 
-def inputs (q : Trial.Params) (k : ℕ) : LiftFix.Words :=
-  [(235,0),(139,0),(140,0),(176,2^q.k),(142,k)]
+theorem Valid.check_eq (h : b.Valid) (x : ℕ) :
+    check b.onLeft 1 (rangeFlag p x) = decide (¬b.allowed x) := by
+  rw [rangeFlag_eq h.plan,onLeft,checked,decide_not]
+  congr 1
 
-def result (q : Trial.Params) (stop k : ℕ) : LiftFix.Words :=
-  [(241,if stop < k+q.step then 1 else 0),(236,0),(237,0),
-   (238,Candidate.pickWide q.k),(239,q.step)]
+def extracted (b : Stage p) (pc : ℕ) (d : Digit) (i : ℕ) :=
+  point pc ([(334,d.value),(272,d.pos)] ++ b.prevRegs i)
 
-def written (r : ℕ) := decide (236 ≤ r ∧ r ≤ 241)
+def route (b : Stage p) :=
+  if p.extras < b.i then 3259 else if b.i = p.extras then 3295 else 3312
 
-private theorem test (h : Trial.Valid q) (hw : w ≤ 60) (hk : k ≤ columnWords base w) :
-    Yields (((kernel base w).body.drop 279).take 6) (inputs q k)
-      (result q (columnWords base w) k) := by
-  have := column_le base hw
-  have := q.steps
-  refine Yields.alu (ws := [2^q.k,2097152]) rfl rfl rfl (wide h) ?_
-  refine Yields.alu (ws := [2,1,Candidate.pickWide q.k]) rfl rfl rfl (step q) ?_
-  refine Yields.alu (ws := [k,q.step]) (v := k+q.step) rfl rfl rfl
-    (Nat.mod_eq_of_lt (by omega)) ?_
-  exact ⟨_,rfl,congrArg some (flag (by omega) (by omega)),by live⟩
+theorem missing (b : Stage p) (hc : Screen.At .gadget (p.prog heap) u) (i : ℕ) :
+    Through (p.prog heap) u blank blank M (b.sampled i none) M
+      (p.returnPoint b.row i 0 1) := by
+  refine through (path:=.block 7 [] (.branch true .stop)) hc ?_
+  exact path%[7,congrArg some (stopped b.onLeft (rangeFlag p 0)),rfl,rfl,kept% 10]
 
-def ready (t : Id p) (d : LoopState) (q : Trial.Params) (k : ℕ) : SymRegs :=
-  (238,u (Candidate.pickWide q.k))::(239,u q.step)::Hint.finished t d q k
+theorem Valid.rejected (h : b.Valid) (hc : Screen.At .gadget (p.prog heap) u)
+    (bad : ¬b.allowed d.value) (i : ℕ) :
+    Through (p.prog heap) u blank blank M (b.sampled i (some d)) M
+      (p.returnPoint b.row i 0 1) := by
+  have test := (h.check_eq d.value).trans (decide_eq_true bad)
+  refine through (path:=.block 7 [] (.branch true .stop)) hc ?_
+  exact path%[7,congrArg some test,rfl,rfl,kept% 10]
 
-private theorem run (h : d.Ready p.base p.width q) (hk : k ≤ Read.stop p)
-    (hs : Abs s 276 (Hint.finished t d q k)) :
-    Trace (machine p) t R M N written s 285 (result q (Read.stop p) k) := by
-  have size := column_le p.base h.width
-  have small := hk.trans size
-  have a := enter (P := machine p) (t := t) (R := R) (M := M) (N := N) (ρ := inputs q k)
-    written hs ⟨by decide,by decide,by decide,half h.valid,by omega,trivial⟩ (by live)
-  have b := a.more (Entry.code t) 2 rfl (σ := inputs q k) ⟨_,rfl,by live⟩
-  have c := b.fall (Entry.code t) (p := 235) (dest := 2618) rfl rfl
-  exact c.segment (Entry.code t) 6 rfl (test h.valid h.width hk)
+theorem Valid.extracted (h : b.Valid) (hc : Screen.At .gadget (p.prog heap) u)
+    (ok : b.allowed d.value) (i : ℕ) :
+    Through (p.prog heap) u blank blank M (b.sampled i (some d)) M
+      (b.extracted b.route d i) := by
+  have test := (h.check_eq d.value).trans (decide_eq_false (not_not.mpr ok))
+  have late : taken (bit (Cmp.gt.on 32 false b.i (extraCount p))) =
+      decide (p.extras < b.i) := by rw [extraCount_eq h.plan,h.above,Stage.above,taken_bit]
+  have lift : taken (bit (Cmp.eq.on 32 true b.i (extraCount p))) =
+      decide (b.i = p.extras) := by rw [extraCount_eq h.plan,h.equal,Stage.equal,taken_bit]
+  unfold route
+  split
+  next e =>
+    rw [decide_eq_true e] at late
+    refine through (path:=.block 7 [] (.branch false
+      (.block 2 [] (.branch true .stop)))) hc ?_
+    exact path%[7,congrArg some test,2,congrArg some late,rfl,rfl,kept% 44]
+  next e =>
+    rw [decide_eq_false e] at late
+    split
+    next u =>
+      rw [decide_eq_true u] at lift
+      refine through (path:=.block 7 [] (.branch false (.block 2 [] (.branch false
+        (.branch true (.block 2 [] (.branch true .stop))))))) hc ?_
+      exact path%[7,congrArg some test,2,congrArg some late,rfl,2,congrArg some lift,
+        rfl,rfl,kept% 44]
+    next u =>
+      rw [decide_eq_false u] at lift
+      refine through (path:=.block 7 [] (.branch false (.block 2 [] (.branch false
+        (.branch true (.block 2 [] (.branch false (.branch true .stop)))))))) hc ?_
+      exact path%[7,congrArg some test,2,congrArg some late,rfl,2,congrArg some lift,
+        rfl,rfl,rfl,kept% 44]
+end Stage
 
-private theorem result_fit (q : Trial.Params) (l k : ℕ) : Trace.fits (result q l k) :=
-  ⟨by split <;> decide,by decide,by decide,wide_fit q,step_fit q,trivial⟩
 
-private theorem frame : ∀ a ∈ Hint.finished t d q k, written a.1 = false := by
-  simp [Hint.finished,Hint.divided,push,Context.loop,Context.steady,Context.fixed,
-    Context.complete,Context.destination,Entry.initial,written]
-
-theorem short (h : d.Ready p.base p.width q) (hk : k ≤ Read.stop p)
-    (no : Read.stop p < k+q.step) (hs : Abs s 276 (Hint.finished t d q k)) :
-    ∃ z, Lane (machine p) t R M N s z blank ∧ Abs z 2618 (Context.missing t d) := by
-  have r := run (R := R) (M := M) (N := N) h hk hs
-  have c := r.jump (Entry.code t) (p := 241) (dest := 2618) rfl
-    (congrArg some (ite_eq_left no))
-  obtain ⟨z,l,hz⟩ := c.leave (result_fit _ _ _) hs frame
-  exact ⟨z,l,hz.sub (Live.sub (by live))⟩
-
-theorem pass (h : d.Ready p.base p.width q) (ok : k+q.step ≤ Read.stop p)
-    (hs : Abs s 276 (Hint.finished t d q k)) :
-    ∃ z, Lane (machine p) t R M N s z blank ∧ Abs z 286 (ready t d q k) := by
-  have r := run (R := R) (M := M) (N := N) h (by omega) hs
-  have c := r.fall (Entry.code t) (p := 241) (dest := 2618) rfl
-    (congrArg some (ite_eq_right (not_lt.mpr ok)))
-  obtain ⟨z,l,hz⟩ := c.leave (result_fit _ _ _) hs frame
-  exact ⟨z,l,hz.sub (Live.sub (by live))⟩
-
-end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.StreamGuard
+end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget

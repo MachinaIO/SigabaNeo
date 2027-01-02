@@ -1,16 +1,13 @@
 #pragma once
 // upstream, commit 474fd52a4a488f9ada5a2190889ebfa5bafbd3fb (MIT).
 // See SigabaNeoStd/GPU/CUDA-LICENSE. Extracted from MatrixNTT.cu.
-// The two arithmetic helpers also occur in MatrixUtils.cu.
+// Keep the upstream transform and product grids, including full-width
+// moduli. The sampler supplies integer reciprocals for the reductions
+// and the full-width Shoup path keeps the extra bit of the remainder.
 #include "../../cuda/native/matrix.cuh"
+#include "mp12.cuh"
 
 namespace sigaba::mp12 {
-__device__ __forceinline__ uint64_t mul_mod_u64(uint64_t a, uint64_t b, uint64_t mod)
-{
-    unsigned __int128 prod = static_cast<unsigned __int128>(a) * static_cast<unsigned __int128>(b);
-    return static_cast<uint64_t>(prod % mod);
-}
-
 __device__ __forceinline__ uint64_t add_mod_u64(uint64_t a, uint64_t b, uint64_t mod)
 {
     // For a, b < mod, a wrapped sum still exceeds mod, and s - mod wraps back.
@@ -35,7 +32,9 @@ __device__ __forceinline__ uint64_t add_mod_u64(uint64_t a, uint64_t b, uint64_t
     {
         if (modulus > (UINT64_MAX >> 1U))
         {
-            return mul_mod_u64(value, multiplier, modulus);
+            const uint64_t quotient = __umul64hi(value, multiplier_shoup);
+            const UInt128 r = UInt128(value) * multiplier - UInt128(quotient) * modulus;
+            return uint64_t(r >= modulus ? r - modulus : r);
         }
         if (modulus < (uint64_t(1) << 31) && value <= UINT32_MAX)
         {
@@ -350,18 +349,22 @@ __device__ __forceinline__ uint64_t add_mod_u64(uint64_t a, uint64_t b, uint64_t
     constexpr unsigned kMulCoefficients = 64;
     constexpr unsigned kMulSlices = 4;
 
+    // The MP12 caller supplies the same precomputed integer reciprocal as
+    // the twiddle and gadget kernels for each active limb.
+    struct RawReciprocals { Reciprocal limb[kRawNttLimbs]; };
+
     // Each block covers `kMulCoefficients` coefficients of one output poly;
     // its `kMulSlices` thread rows split the inner dimension. Products are
     // summed in 128 bits and reduced once per batch that cannot overflow.
     // A 128-bit value modulo `modulus`, with a 64-bit division when the high
     // word is zero (small moduli keep a whole dot product in one word).
     __device__ __forceinline__ unsigned __int128 raw_wide_mod(
-        unsigned __int128 value, uint64_t modulus)
+        unsigned __int128 value, uint64_t modulus, Reciprocal mu)
     {
         const uint64_t low = static_cast<uint64_t>(value);
         if (static_cast<uint64_t>(value >> 64) == 0)
             return low < modulus ? low : low % modulus;
-        return value % modulus;
+        return mu.reduce(value, modulus);
     }
 
     // With `accumulate`, the product is added to `addends` (the destination
@@ -371,7 +374,7 @@ __device__ __forceinline__ uint64_t add_mod_u64(uint64_t a, uint64_t b, uint64_t
         RawLimbSet destinations, RawLimbSet addends, size_t left_columns,
         size_t right_columns, size_t output_columns, size_t output_rows,
         size_t degree, size_t poly_offset, bool accumulate,
-        bool transpose_rhs)
+        bool transpose_rhs, RawReciprocals reciprocals)
     {
         __shared__ uint64_t partial[kMulSlices][kMulCoefficients];
         const RawMatrixLimb &left = lefts.limb[blockIdx.z];
@@ -401,18 +404,18 @@ __device__ __forceinline__ uint64_t add_mod_u64(uint64_t a, uint64_t b, uint64_t
                                                      transpose_rhs ? left_columns : right_columns);
                 if (!batch)
                 {
-                    sum = add_mod_u64(sum, mul_mod_u64(lhs, rhs, modulus), modulus);
+                    sum = add_mod_u64(sum, reciprocals.limb[blockIdx.z].reduce(UInt128(lhs) * rhs, modulus), modulus);
                     continue;
                 }
                 wide += static_cast<unsigned __int128>(lhs) * rhs;
                 if (++pending == batch)
                 {
-                    wide = raw_wide_mod(wide, modulus);
+                    wide = raw_wide_mod(wide, modulus, reciprocals.limb[blockIdx.z]);
                     pending = 0;
                 }
             }
             if (batch)
-                sum = static_cast<uint64_t>(raw_wide_mod(wide, modulus));
+                sum = static_cast<uint64_t>(raw_wide_mod(wide, modulus, reciprocals.limb[blockIdx.z]));
         }
         partial[threadIdx.y][threadIdx.x] = sum;
         __syncthreads();

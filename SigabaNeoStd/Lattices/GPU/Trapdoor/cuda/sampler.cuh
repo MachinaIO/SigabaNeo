@@ -21,7 +21,8 @@ constexpr uint32_t unread = UINT32_MAX;    // no device status was obtained
 struct Result {
     cudaError_t error = cudaSuccess;
     uint32_t status = unread;
-    unsigned proposals = 0, refinements = 0;
+    unsigned proposals = 0;
+    uint64_t refinements = 0;
     explicit operator bool() const { return error == cudaSuccess && status == ok; }
 };
 
@@ -35,7 +36,7 @@ struct Result {
 // readers the largest prefix rejects the far end of the first bucket.
 // This catches stale tapes. It cannot validate the caller's randomness.
 // `exhausted` is never retried, since doing so conditions the result on
-// an earlier tape. Only `retry` takes a new tape, at most max_proposals
+// an earlier tape. Only `retry` takes a new tape, at most cfg.sampling.proposals
 // times. `refine` continues with the same comparison coin and proposal.
 class Sampler {
     const Parameters cfg;
@@ -109,7 +110,7 @@ public:
         Proposal *draw = reinterpret_cast<Proposal *>(scratch);
         Work *work = reinterpret_cast<Work *>(scratch+cfg.proposal_bytes());
         bool reported = false;
-        while (r.proposals < max_proposals) {
+        while (r.proposals < cfg.sampling.proposals) {
             uint64_t *coins = tape(context, cfg.perturb_words, stream);
             if (!coins) {
                 r.status = no_tape;
@@ -120,7 +121,7 @@ public:
             keep(r.error, burn(coins, cfg.perturb_words));
             if (r.error == cudaSuccess) r.error = read(cfg.draw_status(draw), r.status);
             for (unsigned round = 0; r.error == cudaSuccess && r.status == refine &&
-                 round < max_refinements; ++round) {
+                 round < cfg.sampling.refinements; ++round) {
                 ++r.refinements;
                 r.error = refine_once(cfg, key, draw, work, round+1, stream);
                 if (r.error == cudaSuccess) r.error = read(cfg.draw_status(draw), r.status);

@@ -46,7 +46,7 @@ def expNet (a : Pair C) : Pair C :=
   (power 14 false s.1, power 14 true s.2)
 
 variable (hp : Tracks r a (lo,hi)) (hl : Separated lo) (hh : Separated hi)
-  (hle : lo ≤ hi) (hu : hi ≤ 64)
+  (hle : lo ≤ 64) (hu : hi ≤ 64)
 
 include hp hl hh hle hu
 

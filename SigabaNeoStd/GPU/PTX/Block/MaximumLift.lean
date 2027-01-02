@@ -42,8 +42,8 @@ end Rule
 
 namespace Maximum
 
-variable {T : Type} {P : Machine T} {w : Word} {g : T → Prop} {r cap : ℕ}
-  {R W : Loc → Prop} {N : Mem} {x : State T} {result : T → ℕ}
+variable {T : Type} {P : Machine T} {α : Type} [SemilatticeSup α] {w : Target α} {g : T → Prop} {r : ℕ} {cap : α}
+  {R W : Loc → Prop} {N : Mem} {x : State T} {result : T → α}
 
 /-- A member waiting above the rank of a remaining run has already halted:
 no smaller move changes it, and it halts in the identity-environment
@@ -54,11 +54,11 @@ theorem Outcome.waits {k : ℕ} {u : State T} {s : T} {sc : Scope}
     reached (P.env s) (u.thread s) sc → halt P s (u.thread s) := by
   induction h with
   | @done _ u finish =>
-    exact fun _ => (finish u ⟨Agreement.refl u,Word.Grows.same fun _ _ => rfl⟩).finished s hs
+    exact fun _ => (finish u ⟨Agreement.refl u,Target.Grows.same fun _ _ => rfl⟩).finished s hs
   | @more _ u enabled _ _ ih =>
     intro at'
     have same : (group P g r w R W cap).rely u u :=
-      ⟨Agreement.refl u,Word.Grows.same fun _ _ => rfl⟩
+      ⟨Agreement.refl u,Target.Grows.same fun _ _ => rfl⟩
     obtain ⟨⟨t,a⟩,z,ha,hz⟩ := enabled u same
     have keep := Next.keeps (P := P) hz (Nat.lt_of_le_of_lt ha.2 hr) at'
     have fin := ih u same (t,a) z ha hz (keep ▸ at')

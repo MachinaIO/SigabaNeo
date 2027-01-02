@@ -14,7 +14,7 @@ set_option maxHeartbeats 1800000
 
 open PtxSym.Block.Warp
 
-def Ports.bar (p : Ports) := p.partialSum.pc+8
+def Ports.bar (p : Ports) := p.partialSum.pc+p.testLen+6
 def Ports.skip (p : Ports) := if p.result.high.isSome then 3 else 2
 def Ports.load (p : Ports) := p.bar+1+p.skip+1
 
@@ -33,15 +33,15 @@ theorem path {C : List PInstr} {ρ : Bank} {a b : Stage} {ss : List Stage}
 structure Scatter (C : List PInstr) (p : Ports) (rs : SymRegs) : Prop where
   source : p.input.saved = []
   sink : p.partialSum.saved = []
-  tree : ∀ w, Path C (bank p w rs) p.input p.partialSum 5
-  test : ∀ i x, Pure C p.partialSum.pc 2 (regs p p.partialSum i x rs)
+  tree : ∀ w, Path C (bank p.early w rs) p.input p.partialSum 5
+  test : ∀ i x, i < 256 → Pure C p.partialSum.pc p.testLen (regs p.early p.partialSum i x rs)
     ((p.storeFlag,valueTest i)::regs p p.partialSum i x rs)
-  branch : C[p.partialSum.pc+2]? = some (some (p.storeFlag,true),.bra p.bar)
+  branch : C[p.partialSum.pc+p.testLen]? = some (some (p.storeFlag,true),.bra p.bar)
   skip : ∀ i x v, Live ((p.storeFlag,v)::regs p p.partialSum i x rs) (pins p i rs)
-  len : ((C.drop (p.partialSum.pc+2+1)).take 5).length = 5
+  len : ((C.drop (p.partialSum.pc+p.testLen+1)).take 5).length = 5
   save : ∀ e M N w x W, WriteVector e N (.sp .shared) 8 (putAt (32*w)).toNat
       [u (lo x),u (hi x)] W →
-    Block.check e blank M N ((C.drop (p.partialSum.pc+2+1)).take 5)
+    Block.check e blank M N ((C.drop (p.partialSum.pc+p.testLen+1)).take 5)
       ((p.storeFlag,0)::regs p p.partialSum (32*w) x rs) [] [W] (fun z => Live z (pins p (32*w) rs))
   sync : C[p.bar]? = some (none,.bar (.imm 0) (.imm 0) .sync)
 

@@ -3,7 +3,7 @@
 Follow these rules when implementing or reviewing GPU code. Check ownership,
 asynchronous execution and memory growth on the production path even when
 the tests pass.
-See [the certificate guide](#verified-cuda-implementations-of-lattice-primitives)
+See [the certificate guide](#certifying-a-submission)
 for the Lean and CUDA checks in this repository.
 
 ## Principles for GPU implementation
@@ -83,353 +83,419 @@ pattern. Never serialize or simplify a kernel to make a proof easier.
 
 This Lean package uses the [local reproduction commands](#reproduction) below.
 
-## Verified CUDA implementations of lattice primitives
+## Runtime lattice operations
 
-Import [`SigabaNeoStd.Lattices.GPU`](../SigabaNeoStd/Lattices/GPU.lean) or one of
-the [circuit modules](../SigabaNeoStd/Lattices/GPU/Circuit). For instance, the
-following file checks the two kinds of conclusion for a randomized primitive.
+The [runtime planner](../SigabaNeoStd/Lattices/GPU/cuda/gpu_runtime.py)
+uses [one PTX module](../SigabaNeoStd/Lattices/GPU/cuda/generated/runtime.ptx)
+for the matrix, polynomial, CRT and sampling operations. Its
+[Lean artifacts](../SigabaNeoStd/Lattices/GPU/Runtime/Images.lean)
+use the same bytes, either directly or through exact entry extraction.
+The two MP12 operations use the
+[trapdoor implementation](../SigabaNeoStd/Lattices/GPU/Trapdoor/README.md).
+Both modules have the same submission audit requirements.
 
-```lean
-import SigabaNeoStd.Lattices.GPU.Circuit.BinomialLaw
+Run the following from the CUDA directory or a new export.
 
-open SigabaNeo.Lattices.GPU.WordOps
+```python
+from gpu_runtime import Ring, plan
+from gpu_driver import Driver
 
-#check gaussianSample_correct
-#check gaussianSample_distribution
-#check gaussianSample_coeffLaw
-#check SigabaNeo.Hardware.Kernel.Correct.execution
-#check SigabaNeo.Hardware.Kernel.Correct.deterministic
+ring = Ring(8, (97, 193, 257))
+multiply = plan("matrix_mul", ring, rows=2, inner=3, cols=4, form="ntt")
+sample = plan("gaussian_sample", ring, rows=2, cols=3, sigma=3.2, bound=19)
+print(multiply.input_bytes, multiply.output_bytes, sample.coin_bytes)
+
+gpu = Driver(device_id=0)
+try:
+    a = gpu.sample("gaussian_sample", ring, rows=2, cols=3, sigma=3.2, bound=19)
+    b = gpu.sample("gaussian_sample", ring, rows=3, cols=4, sigma=3.2, bound=19)
+    c = gpu.execute(multiply, [a, b])
+finally:
+    gpu.close()
 ```
 
-The [catalog](../SigabaNeoStd/Lattices/GPU/cuda/catalog.json) records the exact
-source revisions, compilation flags, kernel symbols, aliases, and theorem names.
-All 32 shared IR identifiers from the upstream IR at revision `3f183da88`
-are registered once in `proofs.shared`. The standard library owns the two
-[MP12 samplers](../SigabaNeoStd/Lattices/GPU/Trapdoor/README.md), including
-their key format, controller, CUDA kernels and circuit proofs. Both operations
-are available by importing `SigabaNeoStd.Lattices.GPU.Trapdoor`.
-The [key-generation proof](../SigabaNeoStd/Lattices/GPU/Trapdoor/Compiled/KeyGeneration.lean)
-and the [preimage proof](../SigabaNeoStd/Lattices/GPU/Trapdoor/Compiled/Sampler.lean)
-compose the archived reference programs. The production sampler takes its
-degree, ordered CRT basis, radix and digits per tower at runtime. One PTX
-module handles all supported inputs. The [Double CRT theorem](../SigabaNeoStd/Lattices/Trapdoor/MP12/DoubleCRT.lean)
-composes the per-tower residual equations on a shared integer preimage. `check_mp12_gpu.py --ptx` checks compilation, byte identity, decoding
-and argument layout. The execution proofs for the reference programs do
-not yet establish equivalence of that runtime module with the circuits.
-The [Fixed key generator](../SigabaNeoStd/Lattices/GPU/Trapdoor/Circuit/Key.lean)
-has a `Hardware.Agreement` proof and a joint law for the decoded keys and
-failure. The [Fixed preimage circuit](../SigabaNeoStd/Lattices/GPU/Trapdoor/Circuit/Preimage.lean)
-accepts the key generator's output and a canonical target. Its [law](../SigabaNeoStd/Lattices/GPU/Trapdoor/Circuit/Law.lean)
-includes the entire failure port and allows on-demand requests for independent
-random bytes. [Reusing the key](../SigabaNeoStd/Lattices/GPU/Trapdoor/Circuit/Session.lean)
-for up to `2^20` adaptive queries gives distance at most `2^-128` from
-the public simulation.
+Matrices are little-endian arrays in row, column, CRT limb, coefficient
+order. An evaluation array uses bit-reversed odd-root slots for the last
+axis. A `Ring` specifies a positive degree, an ordered sequence of moduli,
+the storage width in bytes (4 or 8), and optional primitive roots. A
+modulus can range from 2 through the storage radix. The 64-bit parameter
+word for 2⁶⁴ is zero. Coefficient operations can use other degrees and
+composite moduli. The radix-two NTT requires a power-of-two degree N and
+primes congruent to 1 modulo 2N. CRT reconstruction requires the indicated
+modular inverses. The planner checks sizes and addresses in 64-bit words.
 
-For these two IR rows, `tapeModel`, `agreement` and `distribution` identify
-the general circuit equations. The `compiled` field names the default build,
-the parameterized execution theorem, joint readback law, reachable CUDA
-entries and the compiler variants used as templates.
-[The audit](../tests/GPU.lean) follows the execution definitions to the
-decoded bodies and checks the symbols and bytes against their artifacts.
-It also checks that each controller's `archived` theorem selects the
-registered entries in order for the default build.
-[The launch contracts](../SigabaNeoStd/Lattices/GPU/Trapdoor/README.md#composing-the-launches)
-assume legal placement, preservation of the named bytes between launches
-and a prepared key for sampling. They model the host control flow and
-failure clears. These calls use the native sampler API. The other 30 shared
-rows use kernel or controller certificates as described below.
-The five scheme-specific IDs and the separate decryption and blind rotation
-kernels are excluded. Some original CUDA symbols and files retain scheme prefixes.
-The entry `lattice_bgv_ks_mul_rns64` supplies two ordinary dot products in one
-launch. Only `lattice.row_dot_product` is registered for that entry.
+| Operation | Runtime choices |
+| --- | --- |
+| Matrix arithmetic and selection | Rows, columns, degree, ordered moduli, scalar residues or signed multiword scalar, flag count |
+| Matrix multiplication | Inner dimension, evaluation slots, coefficient convolution, on-device NTT, compact signed right operands, strided windows or gadget columns |
+| Dot products | Matrix dimensions, scalar or polynomial factors, shared right vector |
+| Ring actions | Signed monomial power, automorphism exponent, coefficient or evaluation representation, transpose with optional adjoint |
+| Layout | Row, column and coefficient windows, row, column or diagonal concatenation, extraction indices, optional CRT reconstruction |
+| Lifting and packing | Shared or per-polynomial integer, input word count, message bit count, packing and binary codewords |
+| CRT conversion | Source and destination bases, digit size, normalization, scaling, plaintext correction, optional addend and representation |
+| Rounding and decoding | Ring or integer output, plaintext modulus, coefficient window and optional boolean result |
+| Gadget decomposition | Radix, digit count, retained limbs, rounding shift, balanced digits, output ring, compact or per-limb output |
+| Sampling | Signed interval, uniform residues, centered binomial parameter, Gaussian width and cutoff, tape and attempt budgets |
+| Wide arithmetic | Raw word counts, comparison width, independent groups, window count and contraction length |
 
-## What the theorem checks
+Gadget radices can be any integer at least two. Gadget columns use the
+radix modulo each limb. In decomposition, a radix of at least 2⁶⁴ already
+fits each residue into a single digit. A rounding shift of at least 65
+maps each residue to zero. The caller may still request any positive digit
+count that fits the output buffer.
 
-The public names are relative to `SigabaNeo.Lattices.GPU`. For a name `f`
-in the table below, `f` is a [Fixed subcircuit](FIXED.md), `fGPU` is its
-implementation, and `f_correct` relates them. The subcircuit includes the
-NAND network, a plan and a checked equation page. Widths, dimensions, tables
-and address bounds are parameters of the theorem. Every bit string at each
-port of that instance is covered, including noncanonical words.
+For `rns_mod_up` the output is group-major, including the last partial
+group. By default, mod-up and mod-down center the weighted contributions
+separately. Set `exact=True` for centered reconstruction of each whole
+group. The planner accepts operation names with or without `lattice.`.
+Its `input_bytes`, `output_bytes` and `coin_bytes` describe a complete call.
 
-[`Kernel.Correct`](../SigabaNeoStd/GPU/Certificate.lean) and
-[`NativeCorrect`](../SigabaNeoStd/GPU/Native.lean) share
-[`Agreement`](../SigabaNeoStd/GPU/CoinTape.lean) with the controller.
-A single-kernel certificate packages three facts.
+For device-resident work, call `plan.bind(inputs, output, workspace, coins=...)`
+with (address, byte count) pairs. Use eight-byte aligned views, reserve
+`plan.workspace_bytes` bytes and upload `binding.metadata` once to
+`binding.metadata_address`. Submit `gpu.enqueue(binding, stream=stream)`.
+Keep the exclusive output and workspace alive until stream completion.
+Read the four-byte status at `binding.status_address` before accepting the
+output. Immutable input views can be shared. `Driver.execute` is the guarded
+host round-trip interface for tests.
 
-1. The literal PTX decodes and the launch fits the ABI address space. For every
-   admissible layout, input and tape the execution terminates with the specified
-   status and output bytes. The result encoding is injective.
-2. The number of bits consumed by the circuit equals eight times the number of
-   coin bytes. Deterministic calls use the empty tape.
-3. `Subcircuit.Refines` equates the typed result with the circuit on **every**
-   input and tape. Applying `.execution` gives the machine statement with
-   the circuit result directly in the readback. For a zero-byte tape,
-   `.deterministic rfl` specializes this statement to the empty buffer.
+### Execution proofs for the runtime entries
 
-The `_distribution` theorems use the little-endian
-[byte permutation](../SigabaNeoStd/GPU/CoinTape.lean) from uniform finite bit
-tapes to uniform byte strings. The PMF is over the **whole output tuple**.
-Rejection, correlations between limbs and any unused high bits are included.
-`.readbackLaw` and `.pageLaw` also give the encoded and displayed result laws.
+Import [Runtime.Execution](../SigabaNeoStd/Lattices/GPU/Runtime/Execution.lean)
+to use the proofs. The [regression theorem](../tests/GPURuntimeProofs.lean)
+lists the precise types of the 24 generic entry proofs and four distribution
+proofs. The other five entries implement the [array tiles](../SigabaNeoStd/Lattices/GPU/Runtime/Tile.lean)
+used by [ExpLUT](#explut-on-runtime-ptx).
 
-[`NativeCorrect`](../SigabaNeoStd/GPU/Native.lean) uses the original by-value
-descriptors for copy, projection and gather kernels. It includes the argument
-layout and any required output initialization.
-[`Controller.Correct`](../SigabaNeoStd/GPU/Controller.lean) composes launches
-and pure host functions. Each device invocation carries a proof for its
-specific image. Batches are indexed families of independent calls. A bind
-waits for the previous result. The controller's execution theorem includes
-all launches. The Python driver is a test harness for these calling conventions.
+Each generic `correct` theorem takes any valid input and a proof that the
+call fits the ABI address space. The [shape](../SigabaNeoStd/Lattices/GPU/Runtime/Shape.lean)
+specifies the runtime dimensions, limb widths, moduli and reciprocal table.
+[`Invocation.Correct`](../SigabaNeoStd/Lattices/GPU/Runtime/Ports.lean)
+requires successful decoding of the selected image and termination with
+the specified status and every output byte. It covers all admissible
+placements, initial contents of writable storage and schedules in the
+[interleaving model](../SigabaNeoStd/GPU/PTX/Block/Semantics.lean).
 
-### Reading the result as a mathematical value
+| Entries after `lattice_rt_` | Theorems in `SigabaNeo.Lattices.GPU.Runtime` |
+| --- | --- |
+| `matrix_add`, `matrix_sub`, `matrix_neg`, `matrix_scale` | `Arithmetic.correct` for each operation, `Scale.correct` |
+| `expand_signed`, `matrix_mul`, `dot` | `ExpandSigned.correct`, `MatrixMul.correct` for all forms, `Dot.correct` |
+| `multiply_monomial`, `ring_automorphism`, `transpose` | `Monomial.correct`, `Automorphism.correct` including invalid index status 2, `Transpose.correct` |
+| `slice`, `concat`, `extract_coefficient` | `Slice.correct`, `Concat.correct`, `Extract.correct` |
+| `lift_to_const_poly`, `pack_poly_coeffs` | `Lift.correct`, `Pack.correct` |
+| `ntt`, `project`, `integers`, `basis`, `gadget_decompose` | `Ntt.correct` for both directions, `Project.correct`, `Integers.correct`, `Basis.correct`, `Decompose.correct` |
+| `uniform_residue_sample`, `uniform_interval_sample`, `cbd_sample`, `gaussian_sample` | `correct` and `distribution` in `UniformResidue`, `UniformInterval`, `Cbd`, `GaussianSample` |
 
-The word projections use [`wordResult`](../SigabaNeoStd/Lattices/GPU/Circuit/Result.lean).
-For each public, valid parameter choice they refer to the same typed
-subcircuit as the machine certificate. They state separately any additional
-bounds needed to interpret a machine word as a canonical residue.
+For fixed public parameters, `kernel_correct` proves
+[`Kernel.Correct`](../SigabaNeoStd/GPU/Certificate.lean) in the interleaved
+model. These proofs cover every bit string at the input ports of a single
+[`Fixed.Subcircuit`](FIXED.md) and every tape.
 
-- [Arithmetic](../SigabaNeoStd/Lattices/GPU/Circuit/Arithmetic.lean) covers
-  modular addition, subtraction, negation, scaling, both row products, base
-  and centered lifts, transpose, rounding and base-four digits. The centered
-  lift sends a tie at half the source modulus to the negative representative.
-- [`WordOps.matrixMul_mod`](../SigabaNeoStd/Lattices/GPU/Circuit/Strided.lean)
-  identifies the positive-length path with a signed convolution in `ZMod`.
-  With binary selectors and reduced coefficients, up to 1,024 terms, a
-  modulus of at most 2¹⁹ and a ceiling reciprocal, the sum is at most 2⁴⁵.
-  The proof checks the reciprocal error.
-  [`WordOps.matrixMul_gadget`](../SigabaNeoStd/Lattices/GPU/Circuit/Gadget.lean)
-  identifies the zero-length path with the selected powers of 64.
-- [`Rns.negacyclicMul_ring`](../SigabaNeoStd/Lattices/GPU/Circuit/Negacyclic.lean)
-  computes the coefficients of multiplication on `Cslib.Negacyclic (ZMod q) N`.
-  [`packResidues`](../SigabaNeoStd/Lattices/GPU/Buffers.lean) uses the ABI's
-  little-endian vector encoding.
-- [Uniform laws](../SigabaNeoStd/Lattices/GPU/Circuit/UniformLaw.lean)
-  identify the byte interval and both finite rejection profiles. For a
-  uniform candidate below `N`, modulus `q` and `t` draws, the probability
-  of exhaustion is `((N % q) / N)^t`. Each successful residue has the
-  same mass, given by [`Rejection.law_some`](../SigabaNeoStd/Lattices/Algo/Rejection.lean).
-  The 33-bit profile packs two residues from the same successful candidate.
-  The 64-bit profile retains every successful coefficient even if the shared
-  failure bit is set.
-- [Binomial laws](../SigabaNeoStd/Lattices/GPU/Circuit/BinomialLaw.lean)
-  give the independent product of `ModuleLWE.coeffLaw` over all coefficients,
-  for both the bit-packed and byte-aligned coin formats.
+- The [arithmetic](../SigabaNeoStd/Lattices/GPU/Runtime/ArithmeticCircuits.lean)
+  and [conversion](../SigabaNeoStd/Lattices/GPU/Runtime/ConversionCircuits.lean)
+  circuits take one unsigned port. It contains the concatenated input
+  buffers in ABI order. Byte zero of the first input occupies the low bits.
+  The [operator](../SigabaNeoStd/Lattices/GPU/Runtime/Operator.lean) splits
+  the port at the buffer boundary and consumes zero coin bytes.
+- The four [samplers](../SigabaNeoStd/Lattices/GPU/Runtime/Distributions.lean)
+  use a uniform tape. They have no data inputs. The coin budget is eight
+  bytes per allocated word. Every lane receives its full allocation even
+  when it only needs the first few bits.
+- The [reply encoding](../SigabaNeoStd/GPU/ReplyCodec.lean) places the raw
+  output bytes below the 32-bit status. `exact_reply` and `faithful` give
+  the two directions of the correspondence, including failures.
 
-### Execution models
+For example, `Scale.kernel_correct v h fit` relates the compiled
+`lattice_rt_matrix_scale` entry to `(Scale.operator v).circuit` for all
+scalar and matrix inputs. `GaussianSample.kernel_correct v h fit` does the
+same for the finite Gaussian circuit. Use `.execution` for the PTX result
+on the circuit tape, `.deterministic rfl` for an empty tape, and
+`.distribution`, `.readbackLaw` or `.pageLaw` for the corresponding joint
+laws of typed results, ABI replies or displayed results. The
+[agreement](../SigabaNeoStd/GPU/CoinTape.lean) contains the exact tape
+length and `Subcircuit.Refines`.
 
-All three models use the same decoded instruction bodies. The order is
-explicit in the certificate.
+The [finite circuit construction](../SigabaNeoStd/Circuit/Unsigned/Finite.lean)
+tabulates the word specification as a NAND selection tree. It supplies a
+logical circuit and checked equation page. Its size can grow exponentially
+with the number of input and coin bits. The CUDA driver executes the
+compiled entry directly and never constructs this tree.
 
-- `.lachesis` is the default for the single-lane upstream word and RNS kernels.
-  It uses [the adapter to the Lachesis package](../SigabaNeoStd/GPU/PTX.lean).
-- `.grounded` is used for the independent matrix and row-product lanes.
-  [The order predicate](../SigabaNeoStd/GPU/PTX/Grid/Order.lean) adds an
-  acyclicity requirement on reads from writes and earlier instructions.
-  The proof constructs an admitted execution and checks all grounded
-  admitted executions. This extra condition matters because the model's
-  dependency relation can omit address and register dependencies.
-- `.interleaved` and native launches use
-  [an instruction interleaving model](../SigabaNeoStd/GPU/PTX/Block/Semantics.lean).
-  Every enabled schedule must make progress, preserve read-only memory and
-  finish with the same bytes. The model includes shared memory, collective
-  barriers, device-scope acquire/release additions and successful acquire
-  polls. Failed spins are stuttering steps. Cooperative launch requires
-  concurrent residency. The test driver queries occupancy before launch.
+These theorems describe a launch with the parameters encoded by the Lean
+specification. For example, the transform uses the supplied roots and
+scales and basis conversion uses the supplied source and target tables.
+The Python planner's selection of those values and composition of multiple
+launches are tested separately. A submission needs its own family proof.
 
-These are functional correctness statements for decoded PTX under the
-indicated execution models. They do not verify the CUDA compiler, PTX JIT,
-driver, host test code, weak-memory refinement of the interleaving model,
-randomness source, latency or side-channel properties.
+### Randomness and failure
 
-## Shared IR profiles
+Uniform residues use independent 64-bit rejection draws per coefficient
+and limb. Signed interval, binomial and Gaussian draws use one integer per
+coefficient shared by all limbs. `cbd_sample` subtracts two independent
+population counts of length `eta`. `gaussian_sample` is an integer rejection
+sampler with mass proportional to exp(−x²/(2σ²)) on the allowed signed
+64-bit values. Its positive width is an integer or binary64 value through
+2⁶³, so twice the squared numerator and each doubled remainder fit in
+128 bits. It accepts a magnitude bound or a bound on centered residues. Set
+`compact=True` for signed 64-bit outputs.
 
-An IR ID gives the operand types. The concrete **profile** specifies the
-packing and calculation. For example, the `transpose` reverses and
-negates polynomial coefficients. Applying a dense matrix transpose to that
-buffer would give a different function. The following profiles belong to the
-standard library. The table omits the `lattice.` prefix.
+The [sampler](../SigabaNeoStd/Lattices/GPU/cuda/runtime/sampling.cuh)
+uses a geometric proposal with a uniform remainder, or a uniform box for
+short intervals. It compares fresh bits to rational probabilities. The
+[Lean law](../SigabaNeoStd/Lattices/GPU/Runtime/Gaussian.lean) proves the
+exponential acceptance identity. Its `extended` theorem sums the mass of
+first accepting a value after each possible number of failed proposals.
+For independent random draws, `distribution` identifies the mass at every
+integer with the standard library's `gaussZ` conditioned by `PMF.filter`
+on the signed 64-bit support and the chosen cutoff. `normalize_parameters`
+proves that lowering an arbitrarily large CRT modulus or cutoff to the
+device arguments preserves this law.
 
-| IR ID | Subcircuit | Profile |
-| --- | --- | --- |
-| `matrix_add` | `Matrix.matrixAdd` | RNS sum, one conditional subtraction |
-| `matrix_sub` | `Matrix.matrixSub` | RNS difference, one conditional addition |
-| `matrix_neg` | `Matrix.matrixNegate` | RNS negation with zero preserved |
-| `matrix_scale` | `Rns.matrixScale` | Runtime scalar and one coefficient limb, normalized 128-by-64 reduction |
-| `matrix_mul` | `WordOps.matrixMul` | Both upstream paths, a strided negacyclic sum or a gadget column when the term count is zero |
-| `ring_automorphism` | `Automorphism.ringAutomorphism` | Bit-reversed evaluation slots, runtime exponent, power-of-two degree |
-| `multiply_monomial` | `WordOps.multiplyMonomial` | Exponent and sign, the fixed two-limb degree-1024 profile |
-| `modulus_switch` | `WordOps.modulusSwitch` | Rounded scaling of a word by 2048 over 2³² |
-| `modulus_reduce` | `Project.modulusReduce` | Unscaled projection onto selected RNS limbs, 32- or 64-bit CUDA specialization |
-| `rns_mod_up` | `Switching.rnsModUp` | Cooperative basis extension with a runtime table |
-| `rns_mod_down` | `Switching.rnsModDown` | Cooperative basis reduction with a runtime table and optional base addition |
-| `rns_mod_up_unary` | `Switching.rnsModUpUnary` | Extension with a fixed table |
-| `rns_mod_down_unary` | `Switching.rnsModDownUnary` | Alias of the fixed-table block switch |
-| `block_mod_switch` | `Switching.blockModSwitch` | Fixed-table reduction without the base addition |
-| `transpose` | `WordOps.transpose` | Constant pair preserved, reversed tail negated with the two upstream moduli |
-| `slice` | `Gather.slice` | Prefix of length `n` with `0 < n ≤ m < 2³²`, both word sizes |
-| `concat` | `Concat.concat` | Rows, columns or block diagonal, 1–8 limbs per copy batch |
-| `gadget_decompose` | `WordOps.gadgetDecompose` | Base-four digits of the rounded upper 16 bits, including a partial last group |
-| `extract_coefficient` | `Gather.extractCoefficient` | Runtime index with zero for out-of-range access, both word sizes |
-| `lift_to_const_poly` | `WordOps.liftToConstPoly` | Byte view of the constant coefficient |
-| `pack_poly_coeffs` | `WordOps.packPolyCoeffs` | One message word encoded as a signed eighth of the torus |
-| `threshold_decode` | `WordOps.thresholdDecode` | One bit from the first and last bytes |
-| `select` | `Rns.select` | A byte flag and two limb arrays |
-| `inner_product` | `WordOps.innerProduct` | One row of the batch product |
-| `batch_inner_product` | `WordOps.batchInnerProduct` | The same row circuit as `row_select_sum`, with 630 columns |
-| `row_select_sum` | `WordOps.rowSelectSum` | Runtime row and column bounds, low 32 bits of the row sum |
-| `row_dot_product` | `Product.rowDotProduct` | Two rows of RNS dot products over evaluation slots |
-| `uniform_residue_sample` | `WordOps.uniformResidueSample` | First accepted 33-bit candidate in 128 trials, two limbs and failure flag |
-| `uniform_interval_sample` | `WordOps.uniformIntervalSample` | Uniform byte from the coin tile |
-| `gaussian_sample` | `WordOps.gaussianSample` | the upstream difference of two 129-bit population counts modulo `q` |
-| `trapdoor_sample` | `Trapdoor.trapdoorSample` | No inputs. Returns the public row and secret matrix in one key port with an abort bit. |
-| `preimage_sample` | `Trapdoor.preimageSample` | A key port and a canonical target polynomial. Returns a signed preimage with a failure flag. |
+The [four distribution proofs](../SigabaNeoStd/Lattices/GPU/Runtime/Distributions.lean)
+describe a single launch with a finite uniform tape. [`Sample.Law`](../SigabaNeoStd/Lattices/GPU/Runtime/SampleLaw.lean)
+relates any observation of the ABI coin bytes, status and output to the
+same observation of the Lean algorithm on uniform bits. It uses
+[uniqueness of readback](../SigabaNeoStd/GPU/Readback.lean) and the exact
+little-endian packing, including unused suffixes. The finite Gaussian
+specification models the [proposal and acceptance loop](../SigabaNeoStd/Lattices/GPU/Runtime/GaussianSpec.lean)
+with its bit and attempt budgets. The ideal law above assumes an unlimited
+supply of independent draws. The finite theorem retains the probability of
+exhaustion and makes no claim about the host retry loop.
 
-Matrix addition, subtraction and negation use the 256-thread PR 181 grid,
-including its final partial block. No serial versions of these operations
-are registered. The row product uses 256 lanes and 8,192 slots per limb.
-[`Product.row_dot`](../SigabaNeoStd/Lattices/GPU/Run/Product/Dot.lean) gives
-the modular sum for reduced operands, `2⁵¹ ≤ q < 2⁵⁷` and reciprocal
-`⌊2¹¹⁴/q⌋`. The word-level certificate itself does not need these restrictions.
+A fixed tape can run out. An exhausted lane sets status 1 and the caller
+must discard the result. For Gaussian and uniform rejection sampling, `Driver.sample`
+extends every lane's original bit prefix and increases the attempt budget.
+Redrawing short tapes on failure can bias the distribution.
 
-The `WordOps` rows and the coefficient operations `Rns.matrixScale` and
-`Rns.select` retain the single-thread ABI registered by upstream. In particular,
-`matrix_mul` computes the strided sum or gadget column described above.
-The native dense matrix kernels in upstream have different interfaces and
-are outside these profiles.
+### Certifying a submission
 
-The table conversions operate on 8,192 slots with 49,168 words per table,
-256 lanes per block and 16,896 bytes of dynamic shared memory. For the runtime
-port, a zero divisor is encoded as one. [`RuntimeTable.raw`](../SigabaNeoStd/Lattices/GPU/Circuit/RuntimeTable.lean)
-proves that valid inputs reach the kernel unchanged. The four split-phase
-entries for each conversion are retained from upstream as GPU regression references.
-The certificates and exports use the cooperative entries.
+The caller chooses the submission, device implementation and image list.
+[The audit](../tests/GPU.lean) binds the submission to its owner with
+`SigabaNeo.Check.bindSubmission`. It reconstructs the entire expected
+theorem type from the checked submission data. The only permitted goals
+are in [the family interface](../SigabaNeoStd/GPU/Family.lean).
 
-For native projection a call covers up to 64 source limbs and 65,535 groups of
-128 coefficients. Each input of a copy batch has at most 65,535 polynomials.
-Indexed gather clears the result before the launch so an out-of-range index
-reads back as zero. A prefix slice writes all of its result directly.
+* `FixedCorrect u.data backend images` requires the implementation of
+  `u.data.algorithm κ i` for every κ and algorithm index. The execution
+  theorem covers every input and every tape. `fixed_deterministic` gives
+  execution on an empty tape for deterministic signatures. `fixed_distribution` proves
+  equality of the joint output law under the uniform byte convention.
+* `GrowingCorrect u.data backend images` requires `u.data.Realized` and the
+  complete interaction of the submitted NAND network for every κ, name
+  and input. Each deterministic step has a device certificate at every
+  transcript length. `growing_read` links the device response to each event.
+  `growing_joint` gives equality of the output and final
+  state for every common oracle handler. The contract leaves the external
+  handler itself outside the implementation claim.
 
-All five shared samplers have distribution theorems. The name `gaussian_sample` denotes a centered binomial sampler in
-this ABI. The proof concerns this exact finite law. A continuous or ideal
-discrete Gaussian would have a different law.
+The theorem must be closed. Extra premises, checks at the problem's preview
+index, a custom circuit with the same dimensions and a proof of the
+submission's cost do not satisfy the goal. Every actual launch must use a
+selected image. A controller must perform a launch on each path.
+`images` is a nonempty explicit list of named artifacts with distinct
+symbols. The audit compares their bytes against the current PTX module or
+its extracted entry and dependencies, replays the submitted proof closure
+and checks the standard axiom policy. This proves a statement about the
+Lean backend and decoded PTX. CUDA compilation, the Python launcher and the
+physical device remain outside the Lean kernel.
 
-`proofs.additional` contains constituent RNS operations, a batched
-coefficient-basis change and the original two-limb word profiles for
-extraction and slicing. The word profiles reuse one CUDA entry. They are
-separate from the runtime-indexed gather.
+The source and runtime tests, the Gaussian weight calculation and the
+individual subcircuit proofs above are separate results. They supply no
+GPU certificate for ExpLUT or any other submission on their own.
+
+### ExpLUT on runtime PTX
+
+The [submission certificate](../AdvancedCryptography/PE/ExpLUT/GPU.lean)
+binds `correct` to `AdvancedCryptography.ExpLUT.data`. It covers every κ,
+algorithm name, input and external reply, including rejected inputs. The
+submitted program supplies `setup`, `enc`, `keyGen`, `dec` and `Sim`.
+Its original dimensions, modulus, tape lengths and NAND costs are unchanged.
+
+The [staged interpreter](../SigabaNeoStd/Circuit/Staged/Program.lean)
+uses the program's guards and buffer operations. Coverage is checked
+before inlining. The [single-pass runner](../SigabaNeoStd/GPU/Staged/Controller.lean)
+requests one block of bits per randomized component. It checks the exact
+length before starting the component. Deterministic calls consume no
+randomness. The [projection](../SigabaNeoStd/Circuit/Staged/Commands.lean)
+expands each block into the original ordered fair draws for the proof.
+Each call must resolve to its component meaning for
+**every** parameter list, input and tape. Six host components handle
+layout, constants and framing. The submission owns its table parser.
+The [18 arithmetic and sampling components](../SigabaNeoStd/Lattices/GPU/Runtime/Components.lean)
+use five entries extracted from `runtime.ptx`.
+
+| PTX entry | Role |
+| --- | --- |
+| `lattice_rt_widen_add` | Add unsigned 32-bit limbs with the carry, including the event header and payload |
+| `lattice_rt_window_dot` | Compute overlapping sums of 16-bit products for groups of independent negacyclic products |
+| `lattice_rt_wide_lt` | Compare multiword integers, including the Gaussian acceptance tests |
+| `lattice_rt_select` | Select words for signed routing, lookup coefficients, masks and residue conversion |
+| `lattice_rt_bit_count` | Count packed tape bits for the centered binomial component |
+
+Each [tile](../SigabaNeoStd/Lattices/GPU/Runtime/Tile.lean) has a proof
+of admissible storage and execution of the decoded grid in the interleaved
+model. The 2²⁰-element page size bounds transfers. A partial page, a
+product with no terms, a carry past a word boundary and a width larger
+than one page all have defined semantics. The host packs, aligns and
+reconstructs limbs. It combines partial sums and reduces modulo 2ᴷ − 1.
+This avoids assuming a factorization of the submitted modulus. The
+[window layout](../SigabaNeoStd/Lattices/GPU/Runtime/Windows.lean)
+packs multiple matrix entries in one grid and shares overlapping operand
+windows. The host does not materialize the quadratic table of digit pairs.
+
+The [finite Gaussian](../SigabaNeoStd/Lattices/GPU/Runtime/GaussianTape.lean)
+uses the exact dyadic tape of the submitted component. Each coefficient
+owns 8X² proposals. Its first accepted value wins and exhaustion gives
+zero. A batch can stop once every coefficient has a value. It indexes the
+supplied tape once, reads just the current proposals with the full stride
+between coefficients, and keeps the earliest success in a compact array.
+The tape allocation stays the same. The extensible `gaussian_sample` interface
+described above is separate. Using it here would change the experiment.
+
+* `event` proves execution of the next response directly from the variable-length
+  history. `execution` and `read` cover the framed device interface.
+  The finite Boolean [step circuit](../SigabaNeoStd/Circuit/Staged/Signal.lean)
+  is an exponential-size logical witness. Its truth table and maximum width
+  are never needed by the direct response or single-pass runner.
+* `online` proves equality of the full interaction trees for the single-pass
+  interpreter with the modeled transport. `joint` specializes this result
+  to the joint law of the output and the final oracle state.
+* The certificate concerns these five entries. The [other 24 entries](#execution-proofs-for-the-runtime-entries)
+  have their own execution proofs. The generic double CRT planner and the
+  MP12 module are independent APIs.
+
+The proof uses unbounded host storage. Even at κ = 0 and the smallest
+positive width, the circuit gives b ≥ 8, K ≥ 589824 and N ≥ 512. The
+`A^aut` tensor alone has 16 b K³ ring elements, or at least
+991470287811447751905902592 bytes at the submitted encoding. Hardware
+tests exercise the component calls on feasible inputs. They cannot run
+a complete instance of that submitted setup on today's hardware.
 
 ## Reproduction
 
-From the SigabaNeo project root, with the pinned Lake dependencies available,
-run the following checks. Lean builds and checks the saved compiler output
-without a CUDA toolkit or an upstream checkout.
+Run the entry regressions and the catalog checks from the project root.
 
 ```sh
 python3 -B python/check_layout.py
 lake build SigabaNeoStd.Lattices.GPU SigabaNeo.Trusted.Check
+lake env lean -s 131072 tests/GPURuntimeProofs.lean
+lake env lean -s 131072 tests/MP12Proofs.lean
 gpu=SigabaNeoStd/Lattices/GPU/cuda
-python3 -B "$gpu/check_gpu.py" --lean
+python3 -B "$gpu/check_gpu.py"
 ```
 
-[`check_gpu.py`](../SigabaNeoStd/Lattices/GPU/cuda/check_gpu.py) checks source
-and PTX hashes, symbol sets, entry selection, opcodes and aliases. With
-`--lean` it compares the PTX bytes with the built Lean literals. For each
-catalog entry the test checks that the conclusion names the implementation
-and subcircuit. For a tape model it checks the agreement statement and
-the law of the output on uniform bytes. For PTX certificates it checks
-that the artifact holds the registered symbol and bytes.
-For a single entry it checks definitional equality of the selected image in
-the Lean kernel. For controllers and the two-width projection it follows the
-implementation definitions to check the set of images.
-A stale build can survive a change to an `include_str` input. If this
-happens, rebuild its importing file in `Artifacts` before retrying.
+The normal test suite requires the GPU certificate for
+`AdvancedCryptography.ExpLUT`. It checks that
+`AdvancedCryptography/PE/ExpLUT/GPU.lean` exists before building, so a
+deleted module's cached object cannot satisfy the test. In that module
+the required closed theorem has the following type, with names relative to
+`AdvancedCryptography.ExpLUT.GPU`.
 
-For an independent kernel replay, allow substantial time, memory and stack
-space.
+```lean
+theorem correct : SigabaNeo.Hardware.GrowingCorrect
+    AdvancedCryptography.ExpLUT.data backend images
+```
+
+A missing source, missing theorem or failed GPU audit makes
+`./tests/run.sh` fail. The [runtime entry tests](../tests/GPURuntimeProofs.lean)
+and [MP12 tests](../tests/MP12Proofs.lean) separately check the public
+theorem types, entry lists and allowed axioms.
+
+For an implementation verdict, build the submission and its GPU proof
+module, then pass all six fully qualified names. The owner and proof
+module are Lake module names. The submission and certificate are theorem
+names. The backend and image list are closed definitions.
 
 ```sh
-ulimit -s 131072
-LEAN_NUM_THREADS=3 lake env lean -s 131072 --run tests/GPU.lean
+lake -d "$project" build "$proof_module"
+LEAN_PATH="$project/.lake/build/lib/lean" \
+  python3 -B "$gpu/check_gpu.py" --lean --submission \
+    "$owner" "$submission" "$proof_module" "$backend" "$images" "$theorem"
 ```
 
-[The replay test](../tests/GPU.lean) uses `SigabaNeo.Check.replayModules`
-on a disjoint import base and `proofAxioms` on the replayed results. The
-only allowed axioms are `propext`, `Classical.choice` and `Quot.sound`.
-These are library theorems. A `sigaba verify` submission verdict requires an
-actual problem and submission, and approval of a problem reference is a
-separate step.
+`--lean` without a target fails. No catalog flag can relax the requested
+goal. The [audit](../tests/GPU.lean) uses `SigabaNeo.Check.replayModules`
+on a disjoint import base and `proofAxioms` on the replayed declarations.
+Only `propext`, `Classical.choice` and `Quot.sound` are allowed. The
+submission verdict from `sigaba verify` and approval of a problem reference
+are separate checks. Rebuild modules using `include_str` if their literals
+are stale after changing an artifact.
+
+### Running the ExpLUT component tests
+
+The [test](../tests/GPURuntime.lean) calls the same service as the
+certificate. The standard suite runs all component tests on the default
+kernel model and separately audits the family proof. Use `--protocol`
+for framing, requests, tape validation and readback alone. Use `--cuda`
+to run the complete component tests on the device. The
+[transport](../SigabaNeoStd/Lattices/GPU/Runtime/CUDA.lean)
+registers the selected image bytes once per process. The Python driver
+checks them against the isolated entries, checks each launch against the
+planner, and returns the raw bytes. The Lean continuation reads those
+bytes. The driver does not implement a second copy of the arithmetic.
+
+```sh
+python3 -B python/check_layout.py
+lake -d AdvancedCryptography build PE.ExpLUT.GPU SigabaNeoStd.Lattices.GPU.Runtime.CUDA
+export LEAN_PATH="$PWD/AdvancedCryptography/.lake/build/lib/lean"
+lake env lean -s 131072 --run tests/GPURuntime.lean
+lake env lean -s 131072 --run tests/GPURuntime.lean --cuda
+```
+
+An optional argument after `--cuda` selects the exported
+`gpu_driver.py`. The test covers all 25 component names, independent
+matrix outputs in one grid, widths on both sides of 64 bits, exact
+Gaussian tapes, early termination across three independent coefficient
+tapes totaling 143,424 bits, rejection of short and long tapes, and the
+output, draw and oracle encodings.
 
 ### CUDA and source audit
 
-The compiler used for the pinned artifacts is CUDA 13.1, nvcc V13.1.80.
-For an independent source comparison the checkout must contain all the
-Git objects recorded in the catalog. Its working tree may be on any branch.
-Each option is usable separately.
+The pinned compiler is CUDA 13.1, nvcc V13.1.80. The optional
+`--upstream` check reads the shared IR identifiers at revision
+`3f183da88` in a local Git checkout. It skips scheme-specific names.
+The [catalog](../SigabaNeoStd/Lattices/GPU/cuda/catalog.json) checks that
+each of the 32 shared operations has one driver. Thirty use the generic
+runtime and two use the [MP12 controllers](../SigabaNeoStd/Lattices/GPU/Trapdoor/README.md).
+Several operations share a kernel and differ in their arguments or launch
+sequence. The runtime also provides auxiliary operations.
 
 ```sh
 gpu=SigabaNeoStd/Lattices/GPU/cuda
-python3 -B "$gpu/check_gpu.py" --upstream /path/to/upstream --rebuild --lean
+python3 -B "$gpu/check_gpu.py" --upstream /path/to/upstream --rebuild
 python3 -B "$gpu/check_gpu.py" --export /tmp/sigaba-ptx
-python3 -B "$gpu/test_gpu.py" --repeat 3
+python3 -B "$gpu/test_runtime_gpu.py" --repeat 3
 for tool in memcheck synccheck racecheck
 do
   compute-sanitizer --tool "$tool" --target-processes application-only \
-    --error-exitcode 91 python3 -B "$gpu/test_gpu.py"
+    --error-exitcode 91 python3 -B "$gpu/test_runtime_gpu.py"
 done
 ```
 
-`--rebuild` regenerates every module and assembles each certified entry with
-`ptxas` in a temporary directory. After all requested checks pass,
-`--export` writes a `kernels.json` and the actual single-entry bytes for
-the ABI-v1 bindings. In this export,
-`lattice.extract_coefficient` and `lattice.slice` select the two-limb `tfhe_extract`
-profiles. The native gather entries in the table use their own descriptors
-and are excluded from the ABI-v1 export.
+`--rebuild` recompiles the runtime in a temporary directory, compares
+the PTX bytes and assembles the module and all 29 isolated entries.
+Use `--update-runtime` after an intentional runtime source change, then
+rebuild the Lean bindings. `--export` writes `ptx/runtime.ptx`,
+`kernels.json`, `gpu_runtime.py` and `gpu_driver.py`. The exported driver
+checks the PTX digest and the complete dispatch table.
 
-[The device tests](../SigabaNeoStd/Lattices/GPU/cuda/test_gpu.py)
-compare output bytes, status, guards and read-only data. They exercise
-both the complete nvcc module and the certified entry for multi-entry modules.
-The [test driver](../SigabaNeoStd/Lattices/GPU/cuda/gpu_driver.py) reuses
-pinned staging memory and a stream-ordered device allocation. It submits
-asynchronous transfers on a nonblocking stream and waits for an event at
-the readback boundary. The transfer includes guards and read-only views
-to check for stray writes. Independent calls can share immutable inputs
-and have separate output and status views. Each split RNS phase reads
-the preceding output on the same stream. All four outputs are checked
-after one download.
-
-Tests report kernel invocations, host submissions and readbacks
-separately. The driver uses `ptxas` for all PTX 9.1 images so that drivers
-limited to PTX 9.0 can load them as cubins.
-The GPU must support the recorded targets, memory pools and cooperative launch.
+The [runtime tests](../SigabaNeoStd/Lattices/GPU/cuda/test_runtime_gpu.py)
+compare against independent integer and random-tape calculations. The
+[driver](../SigabaNeoStd/Lattices/GPU/cuda/gpu_driver.py) checks status,
+guards and immutable inputs. It uses asynchronous copies on a nonblocking
+stream and waits for an event at readback. Resident buffers can stay on
+the device across submissions. The MP12 module has its own
+[build and device checks](../SigabaNeoStd/Lattices/GPU/Trapdoor/README.md#checks).
 
 ### Provenance
 
-- [The CUDA sources](../SigabaNeoStd/Lattices/GPU/cuda) are the implementation.
-  [Generated PTX](../SigabaNeoStd/Lattices/GPU/cuda/generated) is checked in
-  to make proofs reproducible without running nvcc. Multi-entry modules
-  are stored once. [The extractor](../SigabaNeoStd/GPU/PTX/EntryText.lean)
-  keeps the target header, referenced shared declarations and original entry.
-  The proof generator builds ordinary Lean equalities for decoding that literal.
-- Revision `3f183da88` supplies the shared IR, parallel matrix operations,
-  paired row product and cooperative RNS kernels. The manifest selects
-  ranges of `lattice_ir_abi_v1.cu`. Removing unrelated entries
-  changes the nvcc function number in local branch labels. The audit checks
-  byte equality against the original PTX after consistently normalizing
-  that number within each function and translating the upstream namespace
-  to `lattice.` for operation IDs and `lattice_` for CUDA symbols. It also checks the original
-  module hash against the registry. The automorphism entry uses the
-  original slot permutation and dispatch loop with a six-argument ABI
-  adapter. Its source ranges select only the required functions from
-  the upstream headers.
-- Revision `4e37b9c3c` supplies the word and coefficient kernels. Their original
-  single-thread launch is part of their ABI. The build follows the upstream
-  header-version adjustment and comment stripping where the original
-  artifact uses them. The original symbol names survive compilation.
-- Revision `474fd52a4` supplies the native CUDA matrix operations. The catalog
-  records the source ranges and the two template instantiations. The local
-  descriptor type is `RawMatrixLimb`.
+- The [runtime CUDA sources](../SigabaNeoStd/Lattices/GPU/cuda) and
+  [MP12 sources](../SigabaNeoStd/Lattices/GPU/Trapdoor/cuda) each produce
+  a single PTX module independent of the runtime arguments. Both modules
+  are checked in so Lean can build without nvcc. For the generic runtime,
+  [entry extraction](../SigabaNeoStd/GPU/PTX/EntryText.lean) retains the
+  target header, shared declarations and reachable device functions.
+  The decoder proofs establish ordinary Lean equalities for those literals.
 - [The PTX adapter](../SigabaNeoStd/GPU/PTX.lean) imports `Front.Prog` from the
   [Lachesis fork](https://github.com/MachinaIO/Lachesis/tree/6accf87c32bc8a0a18c333435df9778cd9040dc9).
   Its root Lake package builds the front end and model on the same Lean and

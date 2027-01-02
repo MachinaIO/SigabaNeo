@@ -4,8 +4,8 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Filter
 /-!
 # Exponent arithmetic in the two scalar CUDA paths
 
-The white path converts a distance once. The gadget path splits a 128-bit
-distance into two limbs, scales by an exact power of two and multiplies
+The white path converts a distance once. The gadget path splits a 192-bit
+distance into three limbs, scales by an exact power of two and multiplies
 by an outward-rounded reciprocal. The denominator stays factored throughout.
 Error budgets in this file are multiples of 2⁻⁵².
 -/
@@ -107,7 +107,7 @@ theorem reciprocal (h : Encloses 8 x l u) (hx : 0 < x) :
     rw [div_mul_eq_mul_div, div_mul_eq_mul_div, div_le_div_iff₀ hl hx]
     linarith only [h.lower.1, hx]
 
-theorem narrow (h : Encloses 20 x l u) (hl : l < 64) : u - l ≤ 1 / 2^40 := by
+theorem narrow (h : Encloses 24 x l u) (hl : l < 64) : u - l ≤ 1 / 2^40 := by
   linarith only [hl, h.lower.1, h.upper.2]
 
 end Encloses
@@ -122,6 +122,26 @@ theorem split_bounds (d : ℕ) : Encloses 3 d (split down d) (split up d) := by
     (by norm_num : (0:ℝ) ≤ 2^64)).add (Encloses.rounded (Nat.cast_nonneg (d % 2^64)))
   rw [e] at h
   exact h.round (by norm_num) (by norm_num)
+
+/-- The high word is combined with the already rounded low pair. -/
+def triple (f : ℝ → ℝ) (d : ℕ) : ℝ :=
+  f (f (d / 2^128 : ℕ) * 2^128 + split f (d % 2^128))
+
+theorem triple_sum (d : ℕ) :
+    Encloses 3 d (down (d / 2^128 : ℕ) * 2^128 + split down (d % 2^128))
+      (up (d / 2^128 : ℕ) * 2^128 + split up (d % 2^128)) := by
+  have e : ((d / 2^128 : ℕ) : ℝ) * 2^128 + ((d % 2^128 : ℕ) : ℝ) = d := by
+    exact_mod_cast Nat.div_add_mod' d (2^128)
+  have hd := Nat.cast_nonneg (α := ℝ) (d / 2^128)
+  have t := Encloses.rounded hd
+  have s : Encloses 3 (d / 2^128 : ℕ) (down (d / 2^128 : ℕ)) (up (d / 2^128 : ℕ)) :=
+    ⟨t.nonneg,⟨by linarith only [hd,t.lower.1],t.lower.2⟩,
+      ⟨t.upper.1,by linarith only [hd,t.upper.2]⟩⟩
+  have h := (s.scale (by norm_num : (0:ℝ) ≤ 2^128)).add (split_bounds (d % 2^128))
+  rwa [e] at h
+
+theorem triple_bounds (d : ℕ) : Encloses 5 d (triple down d) (triple up d) :=
+  (triple_sum d).round (by norm_num) (by norm_num)
 
 end Double
 
@@ -141,8 +161,8 @@ def value : Argument → ℝ
 def data : Argument → FilterData
   | .white d w => bounds (down ((down d / w) * (down d / w))) (up ((up d / w) * (up d / w)))
   | .gadget d a b w =>
-    let l := Double.split down d / w
-    let u := Double.split up d / w
+    let l := Double.triple down d / w
+    let u := Double.triple up d / w
     let rlo := down (1 / up (Double.split up a * Double.split up b))
     let rhi := up (1 / down (Double.split down a * Double.split down b))
     bounds (down (down (l*l) * rlo)) (up (up (u*u) * rhi))
@@ -152,15 +172,15 @@ def valid : Argument → Prop
   | .gadget _ a b _ => 0 < a ∧ 0 < b
 
 theorem enclosure (x : Argument) (h : x.valid) :
-    Encloses 20 x.value x.data.lo x.data.hi := by
+    Encloses 24 x.value x.data.lo x.data.hi := by
   cases x with
   | white d w =>
     have hd := (Encloses.rounded (Nat.cast_nonneg (α := ℝ) d)).divide (Nat.cast_nonneg w)
     rw [value, sq]
     exact hd.mul hd (by norm_num) (by norm_num) (by norm_num)
   | gadget d a b w =>
-    have hd := (split_bounds d).divide (Nat.cast_nonneg w)
-    have hs := hd.mul hd (k := 8) (by norm_num) (by norm_num) (by norm_num)
+    have hd := (triple_bounds d).divide (Nat.cast_nonneg w)
+    have hs := hd.mul hd (k := 12) (by norm_num) (by norm_num) (by norm_num)
     have hm := (split_bounds a).mul (split_bounds b) (k := 8) (by norm_num)
       (by norm_num) (by norm_num)
     obtain ⟨ha, hb⟩ := h

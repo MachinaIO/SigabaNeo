@@ -18,10 +18,10 @@ open Mac (Site)
 
 set_option exponentiation.threshold 1024
 
-/-- Relative register numbers in the reference listing. Every use verifies
+/-- Relative register numbers in the shared cutoff. Every use verifies
 the decoded instructions and branch destinations at the target site. -/
 def body (i k : ℕ) : List PInstr :=
-  ((white_kernel.body.drop (733+i)).take k).map (relative 650)
+  ((white_kernel.body.drop (1120+i)).take k).map (relative 994)
 
 def Slice (c : Site) (C : List PInstr) (i k : ℕ) : Prop :=
   At c.base (body i k) C (c.entryPc+i) k

@@ -14,7 +14,7 @@ to 53 significant bits, to nearest and with an unbounded exponent, and satisfies
 Under the contract for both conversions and the division the hint is within `2^-12` of the
 exact quotient whenever that quotient is at most `2^39` in absolute value. The corrections
 `fix` then return the mathematical floor and remainder, the final range check of `sample` never
-fires, and the distance computed from them is the integer distance recorded in `Source`.
+fires, and the distance can be computed from the integer remainder.
 
 This is a numerical model for the normal range. It has no subnormal numbers, overflow or
 special values, and it is not derived from the compiled PTX.
@@ -175,102 +175,10 @@ theorem sample_floor {c : ℤ} {D : ℕ} {q : ℝ} (hD : 0 < D) (h : Hint c D q)
     congr 1
     linear_combination -(Int.emod_add_mul_ediv c D)
 
-/-! ## The three call sites of `sample_g` -/
+/-! ## Sampling a redundant digit -/
 
 /-- A redundant digit: `sample(0, 1, …)`. -/
 theorem extra_exact {q : ℝ} (h : Hint 0 1 q) : Exact 0 1 q :=
   sample_floor Nat.one_pos h (by norm_num)
-
-theorem extra_arg (b : ℕ) {q : ℝ} (h : Exact 0 1 q) (z : ℤ) :
-    (Source.extra b).arg z = .gadget (distance 0 1 ⌊q⌋ z) 1 1 (2^gLog b) := by
-  have e : distance 0 1 ⌊q⌋ z = z.natAbs := by
-    rw [h.2.2]
-    congr 1
-    push_cast
-    ring
-  rw [e]
-  rfl
-
-/-- The lift: `sample(-v, q, …)`. -/
-theorem lift_exact (v : ZMod 2013265921) {q : ℝ}
-    (h : Hint (-(v.val:ℤ)) 2013265921 q) : Exact (-(v.val:ℤ)) 2013265921 q := by
-  refine sample_floor (by norm_num) h ?_
-  have hv : (v.val:ℝ) < 2013265921 := by exact_mod_cast v.val_lt
-  push_cast
-  rw [abs_div, abs_neg, abs_of_nonneg (Nat.cast_nonneg _), abs_of_pos (by norm_num),
-    div_le_iff₀ (by norm_num)]
-  linarith
-
-theorem lift_arg {b n : ℕ} (pr : Radix 2013265921 b n (Profile.G b) 0) (v : ZMod 2013265921)
-    {q : ℝ} (h : Exact (-(v.val:ℤ)) 2013265921 q) (z : ℤ) :
-    (Source.lift pr v).arg z =
-      .gadget (distance (-(v.val:ℤ)) 2013265921 ⌊q⌋ z) (normAt b n) 1 (2^gLog b) := by
-  have e : distance (-(v.val:ℤ)) 2013265921 ⌊q⌋ z = (Radix.liftTarget v z).natAbs := by
-    rw [h.2.2, Radix.liftTarget]
-    congr 1
-    ring
-  rw [e]
-  rfl
-
-/-- A reachable digit center is at most `32 G ≤ 2^39` in absolute value. -/
-theorem digit_ratio (b i : ℕ) (x : ℤ)
-    (hx : |(x:ℝ)| ≤ 32 * Profile.G b * Real.sqrt (Digits.norm b (i+1))) :
-    |((x * (b:ℤ)^(i+1) : ℤ) : ℝ) / (normAt b (i+1) : ℕ)| ≤ 2^39 := by
-  have hn := Digits.norm_pos b (i+1)
-  have hs := Real.sqrt_pos.mpr hn
-  have hsq := Real.sq_sqrt hn.le
-  have hB : (b:ℝ)^(i+1) ≤ Real.sqrt (Digits.norm b (i+1)) :=
-    (le_abs_self _).trans (Real.abs_le_sqrt (Digits.norm_ge b (i+1)))
-  have hg := G_le b
-  have hG : 0 < Profile.G b := by unfold Profile.G; positivity
-  have hB0 : (0:ℝ) ≤ (b:ℝ)^(i+1) := by positivity
-  rw [normAt_eq]
-  push_cast
-  rw [abs_div, abs_mul, abs_of_pos hn, abs_of_nonneg hB0, div_le_iff₀ hn]
-  have h1 := mul_le_mul hx hB hB0 (by positivity)
-  have h2 := mul_le_mul_of_nonneg_right hg (sq_nonneg (Real.sqrt (Digits.norm b (i+1))))
-  linarith
-
-/-- A digit: `sample(h * weight, norm, …)`. -/
-theorem digit_exact (b i : ℕ) (x : ℤ) {q : ℝ}
-    (hx : |(x:ℝ)| ≤ 32 * Profile.G b * Real.sqrt (Digits.norm b (i+1)))
-    (h : Hint (x * (b:ℤ)^(i+1)) (normAt b (i+1)) q) :
-    Exact (x * (b:ℤ)^(i+1)) (normAt b (i+1)) q :=
-  sample_floor (normAt_pos b (i+1)) h (digit_ratio b i x hx)
-
-theorem digit_arg (b i : ℕ) (x : ℤ) (hb : 2 ≤ b) (hi : b^(i+1) < 2013265921) {q : ℝ}
-    (h : Exact (x * (b:ℤ)^(i+1)) (normAt b (i+1)) q) (z : ℤ) :
-    (Source.digit b i x hb hi).arg z =
-      .gadget (distance (x * (b:ℤ)^(i+1)) (normAt b (i+1)) ⌊q⌋ z)
-        (normAt b (i+1)) (normAt b i) (2^gLog b) := by
-  rw [h.2.2]
-  rfl
-
-/-- The digit operands fit `i128` and `uint64_t` while the weight is below the modulus. -/
-theorem digit_widths {b : ℕ} (hb : 2 ≤ b) (i : ℕ) (x : ℤ) (hw : b^(i+1) < 2013265921)
-    (hx : |(x:ℝ)| ≤ 32 * Profile.G b * Real.sqrt (Digits.norm b (i+1))) :
-    normAt b (i+1) < 2^63 ∧ |x * (b:ℤ)^(i+1)| < 2^102 := by
-  have hn := Digits.norm_pos b (i+1)
-  have hB0 : (0:ℝ) < (b:ℝ)^(i+1) := by positivity
-  have hB : (b:ℝ)^(i+1) < 2^31 := by
-    have : ((b^(i+1) : ℕ) : ℝ) < 2013265921 := by exact_mod_cast hw
-    push_cast at this
-    linarith
-  have ht := norm_le_twice hb (i+1)
-  have hBB : ((b:ℝ)^(i+1))^2 < 2^62 := by nlinarith
-  have hs : Real.sqrt (Digits.norm b (i+1)) ≤ 2 * (b:ℝ)^(i+1) :=
-    Real.sqrt_le_iff.mpr ⟨by positivity, by nlinarith⟩
-  have hg := G_le b
-  have hG : 0 < Profile.G b := by unfold Profile.G; positivity
-  constructor
-  · exact normAt_lt hb hw
-  · have h1 : |(x:ℝ)| ≤ 2^40 * (b:ℝ)^(i+1) := by
-      have := mul_le_mul_of_nonneg_left hs (by positivity : 0 ≤ 32 * Profile.G b)
-      nlinarith
-    have : |((x * (b:ℤ)^(i+1) : ℤ) : ℝ)| < 2^102 := by
-      push_cast
-      rw [abs_mul, abs_of_pos hB0]
-      nlinarith
-    exact_mod_cast this
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Geometric

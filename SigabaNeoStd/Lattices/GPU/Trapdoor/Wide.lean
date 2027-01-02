@@ -206,13 +206,13 @@ theorem initial_eq (r : ℕ) :
 
 /-- Unfold a division step to the high-to-low comparison, word shifts
 and unsigned borrow chain used by the CUDA quotient loop. -/
-theorem divide_step (b i n a : ℕ) (hb : b < 2^256) :
+theorem divide_step (b i n a : ℕ) (hb : b < 2^384) :
     divide b (i+1) n a =
-      if ge 8 (shl 8 n 0) b then divide b i (sub 8 (shl 8 n 0) b 0) (a ||| 2^i)
-      else divide b i (shl 8 n 0) a := by
-  have hs : Fixed.shl 8 n < 2^(32*8) := Nat.mod_lt _ (by positivity)
-  have hg : ge 8 (Fixed.shl 8 n) b = true ↔ b ≤ Fixed.shl 8 n := by
-    rw [ge_iff, Nat.mod_eq_of_lt hs, Nat.mod_eq_of_lt (show b < 2^(32*8) from hb)]
+      if ge 12 (shl 12 n 0) b then divide b i (sub 12 (shl 12 n 0) b 0) (a ||| 2^i)
+      else divide b i (shl 12 n 0) a := by
+  have hs : Fixed.shl 12 n < 2^(32*12) := Nat.mod_lt _ (by positivity)
+  have hg : ge 12 (Fixed.shl 12 n) b = true ↔ b ≤ Fixed.shl 12 n := by
+    rw [ge_iff, Nat.mod_eq_of_lt hs, Nat.mod_eq_of_lt (show b < 2^(32*12) from hb)]
   simp only [divide, shl_eq, hg, sub_eq _ _ _ hs hb]
 
 /-- All successive products in the exponentiation, with a carry at each

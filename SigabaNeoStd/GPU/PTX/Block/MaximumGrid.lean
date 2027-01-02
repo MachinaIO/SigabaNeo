@@ -28,25 +28,41 @@ theorem Executes.map {F G : State T → Prop} (h : Executes P W F)
   obtain ⟨k,hk⟩ := h
   exact ⟨k,hk.map fun x hx => ⟨hx.1,f x hx.2.1,hx.2.2⟩⟩
 
-theorem Run.finish (run : Run P (fun _ => True) 2 w cap result R W (initial P) N)
-    (start : w.Has P.init 0) (exactMax : ∃ t, result t = cap) :
+theorem Run.finishFrom {α : Type} [SemilatticeSup α] {w : Target α} {seed cap : α}
+    {result : T → α} (run : Run P (fun _ => True) 2 w cap result R W (initial P) N)
+    (start : w.Has P.init seed) (bound : seed ≤ cap)
+    (exactMax : ∃ t, seed ⊔ result t = cap) :
     Executes P (fun l => W l ∨ w.owns l)
       (fun x => w.Has x.mem cap ∧ ∀ l, W l → x.mem l = N l) := by
   obtain ⟨k,hk⟩ := run
-  have h := hk (initial P) (.refl _) ⟨0,start,Nat.zero_le _⟩
+  have h := hk (initial P) (.refl _) ⟨seed,start,bound⟩
   let D := rule P (fun _ => True) 2 (fun _ => True) (fun l => W l ∨ w.owns l)
-  let frame (v : State T) := ∀ l, ¬(W l ∨ w.owns l) → v.mem l = P.init l
-  refine ⟨k,(h.protect (E := D) (K := frame) (fun _ _ => rfl) rfl
+  let frame (v : State T) := (∀ l, ¬(W l ∨ w.owns l) → v.mem l = P.init l) ∧
+    ∃ a, w.Has v.mem a ∧ seed ≤ a ∧ a ≤ cap
+  refine ⟨k,(h.protect (E := D) (K := frame) ⟨fun _ _ => rfl,_,start,le_rfl,bound⟩ rfl
     (fun _ => id) (fun _ _ _ _ a _ => a) ?_ (fun _ _ _ a => a.1) ?_ ?_).map ?_⟩
   · exact fun _ _ a => ⟨a.restrict (fun _ => id) (fun _ _ => .inl trivial),
-      Word.Grows.same (fun l _ => a.bytes l (.inl trivial))⟩
-  · exact fun _ _ a b l hl => (a.bytes l (.inl trivial)).symm.trans (b l hl)
-  · exact fun _ _ _ a b l hl => (a.1.1.bytes l hl).symm.trans (b l hl)
-  · rintro y ⟨done,kept⟩
+      Target.Grows.same (fun l _ => a.bytes l (.inl trivial))⟩
+  · rintro x y a ⟨b,v,hv,lo,hi⟩
+    exact ⟨fun l hl => (a.bytes l (.inl trivial)).symm.trans (b l hl),
+      v,w.same hv (fun l _ => a.bytes l (.inl trivial)),lo,hi⟩
+  · rintro x e y a ⟨b,v,hv,lo,hi⟩
+    obtain ⟨u,hu,up,h⟩ := a.2 v hv hi
+    exact ⟨fun l hl => (a.1.1.bytes l hl).symm.trans (b l hl),u,hu,lo.trans up,h⟩
+  · rintro y ⟨done,kept,u,hu,up,_⟩
     obtain ⟨t,ht⟩ := exactMax
     obtain ⟨v,hv,lo,hi⟩ := done.lower t trivial
-    have eq : v = cap := by omega
+    rw [← w.only hv hu] at up
+    have eq : v = cap := le_antisymm hi (ht ▸ sup_le up lo)
     exact ⟨fun i => done.finished _ trivial,⟨eq ▸ hv,done.stores⟩,kept⟩
+
+theorem Run.finish (run : Run P (fun _ => True) 2 w cap result R W (initial P) N)
+    (start : w.Has P.init 0) (exactMax : ∃ t, result t = cap) :
+    Executes P (fun l => W l ∨ w.owns l)
+      (fun x => w.Has x.mem cap ∧ ∀ l, W l → x.mem l = N l) :=
+  run.finishFrom start (Nat.zero_le _) (by
+    change ∃ t, max 0 (result t) = cap
+    simpa using exactMax)
 
 variable {writes : T → Loc → Prop} {C : List PInstr}
 

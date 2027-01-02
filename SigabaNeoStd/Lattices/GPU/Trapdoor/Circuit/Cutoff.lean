@@ -26,14 +26,14 @@ private theorem high {u : Word C (n+n)} {q m : ℕ}
     Nat.add_mul_div_right _ _ (by positivity), Nat.div_eq_of_lt (BitVec.isLt _),
     Nat.zero_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hq]
 
-def ratio (d : ℕ) (v : Word C 256) : Word C 256 :=
+def ratio (d : ℕ) (v : Word C 384) : Word C 256 :=
   (v.cat (.constant 224 0)).share (.constant 0 0) fun x _ ↦
-    Word.choose (x.lt (.constant 480 (d*2^230))) ((divide d x 230).slice 480 256)
+    Word.choose (x.lt (.constant 608 (d*2^230))) ((divide d x 230).slice 608 256)
       (.constant 256 (64*2^224))
 
-theorem ratio_eq {v : Word C 256} (hv : (v.bits r).toNat = x) (hd : 0 < d) (hu : d < 2^249) :
+theorem ratio_eq {v : Word C 384} (hv : (v.bits r).toNat = x) (hd : 0 < d) (hu : d < 2^377) :
     ((ratio d v).bits r).toNat = Fixed.quotient x d := by
-  have hm : d*2^230 < 2^480 := (Nat.mul_lt_mul_of_pos_right hu (by positivity)).trans (by decide)
+  have hm : d*2^230 < 2^608 := (Nat.mul_lt_mul_of_pos_right hu (by positivity)).trans (by decide)
   unfold ratio
   apply share_nat
   intro D s a _ he _
@@ -48,7 +48,7 @@ theorem ratio_eq {v : Word C 256} (hv : (v.bits r).toNat = x) (hd : 0 < d) (hu :
   next e =>
     have hl := of_decide_eq_true e
     have hq := h.mp hl
-    rw [min_eq_right hq.le, high (divide_eq a hd he hl) (hq.trans (by decide : 64*2^224 < 2^480)),
+    rw [min_eq_right hq.le, high (divide_eq a hd he hl) (hq.trans (by decide : 64*2^224 < 2^608)),
       Nat.mod_eq_of_lt (hq.trans (by decide : 64*2^224 < 2^256))]
   next e =>
     rw [min_eq_left (le_of_not_gt (mt h.mpr (by simpa using e))), Word.bits_constant,

@@ -1,101 +1,76 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetStageReady
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetEnter
 
-/-!
-# Initializing a column from its target and cached public product
--/
+/-! # Composing the entry, validation and positional phases -/
 
-namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Entry
-open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
-open Lachesis Lachesis.Front Lachesis.Exec
+namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget
 
-set_option maxRecDepth 100000
-set_option maxHeartbeats 6500000
+open PtxSym PtxSym.Block PtxSym.Block.Scalar PtxSym.Block.Scalar.IntOp
+open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
+open Shape Octet
 
-open Entry (Params Id machine coeff lane)
-open SigabaNeo.Lattices.Trapdoor.MP12 Geometric
-open LiftFix (lo hi Yields)
-open Distance.Trace (block enter push)
-open LoopState (early descending)
+set_option maxRecDepth 54000
+set_option maxHeartbeats 6800000
 
-variable {p : Params} {t : Id p} {s : Thread} {R : WriteSet} {M N : Mem}
-  {d : LoopState} {i k : ℕ} {v : ZMod 2013265921} {x j : ℤ}
 
-open Read (andWord diffWord maskWord)
+namespace Plan
+variable {p : Plan} {u v : p.Id} {k i j n x y pos : ℕ} {a : Draw p} {b : Stage p}
+  {heap : List Alloc} {tape : WordTape} {M N : Mem} {l : Loc} {R W : WriteSet}
+  {s z : Thread}
 
-variable {a y : ℕ}
+def outcome (p : Plan) (tape : WordTape) (k x y flag : ℕ) :=
+  if p.prime ≤ x then none else if flag = 0 then p.sample tape k x y else none
 
-private def constants (p : Params) : LiftFix.Words :=
-  [(126,0),(117,extraCount p.base p.width),(118,p.width),(119,p.base),
-    (120,scaleAt p.base 0),(121,p.base^last p.base),(122,gadgetHalf p.base),
-    (123,liftHalf p.base (last p.base)),(124,digitHalf p.base),
-    (125,normAt p.base (last p.base))]
+def finalSite (p : Plan) (k x : ℕ) (r : Option (ℕ → ℕ)) :=
+  if p.prime ≤ x then (fun i => p.returnPoint k i 1 1) else p.returned k r
 
-private theorem init (h : Config p) (bound : Bounded p) :
-    Yields (((kernel p.base p.width).body.drop 136).take 12) [] (constants p) := by
-  have width := bound.width
-  have cmp : (AluOp.setp .eq 32 true).apply [p.width,0] = 0 := by
-    rw [Update.equal (by omega) (by decide)]
-    simp [show p.width ≠ 0 by omega]
-  have sc : scaleAt p.base 0 = p.base^last p.base*p.base % 2013265921 := by
-    rw [scaleAt,Nat.add_zero,← prefix_size h,pow_succ]
-  exact ⟨_,rfl,congrArg some cmp,rfl,rfl,rfl,congrArg some sc.symm,by live⟩
+def Finish {p : Plan} {k : ℕ} (g : Goal p k) (M : Mem) (x : ℕ) (r : Option (ℕ → ℕ)) :=
+  ∀ N, p.stable M N → p.resultAt N k r →
+    Complete g N (Octet.At p (p.finalSite k x r))
 
-private theorem small (h : Config p) (bound : Bounded p) :
-    Distance.Trace.fits (constants p) := by
-  have width := bound.width.2
-  have size : 2^gLog p.base < 2^64 :=
-    (Nat.pow_le_pow_right (by decide : 0 < 2) (gLog_le _)).trans_lt (by decide)
-  refine ⟨by decide,by unfold extraCount; omega,by omega,bound.base.trans (by decide),
-    (scale_lt _ _).trans (by decide),h.prefixRadix.minimal.trans (by decide),
-    (Nat.div_le_self _ _).trans_lt size,(Trial.lift_le _ _ _ _).trans_lt size,
-    by unfold digitHalf; split <;> decide,
-    (normAt_lt h.base h.prefixRadix.minimal).trans (by decide),trivial⟩
+variable {g : Goal p k} {flag : ℕ}
 
-theorem leader (t : Id p) : low32 (u t.2.val &&& u 7) = u (lane t) := by
-  have tid : t.2.val < 64 := t.2.isLt
-  rw [lane_eq]
-  exact andWord (b := 3) (by omega) (by decide)
+theorem proceed (access : Access g) (f : Source p g.heap tape (p.prog g.heap).init)
+    (hk : k < p.s.n) (hx : x < 2^64)
+    (ap : Word.At (p.prog g.heap).init 3 (p.s.ap+8*p.slot k) 8 y)
+    (draw : Word.At (p.prog g.heap).init 3 p.s.drawStatus 4 flag)
+    (tail : Finish g (p.prog g.heap).init x (p.outcome tape k x y flag)) :
+    Complete g (p.prog g.heap).init (Octet.At p (fun i => p.target k i x)) := by
+  by_cases bad : p.prime ≤ x
+  · simp only [Finish,finalSite,outcome,ite_eq_left bad] at tail
+    have done := tail _ (.refl _ _) (fun _ e => by contradiction)
+    exact done.pure fun _ => invalid f.valid hx bad _
+  simp only [Finish,finalSite,outcome,ite_eq_right bad] at tail
+  have pass := lt_of_not_ge bad
+  have via : Complete g (p.prog g.heap).init
+      (Octet.At p (fun i => p.flagged k i x flag)) := by
+    by_cases pos : flag = 0
+    · subst flag
+      rw [ite_eq_left rfl] at tail
+      exact (sampleFrom access f hk pass ap tail).pure fun _ => isReady _
+    rw [ite_eq_right pos] at tail
+    exact (Tail.failed tail).pure fun _ => notReady pos draw.1 _
+  exact via.read access.toAllows fun t => checkFlag f t hk pass draw _
 
-private theorem octet (t : Id p) :
-    low32 (low32 (u t.2.val &&& u 31) - low32 (u t.2.val &&& u 7)) =
-      u (Ballot.position (coeff t)) := by
-  have tid : t.2.val < 64 := t.2.isLt
-  have hi : low32 (u t.2.val &&& u 31) = u (t.2.val%32) :=
-    andWord (b := 5) (by omega) (by decide)
-  rw [hi,leader,lane_eq,diffWord (by omega) (by omega),Ballot.position_eq]
-  congr 1
-  unfold coeff thread
-  omega
+theorem startAt (access : Access g) (f : Source p g.heap tape (p.prog g.heap).init)
+    (hk : k < p.s.n)
+    (target : Word.At (p.prog g.heap).init 8 (0+8*p.slot k) 8 x)
+    (ap : Word.At (p.prog g.heap).init 3 (p.s.ap+8*p.slot k) 8 y)
+    (draw : Word.At (p.prog g.heap).init 3 p.s.drawStatus 4 flag)
+    (tail : Finish g (p.prog g.heap).init x (p.outcome tape k x y flag)) :
+    Complete g (p.prog g.heap).init (fun t s => s = ((p.prog g.heap).env t).start) := by
+  apply (proceed access f hk target.1 ap draw tail).plain
+  intro t s ht e
+  subst s
+  let P := p.prog g.heap
+  have l := boot (heap:=g.heap) (R:=p.common) (W:=blank) f.valid (u:=t) (k:=k) ht
+    (fun _ v => .inl v) (arguments f.valid f.placed f.regions t)
+  have next := fetchTarget (W:=blank) (u:=t) f ht hk target
+  have safe : Live (P.env t).start (P.env t).start := Live.refl rfl
+  obtain ⟨a,lp,live⟩ := l.receive safe P.init
+  obtain ⟨z,lz,hz⟩ := next.receive live P.init
+  have incl : ∀ l, p.common l → g.read t l := fun l h => access.read _ ht l (.inl h)
+  exact ⟨z,(lp.read incl).before (lz.read incl),hz⟩
 
-private theorem digitCount (h : Config p) (bound : Bounded p) :
-    low32 (u p.width - u (extraCount p.base p.width)) = u (Nat.clog p.base 2013265921) := by
-  have := bound.width.2
-  have := count h
-  rw [diffWord (by omega) (by omega),← prefix_size h]
-  congr 1
-  omega
+end Plan
 
-/-- The first ballot stage has not yet consumed any words. -/
-theorem beginColumn (h : Config p) (bound : Bounded p) (hy : y < modulus) (ha : a < modulus)
-    (hv : v.val = gap y a) (hs : Abs s 136 (accepted t y a)) :
-    ∃ z, Lane (machine p) t R M N s z blank ∧ Abs z 166 (Context.loop t (early p 0 v) 0) := by
-  let W := fun i => decide (116 ≤ i ∧ i ≤ 127)
-  have r := Distance.Trace.enter (P := machine p) (t := t) (R := R) (M := M) (N := N)
-    (ρ := []) W hs trivial trivial
-  have a₁ := r.segment (code t) 12 rfl (init h bound)
-  have a₂ := a₁.fall (code t) (p := 126) (dest := 2716) rfl rfl
-  obtain ⟨u₁,l,hu⟩ := a₂.leave (small h bound) hs (by
-    simp [W,accepted,entered,frame])
-  have mask := maskWord (d := Ballot.position (coeff t))
-    (by have := Ballot.position_le (coeff t); omega)
-  have gap' := gapWord hy (show a < 2^32 from ha.trans (by decide))
-  rw [← hv] at gap'
-  simp only [accepted,ite_eq_left hy] at hu
-  obtain ⟨z,m,hz⟩ := straight (R := R) (M := M) (N := N) hu (code t) (window t) 17 []
-    (Context.loop t (early p 0 v) 0) rfl
-    ⟨rfl,rfl,rfl,rfl,rfl,rfl,congrArg some gap',rfl,rfl,rfl,rfl,rfl,rfl,rfl,
-      congrArg some (leader t),congrArg some (octet t),congrArg some ((congrArg (shl32 _) (octet t)).trans mask),
-      congrArg some (digitCount h bound),congrArg some (low32_ofNat bound.base),by live⟩
-  exact ⟨z,l.before m,hz⟩
-
-end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Entry
+end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget

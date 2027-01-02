@@ -9,6 +9,8 @@ set_option maxRecDepth 500000
 set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
-certify_ptx_calls decision_refill from DecisionRefillText entry "_ZN6sigaba4mp1215decision_kernelILb0EEEvPKNS0_3KeyEPNS0_8ProposalEPNS0_4WorkEPKmj" stage "0" 4
+certify_ptx_calls decision_refill from DecisionRefillText
+  entry "_ZN6sigaba4mp1215decision_kernelILb0EEEvNS0_5ShapeEPKNS0_3KeyEPNS0_8ProposalEPNS0_4WorkEPKmj"
+  stage "0" 4
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled

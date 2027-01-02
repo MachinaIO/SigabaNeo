@@ -3,7 +3,7 @@ import SigabaNeoStd.GPU.PTX.Block.Unpack
 import SigabaNeoStd.GPU.PTX.Block.Choice
 
 /-!
-# Parameter passing at the five device calls to cutoff
+# Parameter passing at the device calls to cutoff
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Cutoff

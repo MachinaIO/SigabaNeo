@@ -5,12 +5,14 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Marked
 # From integer sampler inputs to the binary64 comparison
 
 The endpoints are computed from exactly the unsigned words supplied by
-the white, gadget and refinement kernels. The two-word conversion uses
-a power-of-two rescaling and a directed addition. The upper and lower
+the white, gadget and refinement kernels. Each extra limb uses a power-of-two
+rescaling and a directed addition. The upper and lower
 reciprocals use the opposite endpoints of the denominator product.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Double.PTX
+
+set_option exponentiation.threshold 512
 
 open Lachesis.Float
 open Lachesis (AluOp)
@@ -136,9 +138,19 @@ theorem split {d : ℕ} (h : d < 2^128) :
   constructor <;> right <;> constructor <;>
     linarith only [u, l, e.lower.1, e.lower.2, e.upper.1, e.upper.2]
 
+theorem triple {d : ℕ} (h : d < 2^192) :
+    Span 1 193 (Double.triple down d) ∧ Span 1 193 (Double.triple up d) := by
+  have e := triple_bounds d
+  rcases Nat.eq_zero_or_pos d with rfl | hp
+  · simp [Double.triple, Double.split, Span]
+  have u : (d:ℝ) < 2^192 := by exact_mod_cast h
+  have l : (1:ℝ) ≤ d := by exact_mod_cast hp
+  constructor <;> right <;> constructor <;>
+    linarith only [u, l, e.lower.1, e.lower.2, e.upper.1, e.upper.2]
+
 end Span
 
-private theorem up64 {a : ℕ} {x : ℝ} (ha : Represents false a x)
+theorem up64 {a : ℕ} {x : ℝ} (ha : Represents false a x)
     (h : Span 1 65 x) : Represents false ((alu .mul .rn).apply [a,0x43f0000000000000])
       (x * 2^64) := by
   have t : Span 0 64 ((2:ℝ)^64) := Or.inr (by norm_num)
@@ -160,7 +172,7 @@ theorem split_inputs {d : ℕ} (hd : d < 2^128) :
   have e : ((d / 2^64 : ℕ) : ℝ) * 2^64 + ((d % 2^64 : ℕ) : ℝ) = d := by
     exact_mod_cast Nat.div_add_mod' d (2^64)
   rw [e] at sum
-  have t : d ≤ 2^256 := hd.le.trans (by decide)
+  have t : d ≤ 2^384 := hd.le.trans (by decide)
   rw [← div_one (d:ℝ), ← Nat.cast_one (R := ℝ)] at sum
   exact sum.inRange (by norm_num) t (by decide) (by decide)
 
@@ -173,6 +185,36 @@ theorem splitWord_eq {d : ℕ} (hd : d < 2^128) :
   have ds := (Span.int hh).rnd
   have w := split_inputs hd
   exact ⟨(add (up64 h.1 ds.1) l.1 w.1).1, (add (up64 h.2 ds.2) l.2 w.2).2⟩
+
+theorem up128 {a : ℕ} {x : ℝ} (ha : Represents false a x)
+    (h : Span 1 65 x) : Represents false ((alu .mul .rn).apply [a,0x47f0000000000000])
+      (x * 2^128) := by
+  have t : Span 0 128 ((2:ℝ)^128) := Or.inr (by norm_num)
+  have b : Represents false 0x47f0000000000000 ((2:ℝ)^((128:ℕ):ℤ)) :=
+    ⟨2^52,76,by decide +kernel,by norm_num⟩
+  simpa only [zpow_natCast] using scale_pow ha b (by
+    rw [zpow_natCast]
+    exact (h.prod t).range (by decide) (by decide))
+
+def tripleWord (m : Mode) (d : ℕ) :=
+  let a := (alu .mul .rn).apply [fromWord m (d / 2^128),0x47f0000000000000]
+  (alu .add m).apply [a, splitWord m (d % 2^128)]
+
+theorem triple_inputs {d : ℕ} (hd : d < 2^192) :
+    InRange (down (d / 2^128 : ℕ) * 2^128 + Double.split down (d % 2^128)) ∧
+    InRange (up (d / 2^128 : ℕ) * 2^128 + Double.split up (d % 2^128)) := by
+  have sum := triple_sum d
+  rw [← div_one (d:ℝ), ← Nat.cast_one (R := ℝ)] at sum
+  exact sum.inRange (by norm_num) (hd.le.trans (by decide)) (by decide) (by decide)
+
+theorem tripleWord_eq {d : ℕ} (hd : d < 2^192) :
+    Pair (tripleWord .rm d, tripleWord .rp d) (Double.triple down d, Double.triple up d) := by
+  have hh : d / 2^128 < 2^64 := (Nat.div_lt_iff_lt_mul (by positivity)).mpr hd
+  have h := fromWord_eq hh
+  have l := splitWord_eq (Nat.mod_lt d (by positivity : 0 < 2^128))
+  have ds := (Span.int hh).rnd
+  have w := triple_inputs hd
+  exact ⟨(add (up128 h.1 ds.1) l.1 w.1).1, (add (up128 h.2 ds.2) l.2 w.2).2⟩
 
 /-- Exact constant used to rescale by `2⁻ᵏ`. -/
 def inverseBits (k : ℕ) := (1023-k)*2^52
@@ -191,11 +233,11 @@ private theorem inverse_eq {k : ℕ} (hk : k ≤ 64) :
 def shr (a k : ℕ) := (alu .mul .rn).apply [a, inverseBits k]
 
 theorem shrink {a k : ℕ} {x : ℝ} (ha : Represents false a x)
-    (h : Span 1 129 x) (hk : k ≤ 64) :
-    Represents false (shr a k) (x / 2^k) ∧ Span 65 129 (x / 2^k) := by
+    (h : Span 1 193 x) (hk : k ≤ 64) :
+    Represents false (shr a k) (x / 2^k) ∧ Span 65 193 (x / 2^k) := by
   have low : (2:ℝ)^k ≤ 2^64 := pow_le_pow_right₀ (by norm_num) hk
   have high : (1:ℝ) ≤ 2^k := one_le_pow₀ (by norm_num)
-  have t : Span 65 129 (x/2^k) := by
+  have t : Span 65 193 (x/2^k) := by
     rcases h with rfl | h
     · left; simp
     right
@@ -208,8 +250,8 @@ theorem shrink {a k : ℕ} {x : ℝ} (ha : Represents false a x)
   exact ⟨e,t⟩
 
 theorem word_value {n : ℕ} (hn : n < 2^64) :
-    Span 1 129 (down n) ∧ Span 1 129 (up n) := by
-  have a : 2^65 ≤ (2:ℝ)^129 := pow_le_pow_right₀ (by norm_num) (by decide)
+    Span 1 193 (down n) ∧ Span 1 193 (up n) := by
+  have a : 2^65 ≤ (2:ℝ)^193 := pow_le_pow_right₀ (by norm_num) (by decide)
   have t := (Span.int hn).rnd
   exact ⟨t.1.imp_right fun e ↦ ⟨e.1, e.2.trans a⟩, t.2.imp_right fun e ↦ ⟨e.1, e.2.trans a⟩⟩
 
@@ -218,24 +260,67 @@ def endpoints (b : Decision.Bounds) :=
 
 /-- The comparison from the Q32.224 correction bounds, including the
 one-unit increment before rounding the high prefix in `decide`. -/
-theorem decision (x : Decision.Bounds) (h : Decision.value x.lo ≤ Decision.value x.hi)
+theorem decision (x : Decision.Bounds)
     (hl : x.lo < 2^256) (hu : x.hi / 2^192 + 1 < 2^64) (p : PrefixBits) :
     test (endpoints x).1 (endpoints x).2 0 p = (Decision.data x).test 0 p := by
   have l : x.lo / 2^192 < 2^64 := (Nat.div_lt_iff_lt_mul (by positivity)).mpr hl
-  exact endpoints_eq x h
+  exact endpoints_eq x
     ⟨(shrink (fromWord_eq l).1 (word_value l).1 (k := 32) (by decide)).1,
      (shrink (fromWord_eq hu).2 (word_value hu).2 (k := 32) (by decide)).1⟩ p
 
-def based (l u k : ℕ) := squareWords (shr l k, shr u k)
+theorem cvt_power {k : ℕ} (hk : k < 64) : Represents false (cvt 64 (2^k)) ((2:ℝ)^k) := by
+  have hn : 2^k < 2^64 := Nat.pow_lt_pow_right (by decide) hk
+  have val : ((2^k : ℕ):ℝ) * 2^(0:ℤ) = (2:ℝ)^k := by simp
+  obtain ⟨t,e,p⟩ := round_shift false (2^k) 0 (a:=1) (b:=(k:ℤ)) (by decide)
+    (by simp) (by rw [zpow_zero,mul_one]; exact inRange_nat _ hn)
+  rw [val] at p
+  have ex : (Lachesis.CvtSrc.int 64 false).ex false (2^k) = .num false (2^k) 1 0 := by
+    change Ex.num (decide ((((2^k) % 2^64 : ℕ) : ℤ) < 0)) ((2^k) % 2^64 : ℕ) 1 0 = _
+    rw [Nat.mod_eq_of_lt hn]
+    simp
+  simpa [cvt, AluOp.apply, AluOp.lanes, show List.range 1 = [0] by rfl,
+    ex, Lachesis.cvtFtz, e] using p
 
-private theorem based_eq {k a b : ℕ} {x y : ℝ} (hk : k ≤ 64)
-    (r : Pair (a,b) (x,y)) (s : Span 1 129 x ∧ Span 1 129 y) :
+def byWidth (a k : ℕ) := (alu .div .rn).apply [a, cvt 64 (2^k)]
+
+/-- Division by an unsigned runtime power of two. Only the exponent changes. -/
+theorem byWidth_eq {a k : ℕ} {x : ℝ} (ha : Represents false a x) (h : Span 1 193 x)
+    (hk : k < 64) :
+    Represents false (byWidth a k) (x / 2^k) ∧ Span 65 193 (x / 2^k) := by
+  have u := (shrink ha h hk.le).2
+  refine ⟨?_,u⟩
+  have ran := u.range (by decide) (by decide)
+  obtain ⟨s,e,he,rfl⟩ := ha
+  obtain ⟨t,f,hf,ht⟩ := cvt_power hk
+  have hp : t ≠ 0 := by
+    intro eq
+    rw [eq,Nat.cast_zero,zero_mul] at ht
+    exact (by positivity : (2:ℝ)^k ≠ 0) ht
+  have val : (s:ℝ)/t * 2^(e-f) = (s:ℝ)*2^e / 2^k := by
+    rw [ht,zpow_sub₀ (by norm_num)]
+    ring
+  have fit : (s:ℝ)/t * 2^(e-f) = (s:ℝ)*2^(e-(k:ℤ)) := by
+    rw [val,zpow_sub₀ (by norm_num),zpow_natCast,mul_div_assoc]
+  obtain ⟨w,r,q⟩ := round_ratio false s t (e-f) (Nat.pos_of_ne_zero hp)
+    (significand_lt he) fit (by rwa [val])
+  have div : Arith.div.eval .rn ([a,cvt 64 (2^k)].map (f64.ex false)) =
+      .num false s t (e-f) := by
+    simp [he,hf,Arith.eval, Ex.div, hp]
+  rw [← div] at r
+  rw [val] at q
+  rw [byWidth,(evaluated r).1]
+  exact q
+
+def based (l u k : ℕ) := squareWords (byWidth l k, byWidth u k)
+
+theorem based_eq {k a b : ℕ} {x y : ℝ} (hk : k < 64)
+    (r : Pair (a,b) (x,y)) (s : Span 1 193 x ∧ Span 1 193 y) :
     let l := x / 2^k
     let u := y / 2^k
     Pair (based a b k) (down (l*l), up (u*u)) ∧
-      Span 131 259 (down (l*l)) ∧ Span 131 259 (up (u*u)) := by
-  obtain ⟨p,t⟩ := shrink r.1 s.1 hk
-  obtain ⟨q,v⟩ := shrink r.2 s.2 hk
+      Span 131 387 (down (l*l)) ∧ Span 131 387 (up (u*u)) := by
+  obtain ⟨p,t⟩ := byWidth_eq r.1 s.1 hk
+  obtain ⟨q,v⟩ := byWidth_eq r.2 s.2 hk
   have h1 := t.prod t
   have h2 := v.prod v
   exact ⟨⟨(mul p p (h1.range (by decide) (by decide))).1,
@@ -243,7 +328,7 @@ private theorem based_eq {k a b : ℕ} {x y : ℝ} (hk : k ≤ 64)
 
 def white (d k : ℕ) := based (fromWord .rm d) (fromWord .rp d) k
 
-theorem white_eq {k d : ℕ} (hk : k ≤ 64) (hd : d < 2^64) :
+theorem white_eq {k d : ℕ} (hk : k < 64) (hd : d < 2^64) :
     let x := (Argument.white d (2^k)).data
     Pair (white d k) (x.lo, x.hi) := by
   simp only [Argument.data, bounds, Nat.cast_pow, Nat.cast_ofNat]
@@ -277,15 +362,15 @@ theorem denominator_eq {a b : ℕ} (ha : 0 < a ∧ a < 2^128) (hb : 0 < b ∧ b 
     (reciprocal ml pd (iu.range (by decide) (by decide))).2⟩, il.rnd.1, iu.rnd.2⟩
 
 def gadget (d a b k : ℕ) :=
-  let r := based (splitWord .rm d) (splitWord .rp d) k
+  let r := based (tripleWord .rm d) (tripleWord .rp d) k
   let g := denominator a b
   ((alu .mul .rm).apply [r.1,g.1], (alu .mul .rp).apply [r.2,g.2])
 
-theorem gadget_eq {d a b k : ℕ} (hd : d < 2^128)
-    (ha : 0 < a ∧ a < 2^128) (hb : 0 < b ∧ b < 2^128) (hk : k ≤ 64) :
+theorem gadget_eq {d a b k : ℕ} (hd : d < 2^192)
+    (ha : 0 < a ∧ a < 2^128) (hb : 0 < b ∧ b < 2^128) (hk : k < 64) :
     let x := (Argument.gadget d a b (2^k)).data
     Pair (gadget d a b k) (x.lo, x.hi) := by
-  obtain ⟨m,l,u⟩ := based_eq hk (splitWord_eq hd) (Span.split hd)
+  obtain ⟨m,l,u⟩ := based_eq hk (tripleWord_eq hd) (Span.triple hd)
   obtain ⟨e,p,q⟩ := denominator_eq ha hb
   simp only [Argument.data, bounds, Nat.cast_pow, Nat.cast_ofNat]
   exact ⟨(mul m.1 e.1 ((l.prod p).range (by decide) (by decide))).1,
@@ -295,9 +380,9 @@ open Geometric SigabaNeo.Lattices.Trapdoor.MP12
 
 /-- The actual format of a nonempty candidate from the scalar kernels. -/
 def Fits : Argument → Prop
-  | .white d w => d < 2^64 ∧ ∃ k ≤ 52, w = 2^k
+  | .white d w => d < 2^64 ∧ ∃ k ≤ 59, w = 2^k
   | .gadget d a b w =>
-    d < 2^128 ∧ (0 < a ∧ a < 2^64) ∧ (0 < b ∧ b < 2^64) ∧ ∃ k ≤ 34, w = 2^k
+    d < 2^192 ∧ (0 < a ∧ a < 2^128) ∧ (0 < b ∧ b < 2^128) ∧ ∃ k ≤ 35, w = 2^k
 
 def inputsOf : Argument → ℕ × ℕ
   | .white d w => white d w.log2
@@ -313,52 +398,11 @@ theorem inputsOf_eq {x : Argument} (h : Fits x) :
   | gadget d a b w =>
     obtain ⟨hd,ha,hb,k,hk,rfl⟩ := h
     rw [inputsOf, Nat.log2_eq_log_two, Nat.log_pow (by decide)]
-    exact gadget_eq hd ⟨ha.1, ha.2.trans (by decide)⟩ ⟨hb.1,hb.2.trans (by decide)⟩ (by omega)
+    exact gadget_eq hd ha hb (by omega)
 
 variable {s c : ℝ} {h : ℕ}
 
 def Supported (f : Source s c h) := ∀ z, offset ⌊c⌋ z / h < 16 → Fits (f.arg z)
-
-theorem white_supported {b : ℕ} (hb : 2 ≤ b) : Supported (Source.white b) := by
-  intro z hz
-  have hp := (white_scale hb).ne
-  rw [Nat.div_lt_iff_lt_mul (NeZero.pos _)] at hz
-  have hg := gLog_le b
-  have hu : whiteHalf b ≤ 2^51 := by
-    rw [whiteHalf_eq, gadgetHalf_eq, ← pow_add]
-    exact Nat.pow_le_pow_right (by decide) (by unfold gLog at hg; omega)
-  refine ⟨?_, gLog b+18, by omega, (pow_add _ _ _).symm⟩
-  simp only [Int.floor_zero, offset] at hz
-  split at hz <;> omega
-
-private theorem distance_lt {d : ℕ} (h : d * d < 2^256) : d < 2^128 := by
-  by_contra! e
-  have he := Nat.mul_le_mul e e
-  exact (not_le.mpr h) he
-
-theorem extra_supported {b : ℕ} (hb : 2 ≤ b) : Supported (Source.extra b) := by
-  intro z hz
-  exact ⟨distance_lt ((Source.extra b).numerator_lt (gadget_scale hb) z hz),
-    by decide, by decide, gLog b, gLog_le b, rfl⟩
-
-theorem lift_supported {b n : ℕ} (pr : Radix 2013265921 b n (Profile.G b) 0)
-    (v : ZMod 2013265921) : Supported (Source.lift pr v) := by
-  intro z hz
-  exact ⟨distance_lt ((Source.lift pr v).numerator_lt (lift_scale pr) z hz),
-    ⟨normAt_pos b n, (normAt_lt pr.base pr.minimal).trans (by decide)⟩,
-    by decide, gLog b, gLog_le b, rfl⟩
-
-theorem digit_supported {b n : ℕ} (pr : Radix 2013265921 b n (Profile.G b) 0)
-    {i : ℕ} (hi : i < n) (x : ℤ) :
-    Supported (Source.digit b i x pr.base (by
-      exact (Nat.pow_le_pow_right (by have := pr.base; omega : 0 < b) hi).trans_lt pr.minimal)) := by
-  have hp : 0 < b := by have := pr.base; omega
-  have h1 := (Nat.pow_le_pow_right hp (Nat.succ_le_iff.mpr hi)).trans_lt pr.minimal
-  have h2 := (Nat.pow_le_pow_right hp hi.le).trans_lt pr.minimal
-  intro z hz
-  exact ⟨distance_lt ((Source.digit b i x pr.base h1).numerator_lt (digit_scale pr i hi) z hz),
-    ⟨normAt_pos b (i+1), (normAt_lt pr.base h1).trans (by decide)⟩,
-    ⟨normAt_pos b i, (normAt_lt pr.base h2).trans (by decide)⟩, gLog b, gLog_le b, rfl⟩
 
 /-- Execute the scalar comparison on the actual proposal words. The
 second output tells the caller whether to consume the extra three words. -/
@@ -412,8 +456,7 @@ theorem interval_eq {m n : ℕ} {X : Integral m n} {scale : ℕ} {p : ZV m}
     let bd := Decision.interval X scale p k
     quick bd (highBits c) =
       (Decision.data bd).test 0 (highBits c) := by
-  obtain ⟨l,u,_⟩ := Decision.interval_spec hr hs hn hd hk
   obtain ⟨a,_,b⟩ := Decision.interval_fits hr hs hn hd hk
-  exact decision _ (l.trans u) a b _
+  exact decision _ a b _
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Double.PTX

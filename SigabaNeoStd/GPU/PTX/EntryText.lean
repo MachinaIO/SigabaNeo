@@ -1,13 +1,44 @@
 import Lean.Elab.Term
 import SigabaNeoStd.GPU.ABI
 
-/-! Extract a single entry from a generated nvcc module. The PTX decoder
-consumes one entry at a time. Retain the version, target, address size and
-the external shared storage used by that entry. The result is a literal
-and is checked against the original module by the CUDA regression. -/
+/-! Extract one entry and its dependencies from an nvcc module. The result
+is a literal. The CUDA regression checks the extraction against the original
+module and the kernel checks the decoding of that literal. -/
 
 namespace SigabaNeo.Hardware
 open Lean Elab Term
+
+private structure DeviceFunction where
+  name : String
+  forward : Bool
+  source : String
+
+/-- nvcc writes the prototype with the opening parenthesis on the following
+line. Only the outer function body ends with an unindented closing brace. -/
+private def deviceFunction (chunk : String) : Except String DeviceFunction := do
+  let lines := chunk.splitOn "\n"
+  let head :: _ := lines | throw "missing device function header"
+  let forward := !head.endsWith "("
+  let name := ((head.dropSuffix "(").toString.splitOn " ").getLast!
+  let stop := if forward then ";" else "}"
+  let body := lines.takeWhile (· != stop)
+  unless body.length < lines.length && !name.isEmpty do
+    throw s!"malformed PTX device function {name}"
+  return ⟨name, forward, ".func " ++ String.intercalate "\n" (body ++ [stop, ""])⟩
+
+private def dependencies (text entry : String) : Except String (String × String) := do
+  if !entry.contains "call" then return ("", "")
+  let functions ← ((text.splitOn "\n.func ").drop 1).mapM deviceFunction
+  let mut used := []
+  let mut source := entry
+  for _ in [:functions.length] do
+    let fresh := functions.filter fun f =>
+      !f.forward && !used.contains f.name && source.contains (f.name ++ ",")
+    if fresh.isEmpty then break
+    used := used ++ fresh.map (·.name)
+    source := String.join (fresh.map (·.source))
+  let (decls, defs) := (functions.filter fun f => used.contains f.name).partition (·.forward)
+  return (String.join (decls.map (·.source)), String.join (defs.map (·.source)))
 
 def isolateEntry (text symbol : String) : Except String String := do
   let lines := text.splitOn "\n"
@@ -20,9 +51,14 @@ def isolateEntry (text symbol : String) : Except String String := do
     | throw s!"expected one entry named {symbol}"
   let body :: _ :: _ := rest.splitOn "\n}\n"
     | throw s!"unterminated PTX entry {symbol}"
-  let externs := lines.filter fun line =>
-    line.startsWith ".extern " && body.contains ((line.splitOn " ").getLast!.takeWhile (· != '[')).toString
-  return String.intercalate "\n" ([version, target, width] ++ externs ++ [start ++ body, "}", ""])
+  let entry := start ++ body ++ "\n}\n"
+  let (decls, defs) ← dependencies text entry
+  let source := entry ++ defs
+  let storage := lines.filter fun line =>
+    (line.startsWith ".extern " || line.startsWith ".shared ") &&
+      source.contains ((line.splitOn " ").getLast!.takeWhile (· != '[')).toString
+  return String.intercalate "\n" [version, target, width, ""] ++ decls ++
+    String.join (storage.map (· ++ "\n")) ++ source
 
 elab "ptx_entry " symbol:str " from " src:term : term => do
   let e ← elabTerm src (some (mkConst ``String))

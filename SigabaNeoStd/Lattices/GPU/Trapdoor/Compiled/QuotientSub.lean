@@ -1,10 +1,10 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.CutoffALU
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Fixed
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.CutoffPack
 
 /-!
 # The borrow chain that subtracts the denominator from the quotient remainder
 
-The quotient loops of white and gadget subtract an eight-word denominator `y` from the
+The quotient loops of white and gadget subtract a twelve-word denominator `y` from the
 remainder `x`, from the least significant word up. Each word has a 64-bit accumulator, and
 an arithmetic shift by 63 turns its sign into the borrow of the next word. `acc x y k` is
 accumulator `k`, and its low half is word `k` of `x - y` whenever `y ≤ x`.
@@ -143,5 +143,27 @@ theorem acc_low {x y : ℕ} (h : y ≤ x) : ∀ k, acc x y k % 2^32 = Fixed.word
     split <;> omega
 
 theorem add_apply (a b : ℕ) : (AluOp.add 64).apply [a,b] = (a+b) % 2^64 := rfl
+
+def difference (x y k : ℕ) :=
+  (AluOp.sub 64).apply [(AluOp.cvt 64 32 false).apply [Fixed.word x k],Fixed.word y k]
+
+def chain (x y : ℕ) : ℕ → ℕ
+  | 0 => difference x y 0
+  | j+1 => (AluOp.add 64).apply
+      [difference x y (j+1),(AluOp.shr 64 true).apply [chain x y j,63]]
+
+theorem difference_eq (x y k : ℕ) : difference x y k = diff x y k := by
+  rw [difference,Cutoff.cvt_u64_u32 (word_lt _ _)]
+  exact Cutoff.sub_nat (by have := word_lt x k; omega) (by have := word_lt y k; omega)
+
+theorem chain_eq (x y k : ℕ) : chain x y k = acc x y k := by
+  induction k with
+  | zero => exact difference_eq x y 0
+  | succ k ih =>
+    rw [chain,difference_eq,ih,Cutoff.shr_s64_63 _ (acc_lt ..),add_apply,acc]
+
+theorem borrow {x y : ℕ} (h : y ≤ x) (i : ℕ) :
+    (AluOp.cvt 32 64 false).apply [chain x y i] = Fixed.word (x-y) i := by
+  rw [chain_eq,Cutoff.cvt_apply,acc_low h]
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Quotient.Sub

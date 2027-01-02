@@ -1,109 +1,86 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Blocks
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Product128
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DigitArguments
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.SumGrid
 
-/-!
-# Global two-word partial sums written by the norm and dot-product kernels
--/
+/-! # Storage of the two signed limbs produced by a reduction tile -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum
-open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
-open Lachesis Lachesis.Front Lachesis.Exec
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 1800000
+open PtxSym PtxSym.Block PtxSym.Block.Scalar PtxSym.Block.Scalar.IntOp
+open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
+open Shape Digits
 
-abbrev Terms := ℕ → ℕ → ℤ
+set_option maxRecDepth 16384
+set_option maxHeartbeats 3500000
 
-def duo (p : Buffer) (i : ℕ) (l : Loc) := p.field 8 (2*i) l ∨ p.field 8 (2*i+1) l
+def origin (s : Shape) := s.drawBytes+16*(s.stride*s.n)
+def location (s : Shape) (i : ℕ) := origin s+16*i
 
-def halves (start : ℕ) (f : ℕ → ℤ) (k : ℕ) :=
-  let v := f (k/2-start)
-  if k%2 = 0 then lo v else hi v
+def halves (s : Shape) (i : ℕ) (a : ℤ) : List Word.Edit :=
+  [⟨3,location s i,8,lo a⟩,⟨3,location s i+8,8,hi a⟩]
 
-def chunks (v : Terms) (i : ℕ) := Reduction.block (v i)
-def sums (start : ℕ) (v : Terms) := halves start (chunks v)
+def partials (s : Shape) (v : ℕ → ℕ → ℤ) (i : ℕ) := halves s i (Reduction.block (v i))
 
-def dest (start : ℕ) {n : ℕ} (p : Buffer) (c : Fin n) := duo p (start+c.val)
+def Buffer (s : Shape) (dst : ℕ) (heap : List Alloc) :=
+  Region heap 3 (origin s) 8 (2*(planes*s.tiles)) (dst+16*(s.stride*s.n))
 
-def source (start : ℕ) (p : Buffer) : WriteSet
-  | .heap k b => k ≠ p.slot ∨ b < p.offset + 16*start
-  | .byte _ none _ => True
-  | _ => False
+variable {s : Shape} {l : Loc} {i j dst : ℕ} {a b : ℤ} {heap : List Alloc}
+  {e f : Word.Edit} {M : Mem}
 
-def backed (p : Buffer) (N : Mem) (f : ℕ → ℕ) :=
-  ∀ b, N (.heap p.slot b) = p.image 8 f (.heap p.slot b)
+theorem byte (h : Word.touches (halves s i a) l) :
+    ∃ k < 16, l = .heap 3 (location s i+k) := by
+  obtain ⟨e,he,h⟩ := h
+  simp only [halves,List.mem_cons,List.not_mem_nil,or_false] at he
+  rcases he with rfl | rfl <;> obtain ⟨k,hk,rfl⟩ := h
+  · exact ⟨k,by change k < 8 at hk; omega,rfl⟩
+  · exact ⟨8+k,by change k < 8 at hk; omega,by simp [Nat.add_assoc]⟩
 
-variable {start i j : ℕ} {p : Buffer} {l : Loc} {v : Terms} {N : Mem}
-
-theorem halves_low (start : ℕ) (f : ℕ → ℤ) (i : ℕ) :
-    halves start f (2*(start+i)) = lo (f i) := by
-  simp [halves]
-
-theorem halves_high (start : ℕ) (f : ℕ → ℤ) (i : ℕ) :
-    halves start f (2*(start+i)+1) = hi (f i) := by
-  simp [halves,show (2*(start+i)+1)/2-start = i by omega,
-    show (2*(start+i)+1)%2 = 1 by omega]
-
-theorem duo_unique (a : duo p i l) (b : duo p j l) : i = j := by
-  rcases a with a|a <;> rcases b with b|b <;> have := Buffer.unique a b <;> omega
-
-theorem duo_heap (a : duo p i l) : ∃ b, l = .heap p.slot b ∧ p.offset+16*i ≤ b := by
-  rcases a with ⟨j,hj,rfl⟩ | ⟨j,hj,rfl⟩ <;> exact ⟨_,rfl,by omega⟩
-
-theorem duo_shared {c : ℕ} (a : duo p i l) : ¬area c l := by
-  obtain ⟨_,rfl,_⟩ := duo_heap a
-  exact fun h => no_heap h rfl
-
-theorem assigned_unique {n : ℕ} (start : ℕ) (p : Buffer) (i j : Fin n) (l : Loc)
-    (a : dest start p i l) (b : dest start p j l) : i = j :=
-  Fin.ext (Nat.add_left_cancel (duo_unique a b))
-
-theorem source_free {n : ℕ} (i : Fin n) (l : Loc) (a : dest start p i l) : ¬source start p l := by
-  obtain ⟨b,rfl,hb⟩ := duo_heap a
-  simp only [source]
+theorem same_tile (h : Word.touches (halves s i a) l)
+    (w : Word.touches (halves s j b) l) : i = j := by
+  obtain ⟨k,hk,rfl⟩ := byte h
+  obtain ⟨p,hp,eq⟩ := byte w
+  have := (Loc.heap.inj eq).2
+  unfold location at this
   omega
 
-theorem no_source (c : ℕ) (l : Loc) (a : area c l) : ¬source start p l := by
-  obtain ⟨_,h⟩ := a
-  obtain ⟨_,_,rfl⟩ := owns h
-  exact id
+theorem read_partial {n : ℕ} {v : ℕ → ℕ → ℤ} (hi : i < n) :
+    signedPair (Word.scatter M n (partials s v)) 3 (location s i) (Reduction.block (v i)) := by
+  have unique (e : Word.Edit) (he : e ∈ partials s v i) (j : ℕ) (_ : j < n)
+      (f : Word.Edit) (hf : f ∈ partials s v j) (l : Loc)
+      (a : e.covers l) (b : f.covers l) : i = j ∧ e = f := by
+    obtain rfl := same_tile (s:=s) (i:=i) (j:=j) ⟨e,he,a⟩ ⟨f,hf,b⟩
+    simp only [partials,halves,List.mem_cons,List.not_mem_nil,or_false] at he hf
+    refine ⟨rfl,?_⟩
+    rcases he with rfl | rfl <;> rcases hf with rfl | rfl <;> try rfl
+    all_goals
+      obtain ⟨u,hu,rfl⟩ := a
+      obtain ⟨p,hp,eq⟩ := b
+      have := (Loc.heap.inj eq).2
+      dsimp only at this hu hp
+      omega
+  let x := Reduction.block (v i)
+  have first : (⟨3,location s i,8,lo x⟩ : Word.Edit) ∈ partials s v i := .head _
+  have last : (⟨3,location s i+8,8,Sum.hi x⟩ : Word.Edit) ∈ partials s v i := .tail _ (.head _)
+  exact ⟨Word.scatter_at hi first (lo_lt x) (unique _ first),
+    Word.scatter_at hi last (hi_lt x) (unique _ last)⟩
 
-theorem source_main (hi : i < 4*start) (l : Loc) (h : p.field 4 i l) : source start p l := by
-  obtain ⟨k,hk,rfl⟩ := h
-  exact .inr (by omega)
+set_option exponentiation.threshold 1024 in
+theorem tiles_field (h : s.Valid) : s.packed / 2^(8*80) % 2^64 = s.tiles :=
+  field64 s.fields 20 s.tiles rfl rfl (by have := h.tiles_range; omega)
 
-theorem backed.store {w x y z n : ℕ} {args : List ℕ} {heap : List Alloc} {d : KDecoded}
-    {f : ℕ → ℕ} (h : backed p N f)
-    (hp : p.Fits heap n) (ha : (shape w x y z args heap).Admits d)
-    (hd : (d.vars 0).vars.filter (·.space == .global) = []) (hi : 8*i+8 ≤ n)
-    (t : Lanes w x y z) :
-    Store (((shape w x y z args heap).prog d).env t) N (.sp .global) 8
-      (addPtr p.addr (8*i)).toNat (f i) (p.field 8 i) := by
-  obtain ⟨ls,loc,len,nd,owns,val⟩ := Buffer.store hp ha hd (.inr rfl) hi t f
-  refine ⟨ls,loc,len,nd,owns,?_⟩
-  intro j l hl
-  obtain ⟨b,_,rfl⟩ := (owns l).mpr (List.mem_of_getElem? hl)
-  rw [h,val _ _ hl]
+theorem Buffer.bounds (buf : Buffer s dst heap) (placed : Placed heap)
+    (lt : i < planes*s.tiles) : dst+16*(s.stride*s.n+i)+8 < 2^64 := by
+  have := Region.end_le buf placed
+  omega
 
-
-def available (p : Buffer) (m : Mem) (i : ℕ) (a : ℤ) :=
-  p.initialized m 8 (2*i) (lo a) ∧ p.initialized m 8 (2*i+1) (hi a)
-
-theorem readPair {T : Type} {P : Machine T} {W : T → WriteSet} {z : State T}
-    {f : ℕ → ℤ} (h : backed p N (halves start f)) (out : Output P W N z) (i : ℕ)
-    (owns : ∃ t, ∀ l, duo p (start+i) l → W t l) :
-    available p z.mem (start+i) (f i) := by
-  obtain ⟨t,wr⟩ := owns
-  have hl := halves_low start f i
-  have hh := halves_high start f i
-  unfold available
-  rw [← hl,← hh]
-  exact ⟨out.readFrom h (hl.symm ▸ lo_lt _) ⟨t,fun l e => wr l (.inl e)⟩,
-    out.readFrom h (hh.symm ▸ hi_lt _) ⟨t,fun l e => wr l (.inr e)⟩⟩
-
-theorem reports {n : ℕ} {P : Machine (CTA n)} {W : CTA n → WriteSet} {z : State (CTA n)}
-    (h : backed p N (sums start v)) (out : Output P (output W (dest start p)) N z) (c : Fin n) :
-    available p z.mem (start+c) (chunks v c) :=
-  readPair (f := chunks v) h out _ ⟨(c,0),fun _ a => .inr a⟩
+theorem installed_load {e : Env Reg Loc} {w q val n : ℕ} {v : ℕ → ℕ → ℤ}
+    {R : Loc → Prop} (h : Load e Word.Param M (.sp .param) w q val)
+    (sub : ∀ l, Word.Param l → R l) :
+    Load e R (install n v M) (.sp .param) w q val := by
+  obtain ⟨ls,loc,len,perm,bound,mem⟩ := h
+  refine ⟨_,loc,len,fun l hl => sub l (perm l hl),bound,fun j l hl => ?_⟩
+  obtain ⟨name,k,eq⟩ := perm l (List.mem_of_getElem? hl)
+  subst l
+  exact mem _ _ hl
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum

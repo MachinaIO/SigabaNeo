@@ -1,4 +1,4 @@
-import SigabaNeoStd.GPU.PTX.EntryText
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Source
 import SigabaNeoStd.GPU.PTX.DecodeGen
 
 /-!
@@ -15,11 +15,10 @@ set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
 def RawMatrixMulText : String :=
-  ptx_entry "_ZN6sigaba4mp1221raw_matrix_mul_kernelENS0_10RawLimbSetES1_S1_S1_mmmmmmbb" from
-    (include_str ".." / "cuda" / "generated" / "mp12.ptx")
+  ptx_entry "_ZN6sigaba4mp1221raw_matrix_mul_kernelENS0_10RawLimbSetES1_S1_S1_mmmmmmbbNS0_14RawReciprocalsE" from mp12_source
 
-def raw_matrix_mulArt : Artifact := ⟨"_ZN6sigaba4mp1221raw_matrix_mul_kernelENS0_10RawLimbSetES1_S1_S1_mmmmmmbb", RawMatrixMulText.toUTF8⟩
+def raw_matrix_mulArt : Artifact := ⟨"_ZN6sigaba4mp1221raw_matrix_mul_kernelENS0_10RawLimbSetES1_S1_S1_mmmmmmbbNS0_14RawReciprocalsE", RawMatrixMulText.toUTF8⟩
 
-certify_ptx raw_matrix_mul from RawMatrixMulText entry "_ZN6sigaba4mp1221raw_matrix_mul_kernelENS0_10RawLimbSetES1_S1_S1_mmmmmmbb" stage "all" 1 native_args
+certify_ptx raw_matrix_mul from RawMatrixMulText entry "_ZN6sigaba4mp1221raw_matrix_mul_kernelENS0_10RawLimbSetES1_S1_S1_mmmmmmbbNS0_14RawReciprocalsE" stage "all" 1 native_args
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled
